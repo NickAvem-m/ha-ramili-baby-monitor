@@ -54,3 +54,18 @@ def dashboard_entities(hass, record, access):
                 and item.device_id == speaker.device_id):
             result[key] = eid
     return result
+
+
+def matching_ptz_scripts(hass, stop, access):
+    """Allow only pads that explicitly reference this camera's STOP button."""
+    from homeassistant.components import script
+
+    if not stop:
+        return []
+    # The shipped blueprint targets stop_button directly. It also checks
+    # every arrow and the privacy switch against the button's device at run time.
+    return [
+        entity for entity in script.scripts_with_blueprint(hass, "ramili/ptz_pad.yaml")
+        if access(entity, POLICY_READ) and access(entity, POLICY_CONTROL)
+        and stop in script.entities_in_script(hass, entity)
+    ]

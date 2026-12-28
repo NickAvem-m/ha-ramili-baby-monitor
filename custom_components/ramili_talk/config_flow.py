@@ -9,14 +9,18 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
     EntitySelector, EntitySelectorConfig, NumberSelector, NumberSelectorConfig,
-    SelectSelector, SelectSelectorConfig, SelectSelectorMode, TextSelector,
+    TextSelector,
 )
 import voluptuous as vol
 
 from . import recipients
+from .alert_options import AlertOptionsMixin, _select
+from .monitor_options import MonitorOptionsMixin
+from .dashboard_views import dashboard_choices
 from .recipients import EVENTS, NO_OWNER, check_label, mobile, person
 from .profile_guard import prepare, _ready
-from .settings import DOMAIN, MODELS, form_values, integration_title, make_config, suggestions
+from .camera_slots import SLOTS, model_for
+from .settings import DOMAIN, form_values, integration_title, make_config, suggestions
 
 
 _SCHEMA = vol.Schema(
@@ -24,7 +28,7 @@ _SCHEMA = vol.Schema(
         vol.Optional(f"{model}_{field}"): EntitySelector(
             EntitySelectorConfig(filter={"domain": domain, "integration": integration})
         )
-        for model in ("rv100", "vrc400")
+        for model in (slot.lower() for slot in SLOTS)
         for field, domain, integration in (
             ("camera", "camera", "onvif"),
             ("volume", "number", "tuya_local"),
@@ -34,7 +38,7 @@ _SCHEMA = vol.Schema(
 
 
 class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Keep both optional camera pairs in a single entry."""
+    """Keep all selected camera pairs in a single entry."""
 
     VERSION = 1
 
@@ -115,6 +119,13 @@ class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else:
                 if entry is not None:
                     options = dict(entry.options)
+                    # Keep preferences only for cameras still in their original slots.
+                    old = entry.data.get("cameras", {})
+                    kept = {key for key, record in data["cameras"].items()
+                            if old.get(key, {}).get("entry") == record["entry"]}
+                    for pref in ("camera_names", "talk_volumes", "monitor"):
+                        if pref in options:
+                            options[pref] = {k: v for k, v in options[pref].items() if k in kept}
                     if options.get("phones") and entry.data != data:
                         options["revision"] = uuid4().hex[:12]
                     return self.async_update_reload_and_abort(entry, data=data, options=options)
@@ -132,15 +143,7 @@ class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
 
-def _select(labels, *, multiple=False):
-    return SelectSelector(SelectSelectorConfig(
-        options=[{"value": key, "label": label} for key, label in labels.items()],
-        mode=SelectSelectorMode.LIST if multiple else SelectSelectorMode.DROPDOWN,
-        multiple=multiple,
-    ))
-
-
-class MonitorOptions(config_entries.OptionsFlowWithReload):
+class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.OptionsFlowWithReload):
     """Keep edits separate from one-shot tests, which never save or reload."""
 
     _snapshot = None
@@ -164,9 +167,22 @@ class MonitorOptions(config_entries.OptionsFlowWithReload):
         return self.async_show_menu(
             step_id="init",
             menu_options=[
-                "connections", "phones", "appearance", "voice", "volume",
+                "readiness", "connections", "phones", "phone", "routing", "appearance",
+                "android", "ios", "voice", "quiet", "monitor", "volume",
                 "test_notification", "test_voice",
             ],
+        )
+
+    async def async_step_readiness(self, user_input=None):
+        """Show the local setup checks and jump directly to the relevant options."""
+        if blocked := self._guard():
+            return blocked
+        from .readiness import readiness
+
+        return self.async_show_menu(
+            step_id="readiness",
+            menu_options=["connections", "phones", "routing", "appearance", "test_notification", "init"],
+            description_placeholders={"report": readiness(self.hass, self.config_entry)},
         )
 
     async def async_step_connections(self, user_input=None):
@@ -185,7 +201,7 @@ class MonitorOptions(config_entries.OptionsFlowWithReload):
             return "available" if en else "доступно"
 
         rows = []
-        for model in MODELS:
+        for model in SLOTS:
             if model not in self.config_entry.data.get("cameras", {}):
                 continue
             prefix = model.lower()
@@ -197,7 +213,7 @@ class MonitorOptions(config_entries.OptionsFlowWithReload):
             else:
                 pairing = "not linked" if en else "нет привязки"
             rows.append(
-                f"**{model}**  \nONVIF · {status(prefix + '_camera')}  \n"
+                f"**{model.replace('_2', ' №2')}**  \nONVIF · {status(prefix + '_camera')}  \n"
                 f"Tuya Local · {status(prefix + '_volume')}  \nSmart Life · {pairing}"
             )
         return self.async_show_menu(
@@ -209,7 +225,7 @@ class MonitorOptions(config_entries.OptionsFlowWithReload):
         language = int(self.hass.config.language == "en")
         cameras = self.config_entry.data.get("cameras", {})
         return {key: pair[language] for key, pair in EVENTS.items()
-                if key != "battery" or "VRC400" in cameras}
+                if key != "battery" or any(model_for(slot) == "VRC400" for slot in cameras)}
 
     def _streams(self):
         if self.hass.config.language == "en":
@@ -222,18 +238,18 @@ class MonitorOptions(config_entries.OptionsFlowWithReload):
         )
 
     async def async_step_appearance(self, user_input=None):
-        """Customize alert labels and the local Android notification destination."""
+        """Customize alert labels and the local notification destination."""
         if blocked := self._guard():
             return blocked
         cameras = self.config_entry.data.get("cameras", {})
-        fields = {m.lower(): m for m in MODELS if m in cameras}
+        fields = {m.lower(): m for m in SLOTS if m in cameras}
         if not fields:
             return self.async_abort(reason="no_cameras")
         prev = self.config_entry.options
         names = prev.get("camera_names", {})
         values = {key: names[model] for key, model in fields.items()
                   if names.get(model) and names[model] != model}
-        values["dashboard_path"] = prev.get("dashboard_path", "/lovelace/0")
+        values["dashboard_path"] = prev.get("dashboard_path") or recipients.clean_path("")
         errors = {}
         if user_input is not None:
             labels = {}
@@ -244,19 +260,48 @@ class MonitorOptions(config_entries.OptionsFlowWithReload):
                     errors[key] = "invalid_name"
                 else:
                     labels[model] = values[key] or model
-            try:
-                values["dashboard_path"] = recipients.clean_path(
-                    user_input.get("dashboard_path", "")
-                )
-            except ValueError:
-                errors["dashboard_path"] = "invalid_path"
-            if not errors:
-                return self._update(camera_names=labels, dashboard_path=values["dashboard_path"])
+            path = user_input.get("dashboard_path", "")
+            if path == "manual":
+                if not errors:
+                    self._manual_labels = labels
+                    return await self.async_step_manual_path()
+                values["dashboard_path"] = path
+            else:
+                try:
+                    values["dashboard_path"] = recipients.clean_path(path)
+                except ValueError:
+                    errors["dashboard_path"] = "invalid_path"
+                if not errors:
+                    return self._update(camera_names=labels, dashboard_path=values["dashboard_path"])
+        destinations = await dashboard_choices(self.hass, values["dashboard_path"])
+        destinations["manual"] = (
+            "Ввести путь вручную…" if self.hass.config.language == "ru" else "Enter a path manually…"
+        )
         schema = vol.Schema({
-            vol.Optional(key): TextSelector() for key in (*fields, "dashboard_path")
+            **{vol.Optional(key): TextSelector() for key in fields},
+            vol.Optional("dashboard_path"): _select(destinations),
         })
         return self.async_show_form(
-            step_id="appearance", last_step=True, errors=errors,
+            step_id="appearance", errors=errors,
+            data_schema=self.add_suggested_values_to_schema(schema, values),
+        )
+
+    async def async_step_manual_path(self, user_input=None):
+        """Only ask for an address if the user explicitly chose manual entry."""
+        if blocked := self._guard():
+            return blocked
+        errors = {}
+        if user_input is not None:
+            try:
+                path = recipients.clean_path(user_input.get("dashboard_path", ""))
+            except ValueError:
+                errors["dashboard_path"] = "invalid_path"
+            else:
+                return self._update(camera_names=self._manual_labels, dashboard_path=path)
+        values = user_input or {"dashboard_path": self.config_entry.options.get("dashboard_path", "")}
+        schema = vol.Schema({vol.Optional("dashboard_path"): TextSelector()})
+        return self.async_show_form(
+            step_id="manual_path", last_step=True, errors=errors,
             data_schema=self.add_suggested_values_to_schema(schema, values),
         )
 
@@ -264,7 +309,7 @@ class MonitorOptions(config_entries.OptionsFlowWithReload):
         if blocked := self._guard():
             return blocked
         cameras = self.config_entry.data.get("cameras", {})
-        fields = {m.lower(): m for m in MODELS if m in cameras}
+        fields = {m.lower(): m for m in SLOTS if m in cameras}
         if not fields:
             return self.async_abort(reason="no_cameras")
         levels = dict(self.config_entry.options.get("talk_volumes", {}))
@@ -345,23 +390,34 @@ class MonitorOptions(config_entries.OptionsFlowWithReload):
         if not targets:
             return self.async_abort(reason="no_android" if kind == "voice" else "no_target")
         stream = prefs.get("voice_stream", "music_stream")
+        scenarios = self._test_events() if kind == "notification" else {}
+        scenario = (user_input or {}).get("scenario", "plain")
         errors = {}
         if user_input is None:
             self._offered = (kind, targets)
         elif getattr(self, "_offered", None) != (kind, targets) or user_input.get("phone") not in targets:
+            return self.async_abort(reason="changed")
+        elif kind == "notification" and scenario not in scenarios:
             return self.async_abort(reason="changed")
         elif user_input.get("confirm") is not True:
             errors["confirm"] = "confirm_test"
         else:
             self._test_started = True
             phone, _ = targets[user_input["phone"]]
-            accepted = await recipients.send_test(
-                self.hass, er.async_get(self.hass), phone, kind, stream
-            )
+            if kind == "notification" and scenario != "plain":
+                model, event = scenario.split(":")
+                accepted = await recipients.test_event(
+                    self.hass, er.async_get(self.hass), prefs, phone, event, model
+                )
+            else:
+                accepted = await recipients.send_test(
+                    self.hass, er.async_get(self.hass), phone, kind, stream
+                )
             return self.async_abort(reason="test_accepted" if accepted else "test_failed")
         labels = {ref: f"{phone['label']} · {entity}" for ref, (phone, entity) in targets.items()}
         schema = vol.Schema({
             vol.Required("phone"): _select(labels),
+            **({vol.Required("scenario", default="plain"): _select(scenarios)} if scenarios else {}),
             vol.Required("confirm", default=False): bool,
         })
         return self.async_show_form(
@@ -395,8 +451,14 @@ class MonitorOptions(config_entries.OptionsFlowWithReload):
         if not revision or sorted(self._rows, key=by_phone) != sorted(
             prev.get("phones", []), key=by_phone
         ):
+            retained = {}
+            if "phone_rules" in prev:
+                retained["phone_rules"] = {
+                    p["phone"]: rules for p in self._rows
+                    if p in prev.get("phones", []) and (rules := recipients.phone_settings(prev, p))
+                }
             return self._update(
-                phones=self._rows, kinds=kinds, voice_kinds=[], revision=uuid4().hex[:12]
+                phones=self._rows, kinds=kinds, voice_kinds=[], revision=uuid4().hex[:12], **retained
             )
         voice = [k for k in prev.get("voice_kinds", ()) if k in kinds]
         return self._update(

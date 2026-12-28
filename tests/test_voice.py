@@ -1,6 +1,7 @@
 """Offline checks for Android Companion voice and explicit one-phone tests."""
 
 import asyncio
+from datetime import datetime, timezone
 import re
 import sys
 import unittest
@@ -156,15 +157,180 @@ class Voice(unittest.IsolatedAsyncioTestCase):
         self.entries["entry_2"].data["os_name"] = "iOS"
         self.assertFalse(recipients.can_speak(self.hass, self.directory, self.two))
         await self.push()
-        self.normal.assert_awaited_once_with(
-            "notify", "send_message", {"title": "Вызов · RV100", "message": "Нажата кнопка вызова"},
-            target={"entity_id": "notify.example_2"}, blocking=True,
-        )
-        self.assertEqual(self.companion.await_count, 2)
-        for sent in self.companion.await_args_list:
-            self.assertEqual(sent.kwargs["target"], ["route_1"])
+        self.normal.assert_not_awaited()
+        ios = [call.kwargs for call in self.companion.await_args_list
+               if call.kwargs["target"] == ["route_2"]]
+        self.assertEqual(len(ios), 1)
+        self.assertEqual(ios[0]["message"], "Нажата кнопка вызова")
+        self.assertEqual(set(ios[0]["data"]), {"tag", "url"})
+        self.assertEqual(ios[0]["data"]["url"], "/lovelace/0?ramili-view=RV100")
+        self.assertEqual(self.companion.await_count, 3)
         self.assertFalse(await self.try_phone(self.two))
         self.assertTrue(await self.try_phone(self.two, "notification"))
+
+    async def test_custom_android_channel_is_independent_of_alarm_speech(self):
+        self.prefs.update(android_channels={"ring": "My doorbell"}, android_importance={"ring": "low"})
+        await self.push("Только Телефон 1")
+        speech, popup = [call.kwargs["data"] for call in self.companion.await_args_list]
+        self.assertEqual(speech["media_stream"], "alarm_stream")
+        self.assertNotIn("channel", speech)
+        self.assertEqual(popup["channel"], "My doorbell")
+        self.assertEqual(popup["importance"], "low")
+        self.assertNotIn("media_stream", popup)
+
+    async def test_apple_critical_requires_confirmed_kind_and_no_voice(self):
+        self.entries["entry_2"].data["os_name"] = "iPadOS"
+        self.prefs.update(ios_levels={"ring": "critical"}, ios_sounds={"ring": "Nursery.caf"},
+                          dashboard_path="/dashboard-kids/room")
+        for allowed in ([], ["cry"], ["ring"]):
+            self.prefs["ios_critical"] = allowed
+            self.companion.reset_mock()
+            await self.push("Только Телефон 2", model="RV100_2")
+            self.companion.assert_awaited_once()
+            data = self.companion.await_args.kwargs["data"]
+            self.assertEqual(data["url"], "/dashboard-kids/room?ramili-view=RV100_2")
+            self.assertNotIn("channel", data)
+            self.assertNotIn("tts_text", data)
+            if "ring" in allowed:
+                self.assertEqual(data["push"], {
+                    "sound": {"name": "Nursery.caf", "critical": 1}, "interruption-level": "critical"
+                })
+            else:
+                self.assertEqual(data["push"], {"sound": "Nursery.caf"})
+        self.sleep.assert_not_awaited()
+
+    async def test_event_test_uses_single_saved_route_without_real_event_or_speech(self):
+        self.entries["entry_2"].data["os_name"] = "iOS"
+        self.prefs.update(ios_levels={"motion": "time-sensitive"}, ios_sounds={"motion": "default"})
+        self.assertTrue(await recipients.test_event(
+            self.hass, self.directory, self.prefs, self.two, "motion", "VRC400_2"))
+        self.companion.assert_awaited_once()
+        data = self.companion.await_args.kwargs
+        self.assertEqual(data["target"], ["route_2"])
+        self.assertIn("Тест", data["title"])
+        self.assertEqual(data["data"]["push"], {"sound": "default", "interruption-level": "time-sensitive"})
+        self.assertEqual(data["data"]["url"], "/lovelace/0?ramili-view=VRC400_2")
+        self.assertTrue(data["data"]["tag"].startswith("ramili_test_"))
+        self.actions.clear()
+        self.assertFalse(await recipients.test_event(
+            self.hass, self.directory, self.prefs, self.two, "motion", "VRC400_2"))
+        self.companion.assert_awaited_once()
+        self.normal.assert_not_awaited()
+
+    async def test_phone_specific_disable_voice_and_replaced_registration(self):
+        self.prefs["phone_rules"] = {
+            "phone_1": {"entry": "entry_1", "muted": ["ring"]},
+            "phone_2": {"entry": "entry_2", "silent": ["ring"]},
+        }
+        await self.push()
+        self.companion.assert_awaited_once()
+        result = self.companion.await_args.kwargs
+        self.assertEqual(result["target"], ["route_2"])
+        self.assertNotEqual(result["message"], "TTS")
+        self.prefs["phone_rules"]["phone_1"]["entry"] = "stale"
+        self.companion.reset_mock()
+        await self.push("Только Телефон 1")
+        self.assertEqual(self.companion.await_count, 2)
+
+    async def test_paused_phone_protects_call_cry_and_battery_then_resumes(self):
+        self.prefs["kinds"] = list(recipients.EVENTS)
+        self.prefs["voice_kinds"] = []
+        now = datetime(2026, 1, 2, 0, 0, tzinfo=timezone.utc)
+        self.prefs["phone_rules"] = {"phone_1": {"entry": "entry_1", "pause_until": now.timestamp() + 1}}
+        with patch.object(recipients, "local_now", return_value=now):
+            for kind in recipients.EVENTS:
+                self.companion.reset_mock()
+                await self.push(kind=kind, model="VRC400")
+                targets = [call.kwargs["target"] for call in self.companion.await_args_list]
+                self.assertIn(["route_2"], targets)
+                self.assertEqual(["route_1"] in targets, kind not in ("motion", "sound"))
+        with patch.object(recipients, "local_now", return_value=now.replace(second=1)):
+            self.companion.reset_mock()
+            await self.push(kind="motion")
+            self.assertEqual(self.companion.await_count, 2)
+
+    async def test_overnight_and_daytime_schedule_boundaries(self):
+        schedule = {"start": "22:00:00", "end": "07:00:00"}
+        for start, end in (("22", "07"), ("07", "22")):
+            schedule.update(start=start + ":00:00", end=end + ":00:00")
+            for hour in (0, 6, 7, 8, 21, 22, 23):
+                now = datetime(2026, 1, 1, hour)
+                expected = 7 <= hour < 22
+                self.assertEqual(recipients.in_schedule(schedule, now),
+                                 expected if start == "07" else not expected)
+        self.prefs.update(kinds=["motion", "cry"], voice_kinds=["motion"], quiet_hours=schedule)
+        with patch.object(recipients, "local_now", return_value=datetime(2026, 1, 1, 10)):
+            await self.push(kind="motion")
+            self.companion.assert_not_awaited()
+            await self.push(kind="cry")
+            self.assertEqual(self.companion.await_count, 2)
+
+    async def test_intervals_are_separate_for_each_phone_kind_and_camera(self):
+        self.prefs.update(kinds=["motion", "sound"], repeat_seconds={"motion": 30, "sound": 20})
+        sent = {}
+        with patch.object(recipients, "monotonic", return_value=0):
+            await asyncio.gather(*(self.push("Только Телефон 1", "motion", sent=sent) for _ in range(2)))
+        self.companion.assert_awaited_once()
+        with patch.object(recipients, "monotonic", return_value=29):
+            await self.push(kind="motion", sent=sent)
+            self.assertEqual(self.companion.await_count, 2)
+            self.assertEqual(self.companion.await_args.kwargs["target"], ["route_2"])
+            await self.push(kind="motion", model="RV100_2", sent=sent)
+            await self.push(kind="sound", sent=sent)
+            self.assertEqual(self.companion.await_count, 6)
+        with patch.object(recipients, "monotonic", return_value=30):
+            await self.push(kind="motion", sent=sent)
+            self.assertEqual(self.companion.await_count, 7)
+            self.assertEqual(self.companion.await_args.kwargs["target"], ["route_1"])
+
+    async def test_definite_failure_frees_interval_but_timeout_does_not_retry(self):
+        self.prefs.update(kinds=["motion"], repeat_seconds={"motion": 60})
+        sent = {}
+        self.companion.side_effect = [RuntimeError(), TimeoutError()]
+        with patch.object(recipients, "monotonic", return_value=0):
+            with self.assertLogs(recipients._LOGGER, level="WARNING"):
+                await self.push("Только Телефон 1", "motion", sent=sent)
+                self.assertEqual(sent, {})
+                await self.push("Только Телефон 1", "motion", sent=sent)
+                self.assertEqual(len(sent), 1)
+                await self.push("Только Телефон 1", "motion", sent=sent)
+        self.assertEqual(self.companion.await_count, 2)
+
+    async def test_slow_failure_cannot_remove_next_sound_interval(self):
+        self.prefs.update(kinds=["sound"], repeat_seconds={"sound": 5})
+        sent = {}
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def first_is_slow(**kwargs):
+            if not started.is_set():
+                started.set()
+                await release.wait()
+                raise RuntimeError()
+
+        self.companion.side_effect = first_is_slow
+        with patch.object(recipients, "monotonic", return_value=0) as clock:
+            slow = asyncio.create_task(self.push("Только Телефон 1", "sound", sent=sent))
+            await asyncio.wait_for(started.wait(), timeout=1)
+            clock.return_value = 6
+            await self.push("Только Телефон 1", "sound", sent=sent)
+            with self.assertLogs(recipients._LOGGER, level="WARNING"):
+                release.set()
+                await slow
+            await self.push("Только Телефон 1", "sound", sent=sent)
+            self.assertEqual(self.companion.await_count, 2)
+            self.assertEqual(sent[("phone_1", "RV100", "sound")], 6)
+
+    async def test_monitor_uses_current_selection_and_camera_name_without_voice(self):
+        self.prefs.update(camera_names={"RV100_2": "North"}, voice_kinds=["connectivity"])
+        for selection in (recipients.OFF, "Только Телефон 1"):
+            await recipients.push_monitor(
+                self.hass, self.directory, self.prefs, lambda: selection, "connectivity",
+                "Connection lost", "ONVIF unavailable", model="RV100_2")
+        self.companion.assert_awaited_once()
+        alert = self.companion.await_args.kwargs
+        self.assertEqual(alert["target"], ["route_1"])
+        self.assertEqual(alert["title"], "Connection lost · North")
+        self.assertNotIn("icon_url", alert["data"])
 
     async def test_selection_rechecked_between_normal_and_speech(self):
         async def leave_house(**kwargs):

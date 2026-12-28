@@ -1,6 +1,7 @@
 """Exercise recipient selection and delivery against in-memory doubles only."""
 
 import asyncio
+import sys
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,9 +10,12 @@ from unittest.mock import AsyncMock, patch
 
 
 SOURCE = Path(__file__).resolve().parents[1] / "custom_components" / "ramili_talk" / "recipients.py"
-SPEC = spec_from_file_location("ramili_recipients", SOURCE)
-recipients = module_from_spec(SPEC)
-SPEC.loader.exec_module(recipients)
+with patch.dict(sys.modules, {"ramili_test": SimpleNamespace()}):
+    for name in ("camera_slots", "recipients"):
+        spec = spec_from_file_location(f"ramili_test.{name}", SOURCE.with_name(name + ".py"))
+        recipients = module_from_spec(spec)
+        sys.modules[spec.name] = recipients
+        spec.loader.exec_module(recipients)
 
 
 def phone(index):

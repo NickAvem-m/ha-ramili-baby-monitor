@@ -17,7 +17,14 @@ MODELS = ("RV100", "VRC400", "both")
 # Review new integration files before adding them. Never package whole folders.
 INTEGRATION_FILES = (
     "__init__.py",
+    "alert_options.py",
+    "camera_slots.py",
     "config_flow.py",
+    "dashboard_views.py",
+    "monitor_options.py",
+    "monitoring.py",
+    "presets.py",
+    "readiness.py",
     "frontend.py",
     "icons/battery.png",
     "icons/cry.png",

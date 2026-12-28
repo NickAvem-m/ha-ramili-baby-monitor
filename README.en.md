@@ -27,6 +27,9 @@ Confirm each installation in Marketplace. Start the setup wizard once both integ
 - Temperature and humidity
 - Pan, tilt, swipe controls and automatic tracking on RV100
 - Battery level and external power status on VRC400
+- Up to four cameras, with two slots for each model
+- [Connection and climate alerts, night light and lullaby timers](docs/monitoring.md#monitoring-and-timers)
+- [Channel, sound, priority, per-phone and quiet hour settings](docs/alerts-settings.md#mobile-alerts)
 
 The parent monitor still works. You can limit alerts to people at home and set a minimum talkback volume for each camera. Android phones can read selected alerts aloud and open the right camera with a tap.
 
@@ -87,11 +90,11 @@ Open **Settings → Devices & services → Ramili Baby Monitor → Configure →
 
 ![Recipient modes](assets/recipients.png)
 
-Under **Configure → [Notification appearance](docs/english.md#notification-appearance)**, set camera names and the dashboard view path (default `/lovelace/0`). On a recognized Android phone, tap an event notification to open the camera with talkback controls. The microphone stays off until you start talking. Calls use `alarm_stream` and other alerts use **Baby monitors** on an English HA server. Other platforms get standard text alerts.
+Under **Configure → [Notification appearance](docs/english.md#notification-appearance)**, set camera names and select an entry from **Dashboard and view**. On a recognized Android phone, iPhone or iPad, tap an event notification to open the camera with talkback controls over the selected view. The microphone stays off until you start talking. On Android, the default channels are `alarm_stream` for calls and **Baby monitors** for other events on English HA servers. On iOS you can set a sound and priority per event. Critical alerts require explicit confirmation and iOS permission.
 
 Under **Configure → Voice on Android**, choose which events to read aloud. Voice starts off. **Media** uses media volume. **Alarm** uses the phone’s current alarm volume and may be audible on vibrate.
 
-Choose **Test notification** or **Test voice**, select one saved phone and confirm. These [tests](docs/english.md#test-one-phone) work even with delivery turned off. The test notification checks delivery only. To check that tapping opens the right camera, use a fresh event from that camera.
+Choose **Test notification** or **Test voice**, select one saved phone and confirm. These [tests](docs/english.md#test-one-phone) work even with delivery turned off. Choose a camera and event to test its link. The plain text option checks delivery only. Use **Setup check** and **Who would receive an alert now?** to review your settings without sending anything.
 
 See the [English instructions](docs/english.md#5-add-the-dashboard-and-check-delivery) for mode names. [Switch from existing automations](docs/english.md#switch-from-existing-automations) without duplicate messages.
 

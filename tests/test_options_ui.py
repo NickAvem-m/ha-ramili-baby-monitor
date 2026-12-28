@@ -2,6 +2,7 @@
 
 from importlib.util import module_from_spec, spec_from_file_location
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 import sys
 from types import SimpleNamespace as Stub
@@ -40,16 +41,19 @@ def load_options():
             ConfigFlow=Flow, OptionsFlowWithReload=Flow, ConfigFlowResult=dict, ConfigEntry=dict
         )),
         "homeassistant.core": Stub(callback=lambda fn: fn),
+        "homeassistant.components.lovelace": Stub(LOVELACE_DATA="lovelace"),
+        "homeassistant.exceptions": Stub(HomeAssistantError=RuntimeError),
         "homeassistant.helpers": Stub(entity_registry=Stub(async_get=lambda h: h.registry)),
         "homeassistant.helpers.selector": Stub(
             EntitySelector=dict, EntitySelectorConfig=dict, NumberSelector=dict,
             NumberSelectorConfig=dict, SelectSelector=dict, SelectSelectorConfig=dict,
-            SelectSelectorMode=Stub(LIST="list", DROPDOWN="dropdown"), TextSelector=str,
+            SelectSelectorMode=Stub(LIST="list", DROPDOWN="dropdown"), TextSelector=str, TimeSelector=str,
         ),
         "voluptuous": Stub(Schema=dict, Optional=str, Required=lambda key, **kw: key),
     }
     with patch.dict(sys.modules, deps):
-        for module in ("recipients", "config_flow"):
+        for module in ("camera_slots", "recipients", "dashboard_views", "alert_options", "monitor_options",
+                       "readiness", "config_flow"):
             spec = spec_from_file_location(f"{name}.{module}", ROOT / f"{module}.py")
             loaded = module_from_spec(spec)
             sys.modules[spec.name] = loaded
@@ -78,6 +82,8 @@ class Options(unittest.IsolatedAsyncioTestCase):
                           talk_volumes={"RV100": 2}, voice_stream="alarm_stream")
         self.flow.config_entry = Stub(data={"cameras": {"RV100": {}}}, options=self.prefs)
         self.module.recipients.send_test = AsyncMock(return_value=True)
+        self.module.recipients.test_event = AsyncMock(return_value=True)
+        self.module.recipients.local_now = lambda: datetime(2026, 1, 1, 23, 30, tzinfo=timezone.utc)
         self.module.recipients.can_speak = lambda h, r, phone: phone == self.phones[1]
 
     async def test_menu_and_volume_without_phones(self):
@@ -87,7 +93,7 @@ class Options(unittest.IsolatedAsyncioTestCase):
             steps = json.loads((ROOT / file).read_text(encoding="utf-8"))["options"]["step"]
             self.assertEqual(list(steps["init"]["menu_options"]), menu)
             self.assertTrue(set(menu) <= steps.keys())
-            self.assertEqual(set(steps["appearance"]["data"]), {"rv100", "vrc400", "dashboard_path"})
+            self.assertEqual(set(steps["appearance"]["data"]), {"rv100", "vrc400", "rv100_2", "vrc400_2", "dashboard_path"})
         volume = self.flow.async_step_volume
         self.assertEqual(list((await volume())["data_schema"]), ["rv100"])
         for invalid in (-1, 3.5, 11, True):
@@ -162,6 +168,96 @@ class Options(unittest.IsolatedAsyncioTestCase):
                 "camera_names": {"RV100": "RV100"}, "dashboard_path": "/lovelace/0",
             })
 
+    async def test_view_list_uses_panel_and_view_names_and_refreshes(self):
+        self.flow.hass.config.language = "ru"
+        home = Stub(config={"title": "Дом"}, async_load=AsyncMock(return_value={
+            "views": [{"title": "Климат"}, {"title": "Видеоняни", "path": "monitor"}]
+        }))
+        family = Stub(config={"title": "Семья"}, async_load=AsyncMock(return_value={
+            "views": [{"title": "Видеоняни", "path": "monitor", "subview": True}]
+        }))
+        dashboards = {"dashboard-home": home, "dashboard-family": family}
+        self.flow.hass.data["lovelace"] = Stub(dashboards=dashboards)
+        appearance = self.flow.async_step_appearance
+        selector = (await appearance())["data_schema"]["dashboard_path"]
+        self.assertEqual(selector["mode"], "dropdown")
+        self.assertFalse(selector["multiple"])
+        self.assertFalse(selector.get("custom_value"))
+        options = {o["value"]: o["label"] for o in selector["options"]}
+        self.assertEqual(options["/dashboard-home/0"], "Дом → Климат")
+        self.assertEqual(options["/dashboard-home/monitor"], "Дом → Видеоняни")
+        path = "/dashboard-family/monitor"
+        self.assertEqual(options[path], "Семья → Видеоняни")
+        saved = (await appearance({"dashboard_path": path}))["data"]
+        self.assertEqual(saved["dashboard_path"], path)
+        for model in ("RV100", "VRC400"):
+            payload = self.module.recipients._android_data("ring", model, "demo", saved, False)
+            self.assertEqual(payload["clickAction"], f"{path}?ramili-view={model}")
+        home.async_load.assert_awaited_once_with(False)
+        del dashboards["dashboard-family"]
+        self.assertNotIn(path, str((await appearance())["data_schema"]))
+        self.module.recipients.send_test.assert_not_awaited()
+
+    async def test_dashboard_failures_keep_saved_and_manual_choices(self):
+        saved = "/dashboard-offline/camera"
+        self.prefs["dashboard_path"] = saved
+        for exc in (RuntimeError(), FileNotFoundError(), ValueError()):
+            broken = Stub(config=None, async_load=AsyncMock(side_effect=exc))
+            working = Stub(config=None, async_load=AsyncMock(return_value={
+                "title": "Home", "views": [{"title": "Kids", "path": "room"}]
+            }))
+            self.flow.hass.data["lovelace"] = Stub(dashboards={
+                "dashboard-offline": broken, None: working,
+            })
+            selector = (await self.flow.async_step_appearance())["data_schema"]["dashboard_path"]
+            options = {o["value"]: o["label"] for o in selector["options"]}
+            self.assertEqual(options["/lovelace/room"], "Home → Kids")
+            self.assertIn(saved, options)
+            self.assertIn("manual", options)
+            self.assertIn("/lovelace/0", options)
+
+    async def test_yaml_precedence_duplicate_names_and_numeric_routes(self):
+        shadowed = Stub(async_load=AsyncMock())
+        dashboard = Stub(config={"require_admin": True}, async_load=AsyncMock(return_value={
+            "title": "Family", "views": [
+                {"title": "Camera", "path": "a"}, {"title": "Camera", "path": "b"},
+                {"path": "двор"}, {"path": "a"}, {"path": "0"}, {"path": "x?fake"},
+            ]
+        }))
+        self.flow.hass.data["lovelace"] = Stub(dashboards={
+            None: shadowed, "lovelace": dashboard, "developer-tools": shadowed,
+        })
+        options = await self.module.dashboard_views.dashboard_choices(self.flow.hass, "")
+        self.assertNotEqual(options["/lovelace/a"], options["/lovelace/b"])
+        self.assertIn("admin", options["/lovelace/a"])
+        for i in range(2, 6):
+            self.assertIn(f"/lovelace/{i}", options)
+        for path in options:
+            self.assertEqual(self.module.recipients.clean_path(path), path)
+        shadowed.async_load.assert_not_awaited()
+
+    async def test_manual_path_requires_confirmation_and_preserves_other_options(self):
+        self.prefs["dashboard_path"] = "/dashboard-old/room"
+        appearance = self.flow.async_step_appearance
+        error = await appearance({"rv100": "<bad>", "dashboard_path": "manual"})
+        self.assertEqual(error["errors"], {"rv100": "invalid_name"})
+        step = await appearance({"rv100": "Nursery", "dashboard_path": "manual"})
+        self.assertEqual(step["step_id"], "manual_path")
+        self.assertNotIn("data", step)
+        manual = self.flow.async_step_manual_path
+        for invalid in ("//bad.example/x", "https://example.invalid", "/api/token",
+                        "/lovelace/0?bad=1", "/dashboard-main/../other"):
+            result = await manual({"dashboard_path": invalid})
+            self.assertEqual(result["errors"], {"dashboard_path": "invalid_path"})
+            self.assertNotIn("data", result)
+        path = "/dashboard-custom/nursery"
+        result = await manual({"dashboard_path": path})
+        self.assertEqual(result["data"], {
+            **self.prefs, "camera_names": {"RV100": "Nursery"}, "dashboard_path": path,
+        })
+        self.assertEqual(self.prefs["dashboard_path"], "/dashboard-old/room")
+        self.module.recipients.send_test.assert_not_awaited()
+
     async def test_invalid_appearance_fields_prevent_any_save(self):
         appearance = self.flow.async_step_appearance
         for path in ("//example.invalid/path", "https://example.invalid", "/api/websocket",
@@ -188,6 +284,146 @@ class Options(unittest.IsolatedAsyncioTestCase):
             saved = await voice(dict(voice_kinds=kinds, voice_stream="music_stream"))
             self.assertEqual(saved["data"], {**self.prefs, "voice_kinds": kinds,
                                              "voice_stream": "music_stream"})
+
+    async def test_setup_check_is_read_only_and_links_to_settings(self):
+        self.module.readiness.form_values = lambda hass, data: {}
+        with patch.dict(sys.modules, {"_ramili_options_test.readiness": self.module.readiness}):
+            info = await self.flow.async_step_readiness()
+        self.assertIn("routing", info["menu_options"])
+        self.assertIn("test_notification", info["menu_options"])
+        self.assertIn("RV100", info["description_placeholders"]["report"])
+        self.assertNotIn("data", info)
+        self.module.recipients.send_test.assert_not_awaited()
+
+    async def test_platform_form_channels_custom_levels_and_reset(self):
+        self.flow.config_entry.data["cameras"]["VRC400_2"] = {}
+        form = await self.flow.async_step_android()
+        self.assertEqual(len(form["data_schema"]), 10)
+        self.assertTrue(form["data_schema"]["ring"]["custom_value"])
+        for invalid in (" leading", "bad\nname", "A"*65):
+            result = await self.flow.async_step_android({"ring": invalid})
+            self.assertEqual(result["errors"]["ring"], "invalid_channel")
+        values = {"ring": "My doorbell", "ring_level": "high", "cry": "Alarm", "cry_level": "max"}
+        saved = (await self.flow.async_step_android(values))["data"]
+        self.assertEqual(saved["android_channels"], {"ring": "My doorbell", "cry": "Alarm"})
+        self.assertEqual(saved["android_importance"], {"ring": "high", "cry": "max"})
+        self.assertEqual(saved["voice_stream"], self.prefs["voice_stream"])
+        self.assertNotIn("android_channels", self.prefs)
+        self.module.recipients.send_test.assert_not_awaited()
+
+    async def test_critical_sound_requires_second_confirmation(self):
+        ios = self.flow.async_step_ios
+        for invalid in ("../a.caf", "https://example.invalid/x.wav", "not-a-filename", "a.mp3"):
+            result = await ios({"cry": invalid})
+            self.assertEqual(result["errors"]["cry"], "invalid_sound")
+        self.assertEqual((await ios({"ring_level": "critical", "ring": "none"}))["errors"],
+                         {"ring": "critical_sound"})
+        saved = (await ios({"motion_level": "time-sensitive", "motion": "default"}))["data"]
+        self.assertEqual(saved["ios_critical"], [])
+        result = await ios({"cry_level": "critical", "cry": "Bell.caf"})
+        self.assertEqual(result["step_id"], "confirm_critical")
+        self.assertNotIn("data", result)
+        confirm = self.flow.async_step_confirm_critical
+        for invalid in (False, 1, "true"):
+            self.assertIn("confirm", (await confirm({"confirm": invalid}))["errors"])
+        data = (await confirm({"confirm": True}))["data"]
+        self.assertEqual(data["ios_critical"], ["cry"])
+        self.assertEqual(data["ios_sounds"], {"cry": "Bell.caf"})
+        self.module.recipients.send_test.assert_not_awaited()
+
+    async def test_quiet_schedule_intervals_and_reset(self):
+        step = self.flow.async_step_quiet
+        self.assertEqual(set((await step())["data_schema"]), {"enabled","start","end","motion","sound"})
+        for start in ("25:34", "23:00:60", None):
+            result = await step(dict(enabled=True, start=start, end="08:00"))
+            self.assertEqual(result["errors"], {"start": "invalid_time"})
+        result = await step(dict(enabled=True, start="07:00", end="07:00:00"))
+        self.assertEqual(result["errors"], {"end": "same_time"})
+        for n in (False, 3.5, 3601, -1):
+            self.assertIn("sound", (await step({"sound": n}))["errors"])
+        data = (await step(dict(enabled=True, start="23:00", end="06:45:00", motion=60, sound=5)))["data"]
+        self.assertEqual(data["quiet_hours"], {"start": "23:00:00", "end": "06:45:00"})
+        self.assertEqual(data["repeat_seconds"], {"motion": 60, "sound": 5})
+        self.assertEqual((await step({"enabled": False}))["data"]["quiet_hours"], {})
+
+    async def test_per_phone_rules_and_pause_bound_to_registration(self):
+        self.prefs.update(kinds=["ring", "sound"], voice_kinds=["ring"])
+        self.assertEqual((await self.flow.async_step_phone({"phone": "other"}))["reason"], "changed")
+        form = await self.flow.async_step_phone({"phone": "first"})
+        self.assertNotIn("silent", form["data_schema"])
+        form = await self.flow.async_step_phone({"phone": "second"})
+        self.assertIn("silent", form["data_schema"])
+        rules = self.flow.async_step_phone_rules
+        self.assertEqual((await rules({"pause": "500"}))["reason"], "changed")
+        self.assertEqual((await rules({"muted": ["unknown"]}))["reason"], "changed")
+        now = self.module.recipients.local_now().timestamp()
+        for value in (0, 15, 30, 60):
+            data = (await rules({"pause": str(value), "muted": ["sound"], "silent": ["ring"]}))["data"]
+            self.assertEqual(data["phone_rules"], {"second": {
+                "entry": "second", "muted": ["sound"], "silent": ["ring"],
+                "pause_until": now + value * 60 if value else 0,
+            }})
+        self.assertNotIn("phone_rules", self.prefs)
+        self.prefs.update(data)
+        self.flow._rows = [self.phones[0]]
+        self.flow._kinds = self.prefs["kinds"]
+        self.assertEqual(self.flow._save()["data"]["phone_rules"], {})
+
+    async def test_routing_is_a_preview_without_network_or_delivery(self):
+        self.prefs.update(kinds=["motion", "ring"], voice_kinds=["ring"],
+                          quiet_hours={"start": "22:00:00", "end": "06:00:00"})
+        mode = Stub(_active=lambda: self.module.recipients.ALL, last_sent={})
+        self.flow.hass.data["ramili_talk"] = Stub(call=None, pair=None, notification_mode=mode)
+        result = await self.flow.async_step_routing()
+        report = result["description_placeholders"]["report"]
+        self.assertIn("Motion (quiet hours)", report)
+        self.assertEqual(report.count("🔊"), 1)
+        self.assertEqual(report.count("Call button"), 2)
+        self.assertNotIn("notify.", report)
+        self.assertNotIn("data", result)
+        mode._active = lambda: self.module.recipients.HOME
+        report = (await self.flow.async_step_routing())["description_placeholders"]["report"]
+        self.assertIn("home presence unconfirmed", report)
+        self.assertNotIn("Call button", report)
+        self.module.recipients.send_test.assert_not_awaited()
+        self.module.recipients.test_event.assert_not_awaited()
+
+    async def test_routing_includes_only_opted_in_monitors_with_matching_cameras(self):
+        self.prefs.update(kinds=["motion"], quiet_hours={"start": "22:00:00", "end": "06:00:00"},
+                          monitor={
+                              "RV100": {"binding": {"entry": "old"}, "status": {"tuya": True}},
+                              "VRC400": {"binding": {"entry": "current"},
+                                         "status": {"power": True, "onvif": True, "tuya": False},
+                                         "climate": {"temperature": True, "humidity": False}},
+                          })
+        self.flow.config_entry.data["cameras"]["VRC400"] = {"entry": "current"}
+        mode = Stub(_active=lambda: "Только second", last_sent={})
+        self.flow.hass.data["ramili_talk"] = Stub(call=None, pair=None, notification_mode=mode)
+        report = (await self.flow.async_step_routing())["description_placeholders"]["report"]
+        self.assertIn("Motion (quiet hours)", report)
+        self.assertIn("ONVIF connection", report)
+        self.assertEqual(report.count("External power"), 1)
+        self.assertIn("Temperature", report)
+        self.assertNotIn("Humidity", report)
+        self.assertNotIn("Tuya Local connection", report)
+        self.assertNotIn("🔊", report)
+        self.module.recipients.send_test.assert_not_awaited()
+
+    async def test_routed_test_requires_confirmed_camera_and_event(self):
+        self.flow.config_entry.data["cameras"]["VRC400_2"] = {}
+        test = self.flow.async_step_test_notification
+        cases = (await test())["data_schema"]["scenario"]["options"]
+        self.assertIn("VRC400_2:battery", {opt["value"] for opt in cases})
+        self.assertNotIn("RV100:battery", {opt["value"] for opt in cases})
+        self.assertEqual((await test(dict(phone="first", scenario="RV100:battery", confirm=True)))["reason"], "changed")
+        req = dict(phone="first", scenario="VRC400_2:battery")
+        self.assertIn("confirm", (await test(req))["errors"])
+        self.module.recipients.test_event.assert_not_awaited()
+        self.assertEqual((await test(dict(req, confirm=True)))["reason"], "test_accepted")
+        self.module.recipients.test_event.assert_awaited_once_with(
+            self.flow.hass, self.flow.hass.registry, self.prefs, self.phones[0], "battery", "VRC400_2")
+        self.module.recipients.send_test.assert_not_awaited()
+        self.assertEqual((await test(dict(req, confirm=True)))["reason"], "changed")
 
     async def test_only_one_explicitly_confirmed_phone(self):
         test = self.flow.async_step_test_voice

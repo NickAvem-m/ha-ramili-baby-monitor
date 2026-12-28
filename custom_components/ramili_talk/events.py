@@ -79,6 +79,14 @@ def _low_battery(old, new, powered, threshold):
     return int(level) if 0 <= level < before <= 100 and crossed else None
 
 
+def _threshold(options, slot, record, camera_level):
+    """Apply a local alert override only to its original camera pair."""
+    prefs = options.get("monitor", {}).get(slot, {})
+    if prefs.get("binding") == record:
+        return prefs.get("status", {}).get("battery", camera_level)
+    return camera_level
+
+
 def setup_events(hass, entry, deliver):
     """Subscribe after HA startup and return a synchronous unload callback."""
     from homeassistant.core import async_noop, callback
@@ -87,7 +95,8 @@ def setup_events(hass, entry, deliver):
     from homeassistant.helpers.start import async_at_started
 
     from .roles import ROLES
-    from .settings import MODELS, resolve
+    from .camera_slots import SLOTS, model_for
+    from .settings import resolve
 
     registry = er.async_get(hass)
     cameras = entry.data["cameras"]
@@ -135,10 +144,11 @@ def setup_events(hass, entry, deliver):
             return
         old, new = data["old_state"], data["new_state"]
         if kind == "battery":
-            if old is None or new is None:
+            if (old is None or new is None
+                    or old.attributes.get("restored") or new.attributes.get("restored")):
                 return
-
-            level = _low_battery(old.state, new.state, value("powered"), value("threshold"))
+            threshold = _threshold(entry.options, model, cameras[model], value("threshold"))
+            level = _low_battery(old.state, new.state, value("powered"), threshold)
             if level is None:
                 return
             title = "Низкий заряд"
@@ -168,7 +178,7 @@ def setup_events(hass, entry, deliver):
         now = time()
         for model, record in cameras.items():
             local = hass.config_entries.async_get_entry(record["entry"])
-            if model not in MODELS or not local or not local.unique_id:
+            if model not in SLOTS or not local or not local.unique_id:
                 continue
             for kind in _EVENTS:
                 if eid := entity_id(local, kind):
@@ -176,7 +186,7 @@ def setup_events(hass, entry, deliver):
                     if eid not in sources:
                         tracker = history.setdefault((model, kind), _History(now))
                         tracker.remember(hass.states.get(eid), now)
-            if model == "VRC400" and (eid := entity_id(local, "battery")):
+            if model_for(model) == "VRC400" and (eid := entity_id(local, "battery")):
                 updated[eid] = (model, "battery")
         if updated != sources:
             stop_states()

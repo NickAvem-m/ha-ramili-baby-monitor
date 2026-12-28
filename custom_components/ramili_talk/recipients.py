@@ -3,7 +3,10 @@
 import asyncio
 import logging
 import re
+from time import monotonic
 from uuid import uuid4
+
+from .camera_slots import SLOTS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -16,6 +19,10 @@ EVENTS = {
 }
 OFF, HOME, ALL = "Выключено", "Только дома", "Все"
 NO_OWNER = "none"
+QUIET_KINDS = ("motion", "sound")
+ANDROID_IMPORTANCE = ("low", "default", "high", "max")
+IOS_LEVELS = ("passive", "active", "time-sensitive", "critical")
+MONITOR_KINDS = ("connectivity", "climate")
 
 # Per-event Android icons are also served by the integration for the large image.
 _ICONS = {
@@ -127,21 +134,28 @@ def destinations(phones, selected, registry, states):
 
 
 def _android_route(hass, registry, phone):
+    platform, route = _mobile_route(hass, registry, phone)
+    return route if platform == "android" else None
+
+
+def _mobile_route(hass, registry, phone):
     """Keep normal notifications available if the optional Mobile App API changes."""
     try:
-        return _resolve_android(hass, registry, phone)
+        return _resolve_mobile(hass, registry, phone) or (None, None)
     except (AttributeError, ImportError, KeyError, TypeError, ValueError):
-        return None
+        return None, None
 
 
-def _resolve_android(hass, registry, phone):
-    """Resolve one live Android Companion registration. Never infer it from a label."""
+def _resolve_mobile(hass, registry, phone):
+    """Resolve one live Companion registration. Never infer it from a label."""
     if not hass.data.get("mobile_app") or not _destination(phone, ALL, registry, hass.states):
         return None
     entry = hass.config_entries.async_get_entry(phone["entry"])
     if (not entry or entry.domain != "mobile_app" or entry.disabled_by
-            or entry.state.value != "loaded"
-            or str(entry.data.get("os_name")).lower() != "android"):
+            or entry.state.value != "loaded"):
+        return None
+    platform = str(entry.data.get("os_name")).lower()
+    if platform not in ("android", "ios", "ipados"):
         return None
     app = hass.data.get("mobile_app", {})
     notifier = app.get("notify")
@@ -166,7 +180,7 @@ def _resolve_android(hass, registry, phone):
     for other in entries.values():
         if other is not entry and slugify(f"mobile_app_{other.data.get('device_name', '')}") == action:
             return None
-    return notifier, hook
+    return platform, (notifier, hook)
 
 
 def can_speak(hass, registry, phone: dict) -> bool:
@@ -174,7 +188,8 @@ def can_speak(hass, registry, phone: dict) -> bool:
     return _android_route(hass, registry, phone) is not None
 
 
-async def _notify(hass, target, title, message, *, route=None, data=None):
+async def _notify(hass, target, title, message, *, route=None, data=None) -> bool | None:
+    """Return None on a timeout because the phone might still receive the alert."""
     try:
         async with asyncio.timeout(15):
             if route:
@@ -187,6 +202,9 @@ async def _notify(hass, target, title, message, *, route=None, data=None):
                     "notify", "send_message", {"title": title, "message": message},
                     target={"entity_id": target}, blocking=True,
                 )
+    except TimeoutError:
+        _LOGGER.warning("Ramili notification timed out on one selected phone")
+        return None
     except Exception:
         _LOGGER.warning("Ramili notification failed on one selected phone")
         return False
@@ -224,7 +242,7 @@ async def send_test(hass, registry, phone: dict, kind: str, stream: str) -> bool
     if kind == "notification":
         title = "Ramili Baby Monitor · Test" if english else "Видеоняни Ramili · Тест"
         message = "Test notification." if english else "Проверка уведомлений."
-        return await _notify(hass, target, title, message)
+        return bool(await _notify(hass, target, title, message))
     if kind == "voice":
         text = "Ramili. Voice test." if english else "Рамили. Проверка голоса."
         return await _speak(hass, registry, phone, stream, text)
@@ -252,55 +270,189 @@ def _event_text(kind, name, message, en):
     return f"{header} · {name}", message, spoken
 
 
-def _android_data(kind, model, tag, prefs, en):
+def valid_channel(value):
+    """Allow custom channel names, including non-Latin text, without control characters."""
+    return (isinstance(value, str) and 1 <= len(value) <= 64
+            and value == value.strip() and value.isprintable())
+
+
+def valid_sound(value):
+    """Companion sound names, never file paths or URLs."""
+    return (value in ("default", "none") or isinstance(value, str) and len(value) <= 64
+            and bool(re.fullmatch(r"[\w -]+\.(?:wav|caf|aiff)", value, re.I)))
+
+
+def _click_path(prefs, model):
     try:
         path = clean_path(prefs.get("dashboard_path", ""))
     except ValueError:
         path = _DEFAULT_PATH
-    icon, color = _ICONS[kind]
-    data = {
-        "priority": "high", "tag": tag, "notification_icon": icon, "color": color,
-        "icon_url": f"/ramili_talk/icons/{kind}.png",
-        "clickAction": f"{path}?ramili-view={model}",
-    }
+    return f"{path}?ramili-view={model}"
+
+
+def _android_data(kind, model, tag, prefs, en):
+    data = {"priority": "high", "tag": tag, "clickAction": _click_path(prefs, model)}
+    if kind in _ICONS:
+        icon, color = _ICONS[kind]
+        data.update(notification_icon=icon, color=color, icon_url=f"/ramili_talk/icons/{kind}.png")
     if kind == "ring":
         data.update(channel="alarm_stream", importance="high", ttl=0,
                     vibrationPattern="0, 900", alert_once=True)
     else:
         data.update(channel="Baby monitors" if en else "Видеоняни",
                     group="ramili", ttl=300 if kind == "battery" else 60)
+    if valid_channel(channel := prefs.get("android_channels", {}).get(kind)):
+        data["channel"] = channel
+    if (importance := prefs.get("android_importance", {}).get(kind)) in ANDROID_IMPORTANCE:
+        data["importance"] = importance
     return data
 
 
-async def push(hass, registry, prefs, selection, kind, title, message, *, model=None, tag=None):
+def _ios_data(kind, model, tag, prefs):
+    data = {"tag": tag, "url": _click_path(prefs, model)}
+    level = prefs.get("ios_levels", {}).get(kind)
+    sound = prefs.get("ios_sounds", {}).get(kind)
+    push = {}
+    if level == "critical":
+        # Critical requires a second, explicit consent for this event type.
+        if kind in prefs.get("ios_critical", ()) and sound != "none":
+            name = sound if valid_sound(sound) else "default"
+            push = {"interruption-level": "critical", "sound": {"name": name, "critical": 1}}
+    elif level in IOS_LEVELS:
+        push["interruption-level"] = level
+    if not push.get("sound") and valid_sound(sound):
+        push["sound"] = sound
+    if push:
+        data["push"] = push
+    return data
+
+
+def camera_name(prefs, model):
+    default = model.replace("_2", " 2")
+    try:
+        return clean_name(prefs.get("camera_names", {}).get(model, "")) or default
+    except ValueError:
+        return default
+
+
+def _payload(hass, registry, phone, kind, model, tag, prefs):
+    platform, route = _mobile_route(hass, registry, phone)
+    if platform == "android":
+        return route, _android_data(kind, model, tag, prefs, hass.config.language == "en")
+    if platform in ("ios", "ipados"):
+        return route, _ios_data(kind, model, tag, prefs)
+    return None, None
+
+
+async def test_event(hass, registry, prefs, phone, kind, model):
+    """Exercise the saved channel and link on exactly one verified Companion device."""
+    target = _destination(phone, ALL, registry, hass.states)
+    if not target or kind not in EVENTS or model not in SLOTS:
+        return False
+    tag = "ramili_test_" + uuid4().hex
+    route, data = _payload(hass, registry, phone, kind, model, tag, prefs)
+    if not route:
+        # A plain notification would misleadingly report a successful route test.
+        return False
+    en = hass.config.language == "en"
+    label = "Test" if en else "Тест"
+    title = f"{label} · {camera_name(prefs, model)} · {EVENTS[kind][en]}"
+    message = "Tap to open the camera." if en else "Нажмите, чтобы открыть камеру."
+    return bool(await _notify(hass, target, title, message, route=route, data=data))
+
+
+def local_now():
+    """Follow HA's local timezone, including DST on overnight schedules."""
+    from homeassistant.util import dt as dt_util
+
+    return dt_util.now()
+
+
+def in_schedule(schedule, now):
+    if not schedule:
+        return False
+    start, end = schedule["start"], schedule["end"]
+    clock = now.strftime("%H:%M:%S")
+    if start <= end:
+        return start <= clock < end
+    return clock >= start or clock < end
+
+
+def phone_settings(prefs, phone):
+    rules = prefs.get("phone_rules", {}).get(phone["phone"], {})
+    return rules if rules.get("entry") == phone["entry"] else {}
+
+
+def suppressed(prefs, phone, kind, model, sent, *, now=None):
+    """Use one eligibility check in both the read-only preview and dispatch."""
+    rules = phone_settings(prefs, phone)
+    if kind in rules.get("muted", ()):
+        return "disabled"
+    if kind not in QUIET_KINDS:
+        return None
+    schedule = prefs.get("quiet_hours")
+    until = rules.get("pause_until", 0)
+    if until or schedule:
+        now = now or local_now()
+        if until > now.timestamp():
+            return "pause"
+        if in_schedule(schedule, now):
+            return "night"
+    interval = prefs.get("repeat_seconds", {}).get(kind, 0)
+    if interval and sent and (previous := sent.get((phone["phone"], model, kind))) is not None:
+        if monotonic() - previous < interval:
+            return "interval"
+    return None
+
+
+def has_voice(prefs, phone, kind):
+    return (kind in prefs.get("voice_kinds", ())
+            and kind not in phone_settings(prefs, phone).get("silent", ()))
+
+
+async def push_monitor(hass, registry, prefs, selection, kind, title, message, *, model, tag=None):
+    """Optional monitor notices share the recipient switch. No voice or critical sound."""
+    if kind not in MONITOR_KINDS or model not in SLOTS:
+        return
+    title = f"{title} · {camera_name(prefs, model)}"
+    tag = tag or f"ramili_{model.lower()}_{kind}"
+    await _dispatch(hass, registry, prefs, selection, kind, title, message, model, tag)
+
+
+async def push(hass, registry, prefs, selection, kind, title, message, *, model=None, tag=None,
+               sent=None):
     """Send at most one visible notification per phone, even after a timeout."""
     if kind not in EVENTS or kind not in prefs.get("kinds", ()):
         return
-
     model = model or title.rpartition(" · ")[2]
-    data = None
     spoken = message
-    if model in ("RV100", "VRC400"):
-        en = hass.config.language == "en"
-        try:
-            name = clean_name(prefs.get("camera_names", {}).get(model, "")) or model
-        except ValueError:
-            name = model
-        title, message, spoken = _event_text(kind, name, message, en)
+    if model in SLOTS:
+        title, message, spoken = _event_text(
+            kind, camera_name(prefs, model), message, hass.config.language == "en"
+        )
         if not tag:
             tag = f"ramili_{model.lower()}_{kind}"
             if kind == "ring":
                 tag += "_" + uuid4().hex
-        data = _android_data(kind, model, tag, prefs, en)
-    voice = kind in prefs.get("voice_kinds", ())
-    stream = prefs.get("voice_stream", "music_stream")
+    await _dispatch(hass, registry, prefs, selection, kind, title, message, model, tag,
+                    spoken=spoken, sent=sent)
 
+
+async def _dispatch(hass, registry, prefs, selection, kind, title, message, model, tag,
+                    *, spoken=None, sent=None):
     async def send(phone, target):
         def active():
             return _destination(phone, selection(), registry, hass.states) == target
 
-        if not active():
+        if not active() or suppressed(prefs, phone, kind, model, sent):
             return
+        reservation = None
+        if sent is not None and kind in QUIET_KINDS:
+            # Reserve before awaiting the transport so concurrent events cannot race.
+            key = phone["phone"], model, kind
+            reservation = sent[key] = monotonic()
+        voice = spoken is not None and has_voice(prefs, phone, kind)
+        stream = prefs.get("voice_stream", "music_stream")
         if voice and kind == "ring":
             # Never delay a call more than three seconds for a slow TTS request.
             loop = asyncio.get_running_loop()
@@ -309,8 +461,14 @@ async def push(hass, registry, prefs, selection, kind, title, message, *, model=
                 await asyncio.sleep(max(0, deadline - loop.time()))
             if not active():
                 return
-        route = _android_route(hass, registry, phone) if data else None
-        await _notify(hass, target, title, message, route=route, data=data)
+        route = data = None
+        if model in SLOTS:
+            route, data = _payload(hass, registry, phone, kind, model, tag, prefs)
+        accepted = await _notify(hass, target, title, message, route=route, data=data)
+        # Release only this failed attempt. A newer event may have started while
+        # awaiting a slow response. Timeouts keep the reservation to avoid duplicates.
+        if accepted is False and reservation is not None and sent.get(key) == reservation:
+            del sent[key]
         if voice and kind != "ring" and active():
             await _speak(hass, registry, phone, stream, spoken)
 

@@ -52,7 +52,7 @@
           {
             "type": "image",
             "entity": "$camera",
-            "title": "RV100 · Детская",
+            "title": "$subtitle",
             "image": "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22384%22%20height%3D%22216%22%20viewBox%3D%220%200%20384%20216%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22f%22%20x1%3D%220%22%20x2%3D%220%22%20y1%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23081320%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2305121D%22%20stop-opacity%3D%22.85%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20y%3D%22158%22%20width%3D%22384%22%20height%3D%2258%22%20fill%3D%22url%28%23f%29%22%2F%3E%3Ctext%20x%3D%2214%22%20y%3D%22186%22%20font-size%3D%2217%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-weight%3D%22600%22%20fill%3D%22white%22%3ERV100%3C%2Ftext%3E%3Ctext%20x%3D%2214%22%20y%3D%22205%22%20font-size%3D%2213%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-weight%3D%22500%22%20fill%3D%22%23e1eaf2%22%3E%D0%94%D0%B5%D1%82%D1%81%D0%BA%D0%B0%D1%8F%3C%2Ftext%3E%3C%2Fsvg%3E",
             "aspect_ratio": "16:9",
             "tap_action": {
@@ -204,7 +204,7 @@
       {
         "type": "custom:ramili-talk",
         "camera": "$camera",
-        "model": "RV100"
+        "model": "$slot"
       },
       {
         "type": "glance",
@@ -297,7 +297,7 @@
         "card": {
           "type": "tile",
           "entity": "$nightlight",
-          "name": "Ночник · RV100",
+          "name": "$nightlight_name",
           "icon": "mdi:palette",
           "color": "amber",
           "tap_action": {
@@ -329,7 +329,7 @@
     "audio": [
       {
         "type": "heading",
-        "heading": "RV100",
+        "heading": "$label",
         "heading_style": "title",
         "icon": "mdi:cctv",
         "grid_options": {
@@ -470,7 +470,7 @@
     "detection": [
       {
         "type": "heading",
-        "heading": "RV100 · Детская",
+        "heading": "$subtitle",
         "heading_style": "title",
         "icon": "mdi:tune-variant",
         "grid_options": {
@@ -607,7 +607,7 @@
           {
             "type": "image",
             "entity": "$camera",
-            "title": "VRC400 · Переносная",
+            "title": "$subtitle",
             "image": "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22384%22%20height%3D%22216%22%20viewBox%3D%220%200%20384%20216%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22f%22%20x1%3D%220%22%20x2%3D%220%22%20y1%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23081320%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2305121D%22%20stop-opacity%3D%22.85%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20y%3D%22158%22%20width%3D%22384%22%20height%3D%2258%22%20fill%3D%22url%28%23f%29%22%2F%3E%3Ctext%20x%3D%2214%22%20y%3D%22186%22%20font-size%3D%2217%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-weight%3D%22600%22%20fill%3D%22white%22%3EVRC400%3C%2Ftext%3E%3Ctext%20x%3D%2214%22%20y%3D%22205%22%20font-size%3D%2213%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-weight%3D%22500%22%20fill%3D%22%23e1eaf2%22%3E%D0%9F%D0%B5%D1%80%D0%B5%D0%BD%D0%BE%D1%81%D0%BD%D0%B0%D1%8F%3C%2Ftext%3E%3C%2Fsvg%3E",
             "aspect_ratio": "16:9",
             "tap_action": {
@@ -826,7 +826,7 @@
       {
         "type": "custom:ramili-talk",
         "camera": "$camera",
-        "model": "VRC400"
+        "model": "$slot"
       },
       {
         "type": "glance",
@@ -900,7 +900,7 @@
         "card": {
           "type": "tile",
           "entity": "$nightlight",
-          "name": "Ночник · VRC400",
+          "name": "$nightlight_name",
           "icon": "mdi:palette",
           "color": "amber",
           "tap_action": {
@@ -932,7 +932,7 @@
     "audio": [
       {
         "type": "heading",
-        "heading": "VRC400",
+        "heading": "$label",
         "heading_style": "title",
         "icon": "mdi:video-wireless-outline",
         "grid_options": {
@@ -1073,7 +1073,7 @@
     "detection": [
       {
         "type": "heading",
-        "heading": "VRC400 · Переносная",
+        "heading": "$subtitle",
         "heading_style": "title",
         "icon": "mdi:tune-variant",
         "grid_options": {
@@ -1214,7 +1214,9 @@
     ]
   }
 };
-  const models = ["RV100", "VRC400"];
+  const models = ["RV100", "VRC400", "RV100_2", "VRC400_2"];
+  const label = model => model.replace("_2", " №2");
+  const ptzField = {RV100:"ptz_script", RV100_2:"ptz_script_2"};
 
   // Lovelace may load the optional PTZ resource after the first dashboard render.
   const ptzTags = ["ramili-ptz-controls", "ramili-ptz-overlay"];
@@ -1226,6 +1228,10 @@
   function expand(value, ids) {
     if (typeof value === "string" && /^\$[a-z_]+$/.test(value)) {
       return ids[value.slice(1)] || null;
+    }
+    if (typeof value === "string" && value.startsWith("data:image/svg+xml") && ids.slot?.endsWith("_2")) {
+      // Only fixed slot labels go in the bundled video overlay.
+      return value.replace(ids.slot.split("_")[0], encodeURIComponent(ids.label));
     }
     if (Array.isArray(value)) return value.map(v => expand(v, ids)).filter(v => v != null);
     if (!value || typeof value !== "object") return value;
@@ -1245,26 +1251,46 @@
     return out;
   }
 
+  function presetCard(ids, tokens) {
+    // Keep the state condition on the card after loading the saved positions,
+    // so enabling privacy later also removes the controls.
+    return {
+      type:"conditional", conditions:[
+        {condition:"state",entity:ids.privacy,state:"off"},
+        {condition:"state",entity:ids.camera,state_not:["unknown","unavailable"]}
+      ],
+      card:{type:"grid", square:false, columns:3, cards:tokens.map((preset, i) => ({
+        type:"button", name:"Позиция " + (i + 1), show_icon:false,
+        hold_action:{action:"none"}, double_tap_action:{action:"none"},
+        tap_action:{
+          action:"perform-action", perform_action:"onvif.ptz",
+          target:{entity_id:ids.camera}, data:{move_mode:"GotoPreset", preset},
+          confirmation:{text:"Повернуть " + ids.label + " в позицию " + (i + 1) + " (" + preset + ")?"}
+        }
+      }))}
+    };
+  }
+
   const editorFields = [
     {name:"view", required:true, selector:{select:{mode:"dropdown",options:[
       {value:"monitor",label:"Монитор"}, {value:"settings",label:"Настройки"}
     ]}}},
     {name:"model", required:true, selector:{select:{mode:"dropdown",options:[
-      {value:"all",label:"Все подключённые"}, ...models.map(value => ({value,label:value}))
+      {value:"all",label:"Все подключённые"}, ...models.map(value => ({value,label:label(value)}))
     ]}}},
     {name:"live", selector:{boolean:{}}},
-    {name:"ptz_script", selector:{entity:{filter:[{domain:"script"}]}}}
+    ...Object.values(ptzField).map(name => ({name, selector:{entity:{filter:[{domain:"script"}]}}}))
   ];
   const labels = {
     view:"Вид", model:"Камера", live:"Показывать живое видео",
-    ptz_script:"Сценарий поворота RV100"
+    ptz_script:"Сценарий поворота RV100", ptz_script_2:"Сценарий поворота RV100 №2"
   };
   class RamiliPanelEditor extends HTMLElement {
     constructor() {
       super();
       this.form = document.createElement("ha-form");
       this.form.computeLabel = field => labels[field.name];
-      this.form.computeHelper = field => field.name === "ptz_script"
+      this.form.computeHelper = field => field.name.startsWith("ptz_script")
         ? "Необязательно. Выберите сценарий из чертежа «Ramili RV100 · джойстик и свайпы»." : "";
       this.form.addEventListener("value-changed", event => {
         event.stopPropagation();
@@ -1277,9 +1303,10 @@
         if (this.data.view === "monitor") {
           if (data.live === false) next.live = false;
           else delete next.live;
-          if (this.data.model !== "VRC400") {
-            if (data.ptz_script) next.ptz_script = data.ptz_script;
-            else delete next.ptz_script;
+          for (const {name} of this.form.schema) {
+            if (!name.startsWith("ptz_script")) continue;
+            if (data[name]) next[name] = data[name];
+            else delete next[name];
           }
         }
         this.setConfig(next);
@@ -1293,9 +1320,14 @@
     setConfig(config) {
       this.config = config;
       this.data = {view:config.view || "monitor", model:config.model || "all",
-        live:config.live !== false, ptz_script:config.ptz_script};
-      const count = this.data.view === "settings" ? 2 : this.data.model === "VRC400" ? 3 : 4;
-      if (this.form.schema?.length !== count) this.form.schema = editorFields.slice(0,count);
+        live:config.live !== false, ptz_script:config.ptz_script, ptz_script_2:config.ptz_script_2};
+      const fields = editorFields.filter(({name}, index) => {
+        if (index < 2) return true;
+        if (this.data.view === "settings") return false;
+        return name === "live" || this.data.model === "all" || ptzField[this.data.model] === name;
+      });
+      if (this.form.schema?.length !== fields.length ||
+          fields.some((field, i) => field !== this.form.schema[i])) this.form.schema = fields;
       this.form.data = this.data;
     }
   }
@@ -1330,7 +1362,7 @@
           (config.model && !models.includes(config.model))) {
         throw Error("Выберите monitor или settings и модель RV100 или VRC400.");
       }
-      for (const [key, domain] of [["ptz_script","script"],["notifications","input_select"]]) {
+      for (const [key, domain] of [["ptz_script","script"],["ptz_script_2","script"],["notifications","input_select"]]) {
         if (config[key] && !new RegExp("^"+domain+"[.][a-z0-9_]+$").test(config[key])) {
           throw Error("Проверьте поле " + key);
         }
@@ -1446,13 +1478,28 @@
           if (alerts) append(expand(layout.selector, {alerts}),true,alerts);
         }
         for (const part of cfg.view === "monitor" ? ["monitor"] : ["audio","detection"]) {
-          for (const model of chosen) {
-            const ids = {...mapping[model]};
-            if (model === "RV100" && part === "monitor" && cfg.ptz_script) {
-              if (ptzTags.every(tag => customElements.get(tag))) ids.pad = cfg.ptz_script;
+          for (const slot of chosen) {
+            const model = slot.split("_")[0];
+            const name = label(slot);
+            const room = model === "RV100" ? "Детская" : "Переносная";
+            const ids = {...mapping[slot], slot, label:name,
+              subtitle:name + " · " + room, nightlight_name:"Ночник · " + name};
+            const script = ptzField[slot] && cfg[ptzField[slot]];
+            let mismatch = false;
+            if (script && part === "monitor") {
+              // No fallback to the first camera's script, even if it is the
+              // only one visible to this user.
+              const strict = slot === "RV100_2" || !!mapping.RV100_2 || "ptz_scripts" in ids;
+              if (strict && !ids.ptz_scripts?.includes(script)) mismatch = true;
+              else if (ptzTags.every(tag => customElements.get(tag))) ids.pad = script;
               else waitingForPtz.add(this);
             }
             const cards = expand(layout[model][part],ids);
+            if (mismatch) cards.push({type:"markdown",
+              content:"Проверьте сценарий поворота и кнопку остановки для " + name + "."});
+            const tokens = mapping.presets?.[slot];
+            if (part === "monitor" && model === "RV100" && ids.privacy &&
+                Array.isArray(tokens) && tokens.length) cards.push(presetCard(ids, tokens));
             if (cfg.live === false) {
               for (const card of cards) if (card.type === "picture-elements") card.camera_view = "auto";
             }

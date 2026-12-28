@@ -16,7 +16,8 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.storage import Store
 
-from .settings import DOMAIN, MODELS, integration_title, resolve
+from .camera_slots import SLOTS
+from .settings import DOMAIN, integration_title, resolve
 from .pairing import Pairing, PairingError
 from .transport import LanError, LanTalk
 
@@ -43,9 +44,23 @@ class RamiliCoordinator:
         self.available = True
         self.stopping = False
 
+    def is_talking(self, model):
+        """Keep timers on other cameras independent during a Tuya handover."""
+        return self.call is not None and self.call[2] == model
+
     def _resolve(self, model):
         try:
-            return resolve(self.hass, model, self.cameras[model])
+            targets, local, cfg = resolve(self.hass, model, self.cameras[model])
+            # Reconfiguration of another Tuya Local entry must not make
+            # two slots control the same device, even after setup.
+            for slot, record in self.cameras.items():
+                if slot == model:
+                    continue
+                other = self.hass.config_entries.async_get_entry(record["entry"])
+                if other and (other.unique_id == local.unique_id
+                              or other.options.get("host", other.data.get("host")) == cfg["host"]):
+                    raise LanError("camera_changed")
+            return targets, local, cfg
         except (ValueError, KeyError) as exc:
             raise LanError("camera_unavailable") from exc
 
@@ -361,14 +376,34 @@ class RamiliCoordinator:
         action = msg["type"].split("/")[1]
         if action == "panel":
             from homeassistant.auth.permissions.const import POLICY_READ
-            from .roles import dashboard_entities
+            from .presets import presets
+            from .roles import dashboard_entities, matching_ptz_scripts
+
             panel = {
                 model: dashboard_entities(self.hass, self.cameras[model],
                                           conn.user.permissions.check_entity)
                 for model in self.visible_targets(conn)
             }
-            mode = self.notification_mode
+
             check = conn.user.permissions.check_entity
+            positions = {}
+            for slot in ("RV100", "RV100_2"):
+                row = panel.get(slot)
+                if not row:
+                    continue
+                # A script chosen for the other RV100 must never move this one.
+                # Preserve custom scripts on existing single-RV100 installs.
+                if "RV100_2" in self.cameras:
+                    row["ptz_scripts"] = matching_ptz_scripts(self.hass, row.get("ptz_stop"), check)
+                # dashboard_entities and visible_targets already checked
+                # read/control on both entities. Unknown privacy fails closed.
+                if (row.get("camera") and row.get("privacy")
+                        and self.hass.states.is_state(row["privacy"], "off")
+                        and (saved := presets(self.hass, self.cameras[slot]))):
+                    positions[slot] = saved
+            if positions:
+                panel["presets"] = positions
+            mode = self.notification_mode
             if (panel and mode and mode.entity_id and check(mode.entity_id, POLICY_READ)
                     and check(mode.entity_id, POLICY_CONTROL)):
                 panel["notifications"] = mode.entity_id
@@ -379,13 +414,18 @@ class RamiliCoordinator:
             return await self.login(conn, msg)
         if action in ("status", "open"):
             model = msg["model"]
-            if not conn.user.permissions.check_entity(self.targets(model)["camera"], POLICY_CONTROL):
+            camera = self.targets(model)["camera"]
+            if not conn.user.permissions.check_entity(camera, POLICY_CONTROL):
                 raise LanError("forbidden")
             if action == "status":
                 # A Tuya Local entity can disappear during the short handover.
                 paired = model in self.profiles if self.call else bool(self.profile(model))
                 return {"paired": paired, "busy": self.call is not None,
                         "last": dict(self.times.get(model, {}))}
+            # Older clients omit the camera. Updated clients send the entity
+            # they actually displayed, closing the race with a changed slot.
+            if "camera" in msg and msg["camera"] != camera:
+                raise LanError("camera_changed")
             return await self.open(conn, msg)
         if not self.call or self.call[0] is not conn or self.call[1] != msg["session"]:
             raise LanError("closed")
@@ -441,7 +481,7 @@ async def async_setup(hass, config):
     from .frontend import register_file
 
     await register_file(hass)
-    model = {vol.Required("model"): vol.In(MODELS)}
+    model = {vol.Required("model"): vol.In(SLOTS)}
     session = {vol.Required("session"): vol.All(str, vol.Length(min=32,max=32))}
     register(hass, "targets", {})
     register(hass, "panel", {})
@@ -449,7 +489,8 @@ async def async_setup(hass, config):
     register(hass, "qr", {vol.Required("region"): vol.In(("eu","we"))})
     register(hass, "poll", {})
     register(hass, "cancel", {})
-    register(hass, "open", {**model, vol.Required("sdp"): vol.All(str, vol.Length(max=60000))})
+    register(hass, "open", {**model, vol.Optional("camera"): cv.entity_id,
+                            vol.Required("sdp"): vol.All(str, vol.Length(max=60000))})
     register(hass, "speaker", session)
     register(hass, "close", session)
     return True
@@ -460,7 +501,7 @@ async def async_setup_entry(hass, entry):
     from .frontend import attach
     from .profile_guard import watch
 
-    if not entry.data.get("cameras"):
+    if not entry.data.get("cameras") or not set(entry.data["cameras"]).issubset(SLOTS):
         raise ConfigEntryError("Ramili Baby Monitor requires configuration. Reconfigure the camera pairs.")
     # Do not overwrite names chosen by the user or modify any device IDs.
     if entry.title == "Ramili Talk":
@@ -482,6 +523,10 @@ async def async_setup_entry(hass, entry):
         raise
     attach(hass, entry)
     watch(hass, entry)
+    if entry.options.get("monitor"):
+        from .monitoring import setup_monitoring
+
+        entry.async_on_unload(setup_monitoring(hass, entry, manager))
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, manager.shutdown))
     return True
 

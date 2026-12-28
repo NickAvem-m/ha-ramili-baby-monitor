@@ -2,6 +2,8 @@
 
 from homeassistant.helpers import entity_registry as er
 
+from .camera_slots import MODELS, SLOTS, model_for
+
 # Marketplace, config entries and stored pairings all depend on the original domain.
 DOMAIN = "ramili_talk"
 
@@ -11,7 +13,6 @@ def integration_title(hass):
     return "Видеоняни Ramili" if hass.config.language == "ru" else "Ramili Baby Monitor"
 
 
-MODELS = ("RV100", "VRC400")
 _MUSIC = {
     "play": ("switch", "kolybelnaia"),
     "mode": ("select", "rezhim_kolybelnoi"),
@@ -36,7 +37,7 @@ def _resolve(hass, model, camera, volume):
     cfg = {**local.data, **local.options}
     if (not local.unique_id or cfg.get("device_id") != local.unique_id
             or speaker.unique_id != local.unique_id + "-number_volume"
-            or cfg.get("type") != "ramili_" + model.lower()):
+            or cfg.get("type") != "ramili_" + model_for(model).lower()):
         raise ValueError("wrong_profile")
     if str(cfg.get("protocol_version")) != "3.5":
         raise ValueError("invalid_protocol")
@@ -50,7 +51,7 @@ def _resolve(hass, model, camera, volume):
 def make_config(hass, user_input):
     """Persist only HA registry references. They survive changes to entity IDs."""
     cameras, seen = {}, set()
-    for model in MODELS:
+    for model in SLOTS:
         prefix = model.lower()
         camera = user_input.get(prefix + "_camera")
         volume = user_input.get(prefix + "_volume")
@@ -59,9 +60,13 @@ def make_config(hass, user_input):
         if not (camera and volume):
             raise ValueError("incomplete_pair")
         video, speaker, local, cfg = _resolve(hass, model, camera, volume)
-        if cfg["host"] in seen:
+        # An ONVIF camera can expose several profiles. Only one video may
+        # own a physical speaker, even if a different stream was selected.
+        identities = {("host", cfg["host"]), ("device", local.unique_id),
+                      ("onvif", video.config_entry_id)}
+        if not seen.isdisjoint(identities):
             raise ValueError("duplicate_device")
-        seen.add(cfg["host"])
+        seen.update(identities)
         cameras[model] = {"camera": video.id, "volume": speaker.id, "entry": local.entry_id}
     if not cameras:
         raise ValueError("no_cameras")

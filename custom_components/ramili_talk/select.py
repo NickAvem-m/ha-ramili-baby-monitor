@@ -6,7 +6,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .events import setup_events
-from .recipients import OFF, choices, push
+from .recipients import OFF, choices, push, push_monitor
 from .settings import DOMAIN
 
 
@@ -21,6 +21,7 @@ class RecipientMode(SelectEntity, RestoreEntity):
 
     def __init__(self, entry):
         self._entry = entry
+        self.last_sent = {}
         self._prefs = entry.options
         self._attr_unique_id = entry.entry_id + "_recipients"
         self._attr_options = choices(self._prefs["phones"])
@@ -59,4 +60,9 @@ class RecipientMode(SelectEntity, RestoreEntity):
     async def _deliver(self, model, kind, title, message, tag):
         if model in self._entry.data["cameras"]:
             await push(self.hass, er.async_get(self.hass), self._prefs, self._active,
-                       kind, title, message, model=model, tag=tag)
+                       kind, title, message, model=model, tag=tag, sent=self.last_sent)
+
+    async def async_deliver_monitor(self, model, kind, title, message, tag):
+        if model in self._entry.data["cameras"]:
+            await push_monitor(self.hass, er.async_get(self.hass), self._prefs, self._active,
+                               kind, title, message, model=model, tag=tag)

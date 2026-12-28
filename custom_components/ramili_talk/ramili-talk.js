@@ -1,7 +1,8 @@
 (() => {
   const TAG = "ramili-talk";
   if (customElements.get(TAG)) return;
-  const models = ["RV100", "VRC400"];
+  const models = ["RV100", "VRC400", "RV100_2", "VRC400_2"];
+  const modelLabel = slot => slot.replace("_2", " №2");
   const domains = { play: "switch", melody: "select", mode: "select", volume: "number" };
 
   // Only HA knows which models and controls the current user can access.
@@ -23,7 +24,8 @@
       }
     }
     // A native dialog must correspond to exactly one physical camera.
-    if (result.RV100 && result.RV100.camera === result.VRC400?.camera) return {};
+    const cameras = Object.values(result).map(row => row.camera);
+    if (new Set(cameras).size !== cameras.length) return {};
     return result;
   }
 
@@ -508,7 +510,7 @@
     updateMusic() {
       const states = this._hass?.states || {};
       const lullaby = !!(this.ids.play || this.ids.melody || this.ids.mode);
-      this.heading.textContent = (this.model || "Ramili") + (lullaby ? " · Рация и колыбельные" : " · Рация");
+      this.heading.textContent = modelLabel(this.model || "Ramili") + (lullaby ? " · Рация и колыбельные" : " · Рация");
       this.musicLabel.textContent = lullaby ? "Колыбельная" : "Динамик";
       this.music.hidden = !(lullaby || this.ids.volume);
       this.play.hidden = !this.ids.play;
@@ -936,7 +938,7 @@
       if (!await this.confirmTarget(call)) return;
       const sdp = localSDP(pc.localDescription.sdp);
       if (new TextEncoder().encode(sdp).length > 60000) throw Error("sdp");
-      const result = await call.hass.callWS({ type: "ramili_talk/open", model: call.model, sdp });
+      const result = await call.hass.callWS({ type: "ramili_talk/open", model: call.model, camera: call.camera, sdp });
       call.session = result.session;
       if (this.call !== call) {
         await this.closeSession(call);
@@ -1099,8 +1101,9 @@
     setConfig(config) {
       this.config = config;
       if (!this.select) {
-        this.innerHTML = '<label>Камера <select><option value="VRC400">VRC400</option><option value="RV100">RV100</option></select></label>';
+        this.innerHTML = '<label>Камера <select></select></label>';
         this.select = this.querySelector("select");
+        for (const slot of models) this.select.add(new Option(modelLabel(slot), slot));
         this.select.onchange = () => this.dispatchEvent(new CustomEvent("config-changed", {
           detail: { config: { ...this.config, model: this.select.value } }, bubbles: true, composed: true
         }));
@@ -1118,7 +1121,7 @@
     description: "Рация, проверка задержки и колыбельные для выбранной видеоняни RV100 или VRC400."
   });
 
-  // Only a model travels in a notification. Resolve the current camera under
+  // Only a slot key travels in a notification. Resolve the current camera under
   // the signed-in user's HA permissions, including on a cold Companion start.
   let opening;
   function openFromNotification() {

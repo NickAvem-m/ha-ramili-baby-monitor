@@ -186,7 +186,8 @@ def _restore_installed(config_dir, linked):
 def _linked(hass, entry):
     """Use the exact Tuya Local entries selected when pairing the cameras."""
     result = {}
-    for model, record in entry.data["cameras"].items():
+    for slot, record in entry.data["cameras"].items():
+        model = slot.removesuffix("_2")
         if model not in _DIGEST:
             continue
         local = hass.config_entries.async_get_entry(record["entry"])
@@ -194,7 +195,7 @@ def _linked(hass, entry):
         if (local and local.domain == "tuya_local" and not local.disabled_by
                 and local.data.get("type") == profile
                 and local.options.get("type", profile) == profile):
-            result[model] = local
+            result[slot] = local
     return result
 
 
@@ -252,30 +253,33 @@ def watch(hass, entry):
                 return
             linked = _linked(hass, entry)
             results = await hass.async_add_executor_job(
-                _restore_installed, hass.config.config_dir, tuple(linked)
+                _restore_installed, hass.config.config_dir,
+                tuple(dict.fromkeys(slot.removesuffix("_2") for slot in linked)),
             )
             if inactive():
                 return
             issues = []
             for model, result in results.items():
-                local = linked.get(model)
-                if inactive():
-                    return
-                if _linked(hass, entry).get(model) is not local:
-                    continue
-                if result == "restored" and local is not None:
+                if result == "restored":
                     _LOGGER.info("Restored Ramili %s profile", model)
-                    # A missing profile can fail setup. Never unload a working camera
-                    # or interfere with an offline camera's own scheduled retry.
-                    if (local.state is State.SETUP_ERROR
-                            and local.error_reason_translation_key == "async_setup_entry_failed"
-                            and "tuya_local" in hass.config.components):
-                        try:
-                            await hass.config_entries.async_reload(local.entry_id)
-                        except Exception:
+                    # Both cameras share the restored file but each failed
+                    # config entry must be retried independently.
+                    for slot, local in linked.items():
+                        if inactive():
+                            return
+                        if (slot.removesuffix("_2") != model
+                                or _linked(hass, entry).get(slot) is not local):
+                            continue
+                        # Never unload working devices or disturb a scheduled retry.
+                        if (local.state is State.SETUP_ERROR
+                                and local.error_reason_translation_key == "async_setup_entry_failed"
+                                and "tuya_local" in hass.config.components):
+                            try:
+                                await hass.config_entries.async_reload(local.entry_id)
+                            except Exception:
+                                result = "setup"
+                        if local.state not in (State.LOADED, State.SETUP_RETRY):
                             result = "setup"
-                    if local.state not in (State.LOADED, State.SETUP_RETRY):
-                        result = "setup"
                 if result in _MESSAGES:
                     issues.append(f"ramili_{model.lower()}.yaml — {_MESSAGES[result]}")
             if inactive():

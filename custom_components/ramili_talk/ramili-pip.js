@@ -307,7 +307,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
       // resolves current camera entity IDs even if a camera was renamed.
       hass().callWS({type:"ramili_talk/panel"}).then(rows => {
         if (scope !== request || request.revision !== revision || !sameScope()) return;
-        const matches = ["RV100","VRC400"].filter(model => rows?.[model]?.camera === request.id);
+        const matches = ["RV100","VRC400","RV100_2","VRC400_2"].filter(model => rows?.[model]?.camera === request.id);
         request.allowed = matches.length === 1;
         sync();
       }).catch(() => {}); // Failure leaves HA's native controls untouched.

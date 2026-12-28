@@ -3,7 +3,10 @@
   "name": "Ramili Baby Monitor",
   "after_dependencies": [
     "tuya_local",
-    "mobile_app"
+    "mobile_app",
+    "script",
+    "onvif",
+    "lovelace"
   ],
   "categories": [
     "security_safety.cameras"
@@ -29,5 +32,5 @@
     "segno==1.6.6"
   ],
   "single_config_entry": true,
-  "version": "0.4.0"
+  "version": "0.5.0"
 }

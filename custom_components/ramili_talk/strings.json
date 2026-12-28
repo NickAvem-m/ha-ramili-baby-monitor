@@ -4,22 +4,30 @@
     "step": {
       "user": {
         "title": "Choose cameras",
-        "description": "Select both fields for one or both models. Leave both fields empty for a model you do not use.\n\nCheck that the ONVIF video and Tuya Local speaker volume in each pair belong to the same physical camera. A mismatch could send your voice to another room.",
+        "description": "Fill out a pair of fields for each camera. Use the #2 fields for a second camera of the same model. Leave unused pairs empty.\n\nCheck that the ONVIF video and Tuya Local speaker volume in each pair belong to the same physical camera. A mismatch could send your voice to another room.",
         "data": {
           "rv100_camera": "RV100 · ONVIF camera",
           "rv100_volume": "RV100 · Speaker volume in Tuya Local",
           "vrc400_camera": "VRC400 · ONVIF camera",
-          "vrc400_volume": "VRC400 · Speaker volume in Tuya Local"
+          "vrc400_volume": "VRC400 · Speaker volume in Tuya Local",
+          "rv100_2_camera": "RV100 #2 · ONVIF camera",
+          "rv100_2_volume": "RV100 #2 · Speaker volume in Tuya Local",
+          "vrc400_2_camera": "VRC400 #2 · ONVIF camera",
+          "vrc400_2_volume": "VRC400 #2 · Speaker volume in Tuya Local"
         }
       },
       "reconfigure": {
         "title": "Change camera assignments",
-        "description": "To add a camera, fill in both fields for its model. To remove it, clear both fields. Keep at least one pair.\n\nCheck that the ONVIF video and Tuya Local speaker volume in each pair belong to the same physical camera. A mismatch could send your voice to another room.",
+        "description": "Fill out the #2 fields for a second camera of the same model. Clear a pair to remove it. Keep the others in place and leave at least one pair. Select notification recipients again after changing the cameras.\n\nCheck that the ONVIF video and Tuya Local speaker volume in each pair belong to the same physical camera. A mismatch could send your voice to another room.",
         "data": {
           "rv100_camera": "[%key:component::ramili_talk::config::step::user::data::rv100_camera%]",
           "rv100_volume": "[%key:component::ramili_talk::config::step::user::data::rv100_volume%]",
           "vrc400_camera": "[%key:component::ramili_talk::config::step::user::data::vrc400_camera%]",
-          "vrc400_volume": "[%key:component::ramili_talk::config::step::user::data::vrc400_volume%]"
+          "vrc400_volume": "[%key:component::ramili_talk::config::step::user::data::vrc400_volume%]",
+          "rv100_2_camera": "[%key:component::ramili_talk::config::step::user::data::rv100_2_camera%]",
+          "rv100_2_volume": "[%key:component::ramili_talk::config::step::user::data::rv100_2_volume%]",
+          "vrc400_2_camera": "[%key:component::ramili_talk::config::step::user::data::vrc400_2_camera%]",
+          "vrc400_2_volume": "[%key:component::ramili_talk::config::step::user::data::vrc400_2_volume%]"
         }
       },
       "prepare": {
@@ -32,10 +40,10 @@
       }
     },
     "error": {
-      "incomplete_pair": "Choose both video and speaker volume for each camera, or clear both fields for that model.",
+      "incomplete_pair": "Choose both video and speaker volume for each camera, or clear that pair.",
       "no_cameras": "Select at least one camera and its speaker volume.",
       "wrong_device": "Select an ONVIF camera and the speaker volume control from the corresponding Tuya Local device.",
-      "duplicate_device": "Use a different camera and speaker for each model.",
+      "duplicate_device": "This camera is already selected. Use a separate video feed and speaker for each camera.",
       "invalid_protocol": "Check the camera’s protocol version in Tuya Local. This version is unsupported for talkback.",
       "wrong_profile": "Select speaker volume from the Tuya Local profile for the indicated Ramili model.",
       "not_connected": "Add the camera to ONVIF and Tuya Local before continuing."
@@ -55,10 +63,17 @@
       "init": {
         "title": "Ramili Baby Monitor settings",
         "menu_options": {
+          "readiness": "Setup check",
           "connections": "Connections",
           "phones": "Phones and events",
+          "phone": "Individual phone settings",
+          "routing": "Who would receive an alert now?",
           "appearance": "Notification appearance",
+          "android": "Android channels",
+          "ios": "iPhone sounds and priorities",
           "voice": "Voice on Android",
+          "quiet": "Quiet hours and repeats",
+          "monitor": "Monitoring and timers",
           "volume": "Talkback volume",
           "test_notification": "Test notification",
           "test_voice": "Test voice"
@@ -81,11 +96,13 @@
       },
       "appearance": {
         "title": "Notification appearance",
-        "description": "Leave a name blank to use the model number. On Android, tapping a camera notification opens its video on the selected dashboard view. Enter only the local path, for example `/dashboard-cameras/monitor`. Leave it blank for `/lovelace/0`.",
+        "description": "Select the dashboard and view containing the camera cards. Android and iPhone alerts open this view. Leave a camera name blank to use its model number.",
         "data": {
           "rv100": "RV100 name",
           "vrc400": "VRC400 name",
-          "dashboard_path": "Dashboard view path"
+          "dashboard_path": "Dashboard and view",
+          "rv100_2": "RV100 #2 name",
+          "vrc400_2": "VRC400 #2 name"
         }
       },
       "voice": {
@@ -101,14 +118,17 @@
         "description": "Set a minimum camera speaker level for talkback. Higher levels stay unchanged. Choose 0 to leave the volume alone. After the call the previous level is restored unless you changed it during the call.",
         "data": {
           "rv100": "RV100 speaker",
-          "vrc400": "VRC400 speaker"
+          "vrc400": "VRC400 speaker",
+          "rv100_2": "RV100 #2 speaker",
+          "vrc400_2": "VRC400 #2 speaker"
         }
       },
       "test_notification": {
         "title": "Test notification",
-        "description": "Send one test to the saved phone you select. It may make a sound even if you turned off delivery on the dashboard or the recipient is away. This test leaves your settings unchanged.",
+        "description": "Choose one phone. Select a camera and event to test its channel, sound and link. Plain text checks delivery only. The test bypasses recipient filters and pauses and can sound in Silent mode. No voice announcement is sent.",
         "data": {
-          "phone": "Phone",
+          "phone": "[%key:component::ramili_talk::options::step::phone::data::phone%]",
+          "scenario": "Test case",
           "confirm": "Send one test notification to this phone"
         },
         "submit": "Send"
@@ -129,6 +149,153 @@
           "label": "Display name",
           "owner": "Person for home-only delivery"
         }
+      },
+      "manual_path": {
+        "title": "Enter a path manually",
+        "description": "Enter only a path such as `/dashboard-cameras/monitor`. Omit the server address, query parameters and fragments. Leave it blank for `/lovelace/0`.",
+        "data": {
+          "dashboard_path": "Dashboard view path"
+        }
+      },
+      "monitor": {
+        "title": "Monitoring and timers",
+        "description": "Each camera has its own settings. Selected recipients receive connection and room alerts without speech. Timers also work without phones.",
+        "data": {
+          "slot": "Camera"
+        }
+      },
+      "monitor_setup": {
+        "title": "Monitoring and timers · {camera}",
+        "menu_options": {
+          "monitor_status": "Connection and power",
+          "monitor_climate": "Temperature and humidity",
+          "monitor_timers": "Timers",
+          "monitor": "Choose a camera",
+          "init": "Back to settings"
+        }
+      },
+      "monitor_status": {
+        "title": "Connection and power · {camera}",
+        "description": "HA monitors entity availability. Loss and recovery alerts for connections and external power use the delay below. Checks pause for the first minute after startup, in privacy mode and during talkback.",
+        "data": {
+          "onvif": "Monitor ONVIF video",
+          "tuya": "Monitor Tuya Local controls",
+          "seconds": "[%key:component::ramili_talk::options::step::monitor_climate::data::minutes%]",
+          "battery": "Low battery threshold for HA notifications",
+          "power": "Monitor external power"
+        },
+        "data_description": {
+          "battery": "Leave blank to use the camera threshold. The critical alert at 10% remains in place. Enable low battery in Phones and events."
+        }
+      },
+      "monitor_climate": {
+        "title": "Temperature and humidity · {camera}",
+        "description": "Leave a sensor blank to use the camera. HA reports sustained readings outside the limits. For recovery the reading must move 1 °C or 3 percentage points back inside the range.",
+        "data": {
+          "temperature": "Monitor temperature",
+          "temperature_source": "External temperature sensor",
+          "temperature_min": "Minimum temperature",
+          "temperature_max": "Maximum temperature",
+          "humidity": "Monitor humidity",
+          "humidity_source": "External humidity sensor",
+          "humidity_min": "Minimum humidity",
+          "humidity_max": "Maximum humidity",
+          "minutes": "Notification delay"
+        }
+      },
+      "monitor_timers": {
+        "title": "Timers · {camera}",
+        "description": "Timers start at the next switch-on. Switching off manually or reloading the integration or HA cancels them. Set a value to zero to disable it. Dimming is part of the night light timer and may affect the next switch-on brightness.",
+        "data": {
+          "nightlight": "Turn off the night light after",
+          "fade": "Gradually dim during the last",
+          "lullaby": "Stop the lullaby after"
+        }
+      },
+      "readiness": {
+        "title": "Setup check",
+        "description": "{report}",
+        "menu_options": {
+          "connections": "Connections",
+          "phones": "Phones and events",
+          "routing": "Who would receive an alert now?",
+          "appearance": "Notification appearance",
+          "test_notification": "Test notification",
+          "init": "Back to settings"
+        }
+      },
+      "phone": {
+        "title": "Individual phone settings",
+        "description": "Pick one phone to pause motion and sound alerts or opt out of specific notifications and voice announcements.",
+        "data": {
+          "phone": "Phone"
+        }
+      },
+      "phone_rules": {
+        "title": "Exceptions · {phone}",
+        "description": "Current pause · {pause}. Pausing affects motion and sound. Calls, crying and battery alerts still go through unless you disable them separately.\n\nCheck only the items to disable on this phone. Leave all boxes clear to use the shared settings. Connection and climate alerts have separate controls.",
+        "data": {
+          "pause": "Pause motion and sound",
+          "muted": "Disable notification and voice",
+          "silent": "Disable voice only"
+        }
+      },
+      "routing": {
+        "title": "Who would receive an alert now?",
+        "description": "{report}\n\n🔊 indicates Android speech. This preview considers recipients, presence, pauses and selected camera events. It sends nothing and cannot verify phone settings or delivery.",
+        "menu_options": {
+          "init": "Back to settings"
+        }
+      },
+      "quiet": {
+        "title": "Quiet hours and repeats",
+        "description": "Quiet hours pause motion and sound alerts on all phones in Home Assistant local time. Repeat limits apply all day per camera and phone. Zero keeps the built-in duplicate protection. Calls, crying and battery alerts are unaffected.",
+        "data": {
+          "enabled": "Enable quiet hours",
+          "start": "Start",
+          "end": "End",
+          "motion": "Motion interval in seconds",
+          "sound": "Sound interval in seconds"
+        }
+      },
+      "ios": {
+        "title": "iPhone sounds and priorities",
+        "description": "Leave the sound blank for phone defaults. Choose default, none or a sound already on the device ending in .caf, .wav or .aiff. Passive alerts are silent. Critical alerts need a separate confirmation and iOS permission. Android speech is unavailable on iPhone.",
+        "data": {
+          "ring": "Call · sound",
+          "ring_level": "Call · priority",
+          "motion": "Motion · sound",
+          "motion_level": "Motion · priority",
+          "cry": "Crying · sound",
+          "cry_level": "Crying · priority",
+          "sound": "Sound · sound",
+          "sound_level": "Sound · priority",
+          "battery": "Low battery · sound",
+          "battery_level": "Low battery · priority"
+        }
+      },
+      "android": {
+        "title": "Android channels",
+        "description": "Choose a channel or type a custom name. Calls use alarm_stream by default. Other events use Baby monitors. Android sets importance when it first creates a channel. Adjust existing channels and sounds in phone settings. Voice has its own settings.",
+        "data": {
+          "ring": "Call · channel",
+          "ring_level": "Call · importance",
+          "motion": "Motion · channel",
+          "motion_level": "Motion · importance",
+          "cry": "Crying · channel",
+          "cry_level": "Crying · importance",
+          "sound": "Sound · channel",
+          "sound_level": "Sound · importance",
+          "battery": "Low battery · channel",
+          "battery_level": "Low battery · importance"
+        }
+      },
+      "confirm_critical": {
+        "title": "Critical alerts on iOS",
+        "description": "**{events}**\n\nThese events can sound in Silent mode or during Focus on all selected iPhones with critical alerts enabled. This includes tests.",
+        "data": {
+          "confirm": "Allow critical alerts for these events"
+        }
       }
     },
     "error": {
@@ -138,7 +305,18 @@
       "invalid_level": "Enter a whole number from 0 to 10.",
       "confirm_test": "Confirm the test before sending.",
       "invalid_name": "Use up to 40 letters, digits, spaces or hyphens. Include at least one letter or digit.",
-      "invalid_path": "Enter a local path such as /dashboard-cameras/monitor or /lovelace/0. Omit the server address, query parameters and fragments."
+      "invalid_path": "Enter a local path such as /dashboard-cameras/monitor or /lovelace/0. Omit the server address, query parameters and fragments.",
+      "monitor_value": "Enter a whole number in the allowed range.",
+      "monitor_range": "Leave at least 2 °C or 6 percentage points between limits.",
+      "monitor_sensor": "Choose an available sensor of this type from the HA entity registry.",
+      "monitor_fade": "Dimming time cannot exceed the night light timer.",
+      "invalid_channel": "Use 1–64 printable characters without leading or trailing spaces.",
+      "invalid_sound": "Choose default, none or a .caf, .wav or .aiff filename without a path.",
+      "critical_sound": "Choose a sound or default for a critical alert.",
+      "confirm_critical": "Confirm before enabling critical alerts.",
+      "same_time": "Choose different start and end times.",
+      "invalid_time": "Enter a time in HH:MM format.",
+      "invalid_interval": "Enter a whole number from 0 to 3600 seconds."
     },
     "abort": {
       "no_phones": "No phones found. Sign in to this server in Home Assistant Companion and enable the phone's notification entity.",
