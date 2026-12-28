@@ -11,6 +11,8 @@
 > [!IMPORTANT]
 > Войдите в HA как администратор. Создайте копию в **Настройки → Система → Резервные копии**. При перезапуске HA камеры и уведомления временно прервутся. Оставьте доступным родительский монитор.
 
+Уже используете Ramili Talk 0.1.0? Перейдите к [обновлению до 0.1.1](help.md#обновление-ramili-talk-с-010-до-011).
+
 ## 1. Установите две интеграции через Marketplace
 
 Обе интеграции можно добавить по ссылкам ниже, даже если в поиске их нет. Для этого Marketplace нужен доступ к GitHub.
@@ -100,7 +102,7 @@ https://github.com/NickAvem-m/ha-ramili-baby-monitor
 
 ### Где взять файлы
 
-Откройте [выпуск Ramili 0.1.0](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.1.0). В разделе **Assets** скачайте **setup.html** для мастера или **ramili-install-0.1.0.zip** для ручного копирования. В **Code → Download ZIP** и **Source code** лежат исходники. Если у вас только исходники, [соберите мастер](install.md#сборка-из-исходников).
+Откройте [выпуск Ramili 0.1.1](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.1.1). В разделе **Assets** скачайте **setup.html** для мастера или **ramili-install-0.1.1.zip** для ручного копирования. В **Code → Download ZIP** и **Source code** лежат исходники. Если у вас только исходники, [соберите мастер](install.md#сборка-из-исходников).
 
 **Если Tuya Local уже установлена**, оставьте её папку и профили на месте. Иначе выполните три шага.
 
@@ -123,7 +125,7 @@ https://github.com/NickAvem-m/ha-ramili-baby-monitor
 
 ### Копирование файлов вручную
 
-Вместо `setup.html` можно взять **ramili-install-0.1.0.zip**. Распакуйте установочный ZIP на компьютере. Перенесите содержимое `custom_components`, `blueprints` и `www` в одноимённые папки HA, сохранив структуру каталогов. Создайте недостающие папки. Существующие файлы сначала сравните с комплектом. Не заменяйте папки HA целиком.
+Вместо `setup.html` можно взять **ramili-install-0.1.1.zip**. Распакуйте установочный ZIP на компьютере. Перенесите содержимое `custom_components`, `blueprints` и `www` в одноимённые папки HA, сохранив структуру каталогов. Создайте недостающие папки. Существующие файлы сначала сравните с комплектом. Не заменяйте папки HA целиком.
 
 В полном комплекте есть два экземпляра профиля каждой выбранной модели. Рабочий файл лежит в `custom_components/tuya_local/devices/`, копия для восстановления — в `custom_components/ramili_talk/profiles/`. Мастер переносит оба файла. При установке из ZIP скопируйте их вручную.
 
@@ -139,7 +141,7 @@ https://github.com/NickAvem-m/ha-ramili-baby-monitor
 
 ```sh
 python -B tools/build_wizard.py --output setup.html
-python -B tools/build_install.py --output ramili-install-0.1.0.zip
+python -B tools/build_install.py --output ramili-install-0.1.1.zip
 ```
 
 Для ZIP одной модели добавьте `--model RV100` или `--model VRC400`. Параметр `--without-talk` исключает Ramili Talk, автоматические карточки, выбор телефонов и восстановление профилей. Для выходного файла укажите свободное имя.

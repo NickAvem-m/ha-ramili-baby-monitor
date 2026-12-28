@@ -6,7 +6,7 @@ from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_
 from homeassistant.components.http import StaticPathConfig
 
 FILES = ("ramili-talk.js", "ramili-ptz.js", "ramili-pip.js", "panel.js")
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 
 async def register_file(hass):

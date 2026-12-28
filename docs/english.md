@@ -2,10 +2,12 @@
 
 [English overview](../README.en.md) · [Screenshots](gallery.md) · [Русская версия](install.md)
 
-This guide covers Ramili **0.1.0**. Installation was tested on Home Assistant Core **2026.12.2** with two versions of Tuya Local, **2026.11.2** and **2026.12.0**. For video alone, complete step 1. To add controls, phone alerts and talkback, continue through step 5. The installer and dashboard use Russian labels.
+This guide covers Ramili **0.1.1**. Installation was tested on Home Assistant Core **2026.12.2** with two versions of Tuya Local, **2026.11.2** and **2026.12.0**. For video alone, complete step 1. To add controls, phone alerts and talkback, continue through step 5. The installer and dashboard use Russian labels.
 
 > [!IMPORTANT]
 > Keep the parent monitor available during setup and restarts. The camera's motion, crying and sound switches also affect alerts on the parent monitor. Changes work in both directions. To mute phone alerts only, use the delivery menu in step 5.
+
+Already using Ramili Talk 0.1.0? [Update to 0.1.1](english.md#update-ramili-talk-from-010-to-011).
 
 ## 1. Check live video
 
@@ -116,6 +118,15 @@ Ramili Talk registers the JavaScript module automatically. Use the script bluepr
 
 Allow picture-in-picture for Home Assistant Companion in Android settings. Ramili Talk loads the module for the selected cameras. End talkback and reload Companion. Open the camera's standard **More info** dialog. Tap PiP for system picture-in-picture. If the video stays fullscreen, use the Home gesture. Hold PiP for half a second and release for a movable mini-player inside HA. Behavior depends on Android, WebView and the HA player.
 
+## Update Ramili Talk from 0.1.0 to 0.1.1
+
+End talkback, wait for the camera to stop moving and back up HA. Keep the parent monitor available during the restart.
+
+- **Marketplace.** Open **Settings → Marketplace → Installed → Ramili Talk** and update to **0.1.1**. If the update is not yet visible, check again later. You can keep the existing repository entry.
+- **File installation.** Download `ramili-install-0.1.1.zip` from [the release](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.1.1). Save local edits separately. Compare and replace only `__init__.py`, `frontend.py`, `manifest.json` and `strings.json` in `custom_components/ramili_talk/` with their counterparts in the archive. The HTML wizard stops when it finds a file with different contents.
+
+Check the HA configuration. Restart HA after a manual update or when Marketplace prompts you. Refresh the dashboard and check the video and phone selection. Camera pairings, Tuya Local profiles and blueprints can stay in place.
+
 ## Profile recovery after Tuya Local updates
 
 Ramili Talk installs working profiles in `custom_components/tuya_local/devices/` and stores recovery copies in `custom_components/ramili_talk/profiles/`.
@@ -128,10 +139,10 @@ If Ramili Talk is disabled or not installed, restore the missing `ramili_rv100.y
 
 Use this route if you cannot use Marketplace. Back up HA first. If Tuya Local is already installed, keep its existing folder and profiles. Otherwise, download **Source code (zip)** from the [latest stable Tuya Local release](https://github.com/make-all/tuya-local/releases/latest). Extract it and copy only the `tuya_local` directory from `custom_components` into the HA configuration folder’s `custom_components` directory. Create that directory alongside `configuration.yaml` if needed. Check for `custom_components/tuya_local/manifest.json`.
 
-Open [Ramili 0.1.0](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.1.0) and select the installer under **Assets**. For Ramili, **Source code** and **Code → Download ZIP** contain the source tree.
+Open [Ramili 0.1.1](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.1.1) and select the installer under **Assets**. For Ramili, **Source code** and **Code → Download ZIP** contain the source tree.
 
 - **Wizard.** Open **setup.html** in desktop Chrome or Edge. Select **RV100**, **VRC400** or **Обе** (both). Keep **Панель и рация Ramili Talk** checked for the full kit. Select **Выбрать папку config** and choose the writable HA folder containing `configuration.yaml` and `custom_components/tuya_local/manifest.json`. On HA OS you can connect the folder via Samba share on your local network. Review the list, select **Копировать новые файлы** and allow writing. Wait for **Готово**. If adding another model later, first run this same wizard with **Обе** selected.
-- **Manual ZIP.** Extract **ramili-install-0.1.0.zip** on your computer. Merge `custom_components`, `blueprints` and `www` into their HA counterparts. Check differences and save local edits before replacing a file.
+- **Manual ZIP.** Extract **ramili-install-0.1.1.zip** on your computer. Merge `custom_components`, `blueprints` and `www` into their HA counterparts. Check differences and save local edits before replacing a file.
 
 Check your HA configuration and restart when safe. Continue with [step 3](english.md#3-connect-the-controls). If you are using only the video and profiles without Ramili Talk, use the [manual PiP instructions](pip.md#ручная-установка-файла) and [standalone RV100 controls](ptz.md#варианты-без-автоматической-панели).
 
