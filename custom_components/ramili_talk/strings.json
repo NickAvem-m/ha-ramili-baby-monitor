@@ -53,12 +53,56 @@
   "options": {
     "step": {
       "init": {
+        "title": "Ramili Talk settings",
+        "menu_options": {
+          "phones": "Phones and events",
+          "voice": "Voice on Android",
+          "volume": "Talkback volume",
+          "test_notification": "Test notification",
+          "test_voice": "Test voice"
+        }
+      },
+      "phones": {
         "title": "Phones and events",
-        "description": "Choose phones and events for all paired cameras. Clear all phones to remove the list. Choose a delivery mode on your dashboard after saving.",
+        "description": "Select phones and events for all cameras. Clear all phones to remove the list. Changes to the phone list, names or linked people turn voice off. After saving, choose a delivery mode on your dashboard.",
         "data": {
           "phones": "Phones",
           "kinds": "Events"
         }
+      },
+      "voice": {
+        "title": "Voice on Android",
+        "description": "Selected Android phones will speak these events in addition to showing notifications. Clear all events to turn voice off. Alarm volume may be audible even in vibrate mode. The phone’s volume settings stay unchanged.",
+        "data": {
+          "voice_kinds": "Events to announce",
+          "voice_stream": "Phone volume"
+        }
+      },
+      "volume": {
+        "title": "Talkback volume",
+        "description": "Set a minimum camera speaker level for talkback. Higher levels stay unchanged. Choose 0 to leave the volume alone. After the call the previous level is restored unless you changed it during the call.",
+        "data": {
+          "rv100": "RV100 speaker",
+          "vrc400": "VRC400 speaker"
+        }
+      },
+      "test_notification": {
+        "title": "Test notification",
+        "description": "Send one test to the saved phone you select. It may make a sound even if you turned off delivery on the dashboard or the recipient is away. This test leaves your settings unchanged.",
+        "data": {
+          "phone": "Phone",
+          "confirm": "Send one test notification to this phone"
+        },
+        "submit": "Send"
+      },
+      "test_voice": {
+        "title": "Test voice",
+        "description": "The selected Android phone will speak a test phrase using the current {stream} volume. It may sound even in vibrate mode, when the recipient is away or when voice or delivery is off. This test leaves your settings unchanged.",
+        "data": {
+          "phone": "Android phone",
+          "confirm": "Speak one test phrase on this phone"
+        },
+        "submit": "Send"
       },
       "recipient": {
         "title": "Recipient {index} of {total}",
@@ -72,12 +116,20 @@
     "error": {
       "invalid_label": "Enter a name between 1 and 32 characters.",
       "duplicate_label": "That menu option already exists. Choose a different name.",
-      "missing_kind": "Choose at least one event."
+      "missing_kind": "Choose at least one event.",
+      "invalid_level": "Enter a whole number from 0 to 10.",
+      "confirm_test": "Confirm the test before sending."
     },
     "abort": {
       "no_phones": "No phones found. Sign in to this server in Home Assistant Companion and enable the phone's notification entity.",
-      "changed": "Device list changed. Reopen settings.",
-      "session_active": "[%key:component::ramili_talk::config::abort::session_active%]"
+      "changed": "Devices or settings changed. Reopen settings.",
+      "session_active": "[%key:component::ramili_talk::config::abort::session_active%]",
+      "no_cameras": "Open Reconfigure and connect a camera first.",
+      "choose_phones": "Save a phone in Phones and events first.",
+      "no_target": "No saved phones are available. Check the Companion app and the saved phone list.",
+      "no_android": "No saved Android phone is available for speech. Check the Companion app and give each phone a unique device name.",
+      "test_accepted": "Home Assistant accepted the test. Check the selected phone to confirm delivery.",
+      "test_failed": "Home Assistant could not confirm the test. Check the selected phone before retrying."
     }
   }
 }

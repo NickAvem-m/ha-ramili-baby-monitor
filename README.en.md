@@ -18,7 +18,7 @@
 - Pan, tilt, swipe controls and automatic tracking on RV100
 - Battery level and external power status on VRC400
 
-The parent monitor still works. You can also send alerts only to people who are home and automatically raise the speaker volume for the duration of a call.
+The parent monitor still works. You can limit alerts to people at home, have Android phones read selected alerts aloud and set a minimum talkback volume for each camera.
 
 | Feature | RV100 | VRC400 |
 |---|---|---|
@@ -38,6 +38,8 @@ The parent monitor still works. You can also send alerts only to people who are 
 
 ## Install with HACS
 
+Already using 0.1.0 or 0.1.1? [Update to 0.2.0](docs/english.md#update-ramili-talk-to-020) and keep your camera pairings.
+
 In Home Assistant Core 2026.12 or later, HACS is built into **Settings → Marketplace**. You can install the kit from a phone without access to the HA configuration folder. For initial pairing, open HA on a second screen so you can scan the QR code with Smart Life on your phone.
 
 If Marketplace asks you to connect GitHub, confirm the code on GitHub and **open the same link again**. Skip any integration already installed.
@@ -49,7 +51,7 @@ If Marketplace asks you to connect GitHub, confirm the code on GitHub and **open
 
 ![Ramili card editor](assets/editor.png)
 
-For talkback, an administrator must approve the Smart Life QR login in the matching supported region (EU or WE). The web portal requires internet and may change. Use HTTPS on a phone on the same local network. Stop camera movement before talking. Audio goes to the camera over WebRTC. The speaker may temporarily rise to level 7. Tuya Local updates and event reporting may pause during a call. Verify the speaker level and sensor updates after hanging up.
+For talkback, an administrator must approve the Smart Life QR login in the matching supported region (EU or WE). The web portal requires internet and may change. Use HTTPS on a phone on the same local network. Stop camera movement before talking. Audio goes to the camera over WebRTC. Under **Configure → Talkback volume**, set a minimum of 1–10 per camera (default 7) or 0 to leave the volume alone. Talkback raises lower levels temporarily and tries to restore the previous volume when the call ends. Tuya Local updates and event reporting may pause during a call. Verify the speaker level and sensor updates after hanging up.
 
 If the links do not open, go to **Settings → Marketplace → Add from link**. Add and install each repository separately, in this order. Choose **Integration** if prompted.
 
@@ -65,7 +67,7 @@ https://github.com/NickAvem-m/ha-ramili-baby-monitor
 
 ## Choose phones and events
 
-Open **Settings → Devices & services → Ramili Talk → Configure**. Select the Companion phones and events, then name each phone. Link a person to each phone for home-only delivery. Open the monitor card again and choose a delivery mode. It starts off. No notification automation is required.
+Open **Settings → Devices & services → Ramili Talk → Configure → Phones and events**. Select the Companion phones and events, then name each phone. Link a person to each phone for home-only delivery. Open the monitor card again and choose a delivery mode. It starts off. No notification automation is required.
 
 | Phones and events | Individual recipient |
 |---|---|
@@ -73,7 +75,11 @@ Open **Settings → Devices & services → Ramili Talk → Configure**. Select t
 
 ![Recipient modes](assets/recipients.png)
 
-See the [English instructions](docs/english.md) for mode names. Custom automations run independently and may duplicate built-in messages.
+Under **Configure → Voice on Android**, choose which events to read aloud. Voice starts off. **Media** uses media volume. **Alarm** uses the phone’s current alarm volume and may be audible on vibrate.
+
+Choose **Test notification** or **Test voice**, select one saved phone and confirm. These [tests](docs/english.md#4-select-phones-and-events) work even with delivery turned off. Verify the result on your phone.
+
+See the [English instructions](docs/english.md#5-add-the-dashboard-and-check-delivery) for mode names. Custom automations run independently and may duplicate built-in messages.
 
 ## Basic cards and optional automations
 

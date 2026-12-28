@@ -1,4 +1,4 @@
-"""Select the video and speaker entities for each Ramili monitor."""
+"""Connect Ramili cameras, set talkback levels and configure notifications."""
 
 from typing import Any
 from uuid import uuid4
@@ -7,14 +7,15 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
-    EntitySelector, EntitySelectorConfig, SelectSelector, SelectSelectorConfig,
-    SelectSelectorMode, TextSelector,
+    EntitySelector, EntitySelectorConfig, NumberSelector, NumberSelectorConfig,
+    SelectSelector, SelectSelectorConfig, SelectSelectorMode, TextSelector,
 )
 import voluptuous as vol
 
+from . import recipients
 from .recipients import EVENTS, NO_OWNER, check_label, mobile, person
 from .profile_guard import prepare, _ready
-from .settings import DOMAIN, form_values, make_config, suggestions
+from .settings import DOMAIN, MODELS, form_values, make_config, suggestions
 
 
 _SCHEMA = vol.Schema(
@@ -139,11 +140,156 @@ def _select(labels, *, multiple=False):
 
 
 class RecipientOptions(config_entries.OptionsFlowWithReload):
-    """Select Companion notify entities, then name their individual menu entries."""
+    """Keep edits separate from one-shot tests, which never save or reload."""
 
-    def _busy(self):
+    _snapshot = None
+    _test_started = False
+
+    def _guard(self):
+        """Stop stale forms from reverting edits or testing a replacement phone."""
         manager = self.hass.data.get(DOMAIN)
-        return manager is not None and (manager.call or manager.pair)
+        if manager is not None and (manager.call or manager.pair):
+            return self.async_abort(reason="session_active")
+        current = (self.config_entry.data, self.config_entry.options)
+        if self._snapshot is None:
+            self._snapshot = current
+        elif self._snapshot != current or self._test_started:
+            return self.async_abort(reason="changed")
+        return None
+
+    async def async_step_init(self, user_input=None):
+        if blocked := self._guard():
+            return blocked
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=["phones", "voice", "volume", "test_notification", "test_voice"],
+        )
+
+    def _events(self):
+        language = int(self.hass.config.language == "en")
+        cameras = self.config_entry.data.get("cameras", {})
+        return {key: pair[language] for key, pair in EVENTS.items()
+                if key != "battery" or "VRC400" in cameras}
+
+    def _streams(self):
+        if self.hass.config.language == "en":
+            return {"music_stream": "Media", "alarm_stream": "Alarm"}
+        return {"music_stream": "Мультимедиа", "alarm_stream": "Будильник"}
+
+    def _update(self, **changes):
+        return self.async_create_entry(
+            title="", data={**self.config_entry.options, **changes}
+        )
+
+    async def async_step_volume(self, user_input=None):
+        if blocked := self._guard():
+            return blocked
+        cameras = self.config_entry.data.get("cameras", {})
+        fields = {m.lower(): m for m in MODELS if m in cameras}
+        if not fields:
+            return self.async_abort(reason="no_cameras")
+        levels = dict(self.config_entry.options.get("talk_volumes", {}))
+        errors = {}
+        if user_input is not None:
+            for key, model in fields.items():
+                value = user_input.get(key)
+                if type(value) not in (int, float) or value not in range(11):
+                    errors[key] = "invalid_level"
+                else:
+                    levels[model] = int(value)
+            if not errors:
+                return self._update(talk_volumes=levels)
+        schema = vol.Schema({
+            vol.Required(key, default=levels.get(model, 7)):
+                NumberSelector(NumberSelectorConfig(min=0, max=10, step=1))
+            for key, model in fields.items()
+        })
+        return self.async_show_form(
+            step_id="volume", data_schema=schema, errors=errors, last_step=True,
+        )
+
+    async def async_step_voice(self, user_input=None):
+        if blocked := self._guard():
+            return blocked
+        prev = self.config_entry.options
+        events = {k: v for k, v in self._events().items() if k in prev.get("kinds", ())}
+        if not prev.get("phones") or not events:
+            return self.async_abort(reason="choose_phones")
+        streams = self._streams()
+        if user_input is not None:
+            kinds = list(dict.fromkeys(user_input.get("voice_kinds", [])))
+            stream = user_input.get("voice_stream")
+            if not set(kinds).issubset(events) or stream not in streams:
+                return self.async_abort(reason="changed")
+            if kinds and not self._targets("voice"):
+                return self.async_abort(reason="no_android")
+            return self._update(voice_kinds=kinds, voice_stream=stream)
+        schema = vol.Schema({
+            vol.Optional("voice_kinds"): _select(events, multiple=True),
+            vol.Required("voice_stream", default=prev.get("voice_stream", "music_stream")):
+                _select(streams),
+        })
+        values = {"voice_kinds": [k for k in prev.get("voice_kinds", ()) if k in events]}
+        return self.async_show_form(
+            step_id="voice", last_step=True,
+            data_schema=self.add_suggested_values_to_schema(schema, values),
+        )
+
+    def _targets(self, kind):
+        """Only offer saved phones still present under the same registration."""
+        registry = er.async_get(self.hass)
+        targets = {}
+        for phone in self.config_entry.options.get("phones", []):
+            row = mobile(registry, phone["phone"], phone["entry"])
+            if not row or not (state := self.hass.states.get(row.entity_id)):
+                continue
+            if state.state == "unavailable":
+                continue
+            if kind == "voice" and not recipients.can_speak(self.hass, registry, phone):
+                continue
+            targets[phone["phone"]] = (phone, row.entity_id)
+        return targets
+
+    async def async_step_test_notification(self, user_input=None):
+        return await self._test("notification", user_input)
+
+    async def async_step_test_voice(self, user_input=None):
+        return await self._test("voice", user_input)
+
+    async def _test(self, kind, user_input):
+        if blocked := self._guard():
+            return blocked
+        prefs = self.config_entry.options
+        if not prefs.get("phones"):
+            return self.async_abort(reason="choose_phones")
+        targets = self._targets(kind)
+        if not targets:
+            return self.async_abort(reason="no_android" if kind == "voice" else "no_target")
+        stream = prefs.get("voice_stream", "music_stream")
+        errors = {}
+        if user_input is None:
+            self._offered = (kind, targets)
+        elif getattr(self, "_offered", None) != (kind, targets) or user_input.get("phone") not in targets:
+            return self.async_abort(reason="changed")
+        elif user_input.get("confirm") is not True:
+            errors["confirm"] = "confirm_test"
+        else:
+            self._test_started = True
+            phone, _ = targets[user_input["phone"]]
+            accepted = await recipients.send_test(
+                self.hass, er.async_get(self.hass), phone, kind, stream
+            )
+            return self.async_abort(reason="test_accepted" if accepted else "test_failed")
+        labels = {ref: f"{phone['label']} · {entity}" for ref, (phone, entity) in targets.items()}
+        schema = vol.Schema({
+            vol.Required("phone"): _select(labels),
+            vol.Required("confirm", default=False): bool,
+        })
+        return self.async_show_form(
+            step_id=f"test_{kind}", errors=errors, last_step=True,
+            description_placeholders={"stream": self._streams()[stream]} if kind == "voice" else {},
+            data_schema=self.add_suggested_values_to_schema(schema, user_input or {}),
+        )
 
     def _devices(self):
         registry = er.async_get(self.hass)
@@ -161,21 +307,23 @@ class RecipientOptions(config_entries.OptionsFlowWithReload):
             if (not mobile(registry, saved["phone"], saved["entry"])
                     or saved["owner"] and not person(registry, saved["owner"])):
                 return self.async_abort(reason="changed")
-        return self.async_create_entry(title="", data={
-            "phones": self._rows, "kinds": self._kinds if self._rows else [],
-            "revision": uuid4().hex[:12],
-        })
+        prev = self.config_entry.options
+        kinds = self._kinds if self._rows else []
+        voice = [k for k in prev.get("voice_kinds", ()) if k in kinds]
+        if self._rows != prev.get("phones", []):
+            voice = []
+        return self._update(
+            phones=self._rows, kinds=kinds, voice_kinds=voice, revision=uuid4().hex[:12]
+        )
 
-    async def async_step_init(self, user_input=None):
-        if self._busy():
-            return self.async_abort(reason="session_active")
+    async def async_step_phones(self, user_input=None):
+        if blocked := self._guard():
+            return blocked
         phones, _ = self._devices()
         prev = self.config_entry.options
         if not phones and not prev.get("phones"):
             return self.async_abort(reason="no_phones")
-        language = int(self.hass.config.language == "en")
-        kinds = {key: pair[language] for key, pair in EVENTS.items()
-                 if key != "battery" or "VRC400" in self.config_entry.data["cameras"]}
+        kinds = self._events()
         self._previous = {p["phone"]: p for p in prev.get("phones", [])}
         values = {
             "phones": [p for p in self._previous if p in phones],
@@ -199,13 +347,13 @@ class RecipientOptions(config_entries.OptionsFlowWithReload):
             vol.Optional("kinds"): _select(kinds, multiple=True),
         })
         return self.async_show_form(
-            step_id="init", errors=errors,
+            step_id="phones", errors=errors,
             data_schema=self.add_suggested_values_to_schema(schema, values),
         )
 
     async def async_step_recipient(self, user_input=None):
-        if self._busy():
-            return self.async_abort(reason="session_active")
+        if blocked := self._guard():
+            return blocked
         phones, owners = self._devices()
         index = len(self._rows)
         ref = self._ids[index]

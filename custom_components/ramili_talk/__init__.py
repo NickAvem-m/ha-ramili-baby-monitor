@@ -22,13 +22,14 @@ from .transport import LanError, LanTalk
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-TALK_VOLUME = 7
+DEFAULT_TALK_VOLUME = 7
 _LOGGER = logging.getLogger(__name__)
 
 
 class Talk:
-    def __init__(self, hass, config):
+    def __init__(self, hass, config, talk_volumes=None):
         self.cameras = config["cameras"]
+        self.talk_volumes = dict(talk_volumes or {})
         self.hass = hass
         self.store = Store(hass, 1, DOMAIN, private=True)
         self.profiles = {}
@@ -190,7 +191,7 @@ class Talk:
             # A missing reply doesn't mean the camera ignored the write.
             return False
 
-    async def restore_volume(self, entity_id, entry, saved, raised):
+    async def restore_volume(self, entity_id, entry, saved, raised, minimum):
         # A reloaded Tuya Local entry can take a moment to become available.
         # Keep ownership of the session until cleanup is complete.
         for delay in (0.10, 0.40, 1.5, 3.2):
@@ -200,7 +201,7 @@ class Talk:
                 continue
             if current == saved and raised:
                 return "restored"
-            if current not in (TALK_VOLUME, saved):
+            if current not in (minimum, saved):
                 return "manual"
             # Even with a lost ACK on the raise, reassert the saved value if
             # HA still shows it. Never overwrite another selected level.
@@ -238,6 +239,10 @@ class Talk:
         target = self.pause_target(cfg)
         peer = LanTalk(cfg["host"], cfg["device_id"], cfg["local_key"], p["uid"], p["auth"], p["moto_id"])
         volume_entity = self.targets(model)["volume"]
+        # Keep the threshold fixed until this call has released the camera.
+        minimum = self.talk_volumes.get(model, DEFAULT_TALK_VOLUME)
+        if type(minimum) is not int or not 0 <= minimum <= 10:
+            minimum = 0
         start = self.hass.loop.time()
         times = self.times[model] = {"mode": "pause" if target else "unload"}
 
@@ -261,11 +266,11 @@ class Talk:
                 # The session is reserved, but Tuya Local still owns the
                 # socket. Save the original before the first possible write.
                 times["volume"] = "unchanged"
-                if conn.user.permissions.check_entity(volume, POLICY_CONTROL):
+                if minimum and conn.user.permissions.check_entity(volume, POLICY_CONTROL):
                     level = self.volume_level(volume, entry)
-                    if level is not None and level < TALK_VOLUME:
+                    if level is not None and level < minimum:
                         saved = level
-                        raised = await self.set_volume(volume, entry, TALK_VOLUME)
+                        raised = await self.set_volume(volume, entry, minimum)
                         times["volume"] = "raised" if raised else "no_ack"
                         if not raised:
                             _LOGGER.warning("Ramili talk: volume raise not confirmed for %s", model)
@@ -329,7 +334,7 @@ class Talk:
                         try:
                             if saved is not None:
                                 times["volume"] = await self.restore_volume(
-                                    volume, entry, saved, raised
+                                    volume, entry, saved, raised, minimum
                                 )
                         finally:
                             times["end_ms"] = elapsed()
@@ -449,7 +454,7 @@ async def async_setup_entry(hass, entry):
 
     if not entry.data.get("cameras"):
         raise ConfigEntryError("Ramili Talk requires configuration. Reconfigure the camera pairs.")
-    manager = Talk(hass, entry.data)
+    manager = Talk(hass, entry.data, entry.options.get("talk_volumes"))
     manager.profiles = await manager.store.async_load() or {}
     # Do not keep a grant for a camera that was removed from the selection.
     current = {key: grant for key, grant in manager.profiles.items() if key in manager.cameras}

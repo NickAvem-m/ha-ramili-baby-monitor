@@ -78,7 +78,7 @@ class Peer:
 class Rig:
     """Only number.set_value is emulated. Record unsafe writes despite error handling."""
 
-    def __init__(self, initial=3, *, model="RV100", fault="", fallback=False):
+    def __init__(self, initial=3, *, model="RV100", fault="", fallback=False, volumes=None):
         self.loop = asyncio.get_running_loop()
         self.model = model
         self.fault = fault
@@ -116,7 +116,7 @@ class Rig:
         }}
         targets = {"volume": self.entity, "camera": CAMERA}
         talk_class = load_session(self.peer)
-        self.talk = talk_class(self, {"cameras": {model: targets}})
+        self.talk = talk_class(self, {"cameras": {model: targets}}, volumes)
         self.talk.targets = lambda _model: targets
         self.talk.profile = lambda _model: dict(uid=None, auth=None, moto_id=None)
         self.talk.camera = lambda _model: (self.entry, dict(device_id="unit", host=None, local_key=None))
@@ -206,6 +206,32 @@ class TalkSession(unittest.IsolatedAsyncioTestCase):
 
         levels = [*range(12), 2.5, None, "unknown", "unavailable"]
         await asyncio.gather(*(run(m, n) for m in ("RV100", "VRC400") for n in levels))
+
+    async def test_independent_minimum_levels_and_disabled_boost(self):
+        async def run(model, initial, levels, expected):
+            rig = Rig(initial, model=model, volumes=levels)
+            await rig.open()
+            self.assertEqual(rig.writes, expected[:1])
+            await rig.command("close")
+            await self.finish(rig, expected)
+
+        levels = {"RV100": 4, "VRC400": 10}
+        await asyncio.gather(
+            run("RV100", 3, levels, [4, 3]),
+            run("RV100", 4, levels, []),
+            run("RV100", 5, levels, []),
+            run("VRC400", 8, levels, [10, 8]),
+            run("VRC400", 2, {"RV100": 8}, [7, 2]),
+            *(run("RV100", 1, {"RV100": v}, []) for v in (0, 1, -1, 11, 5.5, True, "7", None)),
+        )
+
+    async def test_user_change_to_old_default_survives_custom_minimum(self):
+        rig = Rig(2, volumes={"RV100": 9})
+        await rig.open()
+        rig.set_state(7)
+        await rig.command("close")
+        await self.finish(rig, [9])
+        self.assertEqual(rig.state.state, "7")
 
     async def test_manual_changes_survive(self):
         for level in (2, 8):
