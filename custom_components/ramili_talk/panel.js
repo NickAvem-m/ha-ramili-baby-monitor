@@ -69,7 +69,6 @@
           },
           {
             "type": "custom:ramili-ptz-overlay",
-            "script": "$pad",
             "stop": "$ptz_stop",
             "privacy": "$privacy",
             "style": {
@@ -280,7 +279,6 @@
       },
       {
         "type": "custom:ramili-ptz-controls",
-        "script": "$pad",
         "stop": "$ptz_stop",
         "privacy": "$privacy",
         "camera": "$camera"
@@ -1236,6 +1234,10 @@
     if (Array.isArray(value)) return value.map(v => expand(v, ids)).filter(v => v != null);
     if (!value || typeof value !== "object") return value;
     const out = {};
+    if (ptzTags.some(tag => value.type === "custom:" + tag)) {
+      if (!ids.pad) return null;
+      Object.assign(out, ids.pad);
+    }
     for (const [k,v] of Object.entries(value)) {
       const field = expand(v, ids);
       if (field == null && v != null) return null;
@@ -1291,7 +1293,7 @@
       this.form = document.createElement("ha-form");
       this.form.computeLabel = field => labels[field.name];
       this.form.computeHelper = field => field.name.startsWith("ptz_script")
-        ? "Необязательно. Выберите сценарий из чертежа «Ramili RV100 · джойстик и свайпы»." : "";
+        ? "Очистите поле, чтобы перейти на встроенное управление поворотом." : "";
       this.form.addEventListener("value-changed", event => {
         event.stopPropagation();
         const data = event.detail.value;
@@ -1324,7 +1326,9 @@
       const fields = editorFields.filter(({name}, index) => {
         if (index < 2) return true;
         if (this.data.view === "settings") return false;
-        return name === "live" || this.data.model === "all" || ptzField[this.data.model] === name;
+        // Only existing cards with an explicit script need the legacy selector.
+        return name === "live" || (config[name] &&
+          (this.data.model === "all" || ptzField[this.data.model] === name));
       });
       if (this.form.schema?.length !== fields.length ||
           fields.some((field, i) => field !== this.form.schema[i])) this.form.schema = fields;
@@ -1484,15 +1488,17 @@
             const room = model === "RV100" ? "Детская" : "Переносная";
             const ids = {...mapping[slot], slot, label:name,
               subtitle:name + " · " + room, nightlight_name:"Ночник · " + name};
-            const script = ptzField[slot] && cfg[ptzField[slot]];
             let mismatch = false;
-            if (script && part === "monitor") {
+            if (model === "RV100" && part === "monitor") {
+              const script = cfg[ptzField[slot]];
               // No fallback to the first camera's script, even if it is the
               // only one visible to this user.
               const strict = slot === "RV100_2" || !!mapping.RV100_2 || "ptz_scripts" in ids;
-              if (strict && !ids.ptz_scripts?.includes(script)) mismatch = true;
-              else if (ptzTags.every(tag => customElements.get(tag))) ids.pad = script;
-              else waitingForPtz.add(this);
+              if (script && strict && !ids.ptz_scripts?.includes(script)) mismatch = true;
+              else if (script || (Array.isArray(mapping.ptz) && mapping.ptz.includes(slot))) {
+                if (ptzTags.every(tag => customElements.get(tag))) ids.pad = script ? {script} : {model:slot};
+                else waitingForPtz.add(this);
+              }
             }
             const cards = expand(layout[model][part],ids);
             if (mismatch) cards.push({type:"markdown",

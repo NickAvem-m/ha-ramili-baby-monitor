@@ -2,9 +2,21 @@
 // Module only talks to HA. No access to the stream, credentials or camera IP.
 const controls = new Map();
 const domains = {script:"script",stop:"button",privacy:"switch",camera:"camera"};
+// One remote per camera, shared by the overlay, button strip and player dock.
+// Explicit scripts keep their original binding even on standalone dashboards.
+const remoteKey = c => c.script || c.model + ":" + c.camera;
+const sameTarget = (a,b) => remoteKey(a) === remoteKey(b) &&
+  Object.keys(domains).every(k => a[k] === b[k]);
 const validScript = (entity) => ["on","off"].includes(entity?.state) &&
   entity.attributes?.mode === "restart" && entity.attributes?.icon === "mdi:pan" &&
   !entity.attributes?.restored;
+const commandErrors = {
+  busy:"Камера занята",
+  camera_changed:"Камера изменилась. Обновите панель",
+  forbidden:"Нет прав на управление камерой",
+  camera_unavailable:"Камера недоступна",
+  ptz_unavailable:"Поворот недоступен"
+};
 const sectors = ["RIGHT","DOWN","LEFT","UP"];
 const keyDirs = { ArrowRight:"RIGHT", ArrowLeft:"LEFT", ArrowUp:"UP", ArrowDown:"DOWN" };
 const listen = (target, events, fn, signal) => events.split(" ").forEach(e =>
@@ -29,7 +41,7 @@ class Remote {
     this.reset();
     this.nodes.delete(el);
     if (!this.nodes.size) {
-      controls.delete(el.cfg.script);
+      controls.delete(remoteKey(el.cfg));
       clearTimeout(this.flash);
       this.hass = null;
     } else {
@@ -40,13 +52,13 @@ class Remote {
     if (!el.ha) return;
     this.hass = el.ha;
     const c = el.cfg, s = this.hass.states || {};
-    const mismatch = [...this.nodes].some(n => Object.keys(domains).some(k => n.cfg[k] !== c[k]));
-    this.script = c.script;
+    const mismatch = [...this.nodes].some(n => !sameTarget(n.cfg,c));
+    this.cfg = c;
     const online = this.hass.connected !== false && this.hass.connection?.connected !== false;
     const state = id => s[id]?.state;
     this.reason = !online ? "Нет связи с HA" :
       mismatch ? "Сверьте настройки панели и джойстика" :
-      !validScript(s[c.script]) ? "Проверьте сценарий джойстика" :
+      c.script && !validScript(s[c.script]) ? "Проверьте сценарий джойстика" :
       !s[c.camera] || ["unavailable","unknown"].includes(state(c.camera)) ? "Видео недоступно" :
       state(c.stop) === "unavailable" || s[c.stop]?.attributes?.restored ||
         s[c.stop]?.attributes?.icon !== "mdi:stop-circle-outline" ? "Проверьте кнопку остановки" :
@@ -66,27 +78,34 @@ class Remote {
     this.paint();
     this.flash = setTimeout(()=>{this.message="";this.paint()},2400);
   }
-  send(dir, held=false) {
+  send(dir, continuous=false) {
     const ha=this.hass;
     if (!ha || ha.connected===false || ha.connection?.connected===false) {
       this.note("Нет связи с HA");
       return;
     }
-    if (!validScript(ha.states?.[this.script])) return;
+    const {script,model,camera}=this.cfg;
+    if (script && !validScript(ha.states?.[script])) return;
     if (dir !== "STOP" && (this.reason || document.hidden || !sectors.includes(dir))) return;
     const op=++this.serial;
+    const held=continuous && dir !== "STOP";
     if (held) this.waiting=op;
-    const failed=()=>{
+    const failed=error=>{
       if (op!==this.serial || !this.nodes.size) return;
+      // Another client can own the motor. A rejected hold must not stop theirs.
+      if (!script && error?.code === "busy") this.running=false;
       this.finish(false);
-      this.note("Команда не прошла");
+      this.note(commandErrors[error?.code] || "Команда не прошла");
     };
     try {
-      // turn_on does not wait for the HA stop timer. STOP can pre-empt any turn.
-      Promise.resolve(ha.callService("script","turn_on",{
-        entity_id:this.script, variables:{direction:dir, continuous:held}
-      })).then(()=>{if(this.waiting===op)this.waiting=0},failed);
-    } catch { failed(); }
+      // Both paths start a bounded turn in HA. Never retry through the other path.
+      const request=script ? ha.callService("script","turn_on",{
+        entity_id:script, variables:{direction:dir, continuous:held}
+      }) : ha.callWS({
+        type:"ramili_talk/ptz", model, camera, direction:dir, continuous, large:false
+      });
+      Promise.resolve(request).then(()=>{if(this.waiting===op)this.waiting=0},failed);
+    } catch (error) { failed(error); }
   }
   arm(want) {
     if (want && (this.reason || ![...this.nodes].some(n=>n.overlay))) {
@@ -143,7 +162,9 @@ class Remote {
     clearTimeout(this.repeat);
     const stop=force || this.running;
     this.running=false; this.waiting=0;
-    if (stop) this.send("STOP");
+    // A release can precede a busy reply. End only this connection's hold.
+    // The explicit STOP button can still stop the camera from any client.
+    if (stop) this.send("STOP",!force);
   }
   finish(tap,force=false) {
     const p=this.pointer, d=this.direction;
@@ -169,12 +190,15 @@ class Surface extends HTMLElement {
     this.attachShadow({mode:"open"});
   }
   setConfig(config) {
+    if (config.script === undefined && !["RV100","RV100_2"].includes(config.model))
+      throw new Error("Выберите камеру RV100 или RV100_2");
     for (const [k,domain] of Object.entries(domains)) {
       const id=config[k];
+      if (k === "script" && id === undefined) continue;
       if (typeof id!=="string" || !id.startsWith(domain+".") || !/^[a-z]+\.[a-z0-9_]+$/.test(id) ||
           id.endsWith(".all") || id.endsWith(".none")) throw new Error("Проверьте идентификатор "+k);
     }
-    const changed=this.cfg && Object.keys(domains).some(k=>this.cfg[k]!==config[k]);
+    const changed=this.cfg && !sameTarget(this.cfg,config);
     if (changed) this.disconnectRemote();
     this.cfg={...config};
     if (this.isConnected && !this.remote) this.connectRemote();
@@ -203,7 +227,7 @@ class Surface extends HTMLElement {
       return;
     }
     this.previewOnly=false;
-    const id=this.cfg.script;
+    const id=remoteKey(this.cfg);
     if (!controls.has(id)) controls.set(id,new Remote());
     this.remote=controls.get(id);
     this.remote.add(this);

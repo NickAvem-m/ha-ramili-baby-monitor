@@ -7,7 +7,7 @@ from homeassistant.components.http import StaticPathConfig
 
 FILES = ("ramili-talk.js", "ramili-ptz.js", "ramili-pip.js", "panel.js")
 ICONS = ("battery", "cry", "motion", "ring", "sound")
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
 
 async def register_file(hass):

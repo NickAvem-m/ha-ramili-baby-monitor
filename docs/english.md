@@ -144,9 +144,11 @@ Tests bypass delivery mode, presence, pauses and exclusions. They may sound in S
 
 Open an editable dashboard. If the current dashboard is generated automatically, go to **Settings → Dashboards → Add dashboard** and create a blank dashboard. Give it a name and, if prompted, an unused path such as `dashboard-ramili`. Enable the sidebar entry, save and open the new dashboard.
 
-Enter edit mode. In a Sections view, add a section if needed. Select **Add card**, search for **Ramili** in the **Cards** tab and choose **Ramili · Видеоняни**. The separate **Ramili · Рация** card is for talkback only. Keep **Вид → Монитор** (monitor) and **Камера → Все подключённые** (all connected cameras). Leave the optional RV100 script empty for now. Save and exit edit mode.
+Enter edit mode. In a Sections view, add a section if needed. Select **Add card**, search for **Ramili** in the **Cards** tab and choose **Ramili · Видеоняни**. The separate **Ramili · Рация** card is for talkback only. Keep **Вид → Монитор** (monitor). Under **Камера**, select one camera or **Все подключённые** (all connected cameras). Save and exit edit mode.
 
-![Visual card editor](../assets/editor.png)
+![View and camera selection in the Ramili card editor](../assets/editor.png)
+
+The monitor adds a directional pad and a **Свайпы** (swipes) button under each RV100 video. No script is needed. [Check that the motor stops](#rv100-pan-and-tilt) before using the joystick. The VRC400 has no motor.
 
 If you prefer YAML, choose **Add card → Manual** instead and paste the following two lines.
 
@@ -195,13 +197,17 @@ In **Settings → Devices & services → Ramili Baby Monitor → Configure → T
 
 ## RV100 pan and tilt
 
-Ramili Baby Monitor registers the JavaScript module automatically. Use the script blueprint installed during camera preparation.
+Starting with 0.6.0, pan and tilt are built into the [monitor card](#5-add-the-dashboard-and-check-delivery). The integration finds the controls on the Tuya Local device you paired with the ONVIF video. If you have two RV100 cameras, check each one separately.
 
-1. Under **Settings → Automations & scenes → Scripts**, create a script from **Ramili RV100 · джойстик и свайпы**. Choose the same RV100 for all six fields. Map **PTZ вверх** to up, **PTZ влево** to left, **PTZ вниз** to down, **PTZ вправо** to right, **PTZ стоп** to stop and **Приватный режим** to privacy. Keep the default icons. Save the script with a recognizable name.
-2. Edit the monitor card. Under **Сценарий поворота RV100**, choose your saved script. This field is hidden in the settings view and for VRC400 alone. Save and exit the editor. If using YAML, add `ptz_script: script.nursery_pad` with your own script ID.
-3. Check that the camera can move freely and that power is accessible. End any call. With privacy and tracking off, press **Стоп** first, then tap one arrow briefly. Watch the camera stop. If it keeps moving, press **Стоп**, try **PTZ стоп** on the Tuya Local device page and safely disconnect power if necessary.
+1. Check that the video matches the camera, the cable can move freely and power is accessible. Keep the Tuya Local device page with **PTZ стоп** (motor stop) open in another tab. Avoid pressing direction buttons on that page. They can leave the motor running.
+2. End any call. With privacy and tracking off, press **Стоп** on the monitor card first, then tap one arrow briefly. Watch the camera stop. If it keeps moving, press **Стоп**, try **PTZ стоп** on the Tuya Local device page and safely disconnect power if necessary. A lost connection or HA restart can prevent the motor from stopping. If both stop attempts fail, HA shows a warning. Check the motor immediately. Releasing an arrow ends only your own hold. Anyone with control access can press **Стоп** to stop a turn.
+3. Hold an arrow for a longer turn and release to stop. Tap **Свайпы**, then drag the joystick or swipe along either axis on the video. Tap **Готово** (done) to exit. Swipe mode closes after 20 seconds of inactivity. Wait for the motor to stop before starting talkback.
 
-For a second RV100, create another script from the same blueprint and set **Сценарий поворота RV100 №2** (`ptz_script_2`). The Stop button must belong to that camera. [Example for two cameras](extra-cameras.md#поворот-двух-rv100)
+**Missing controls.** Check the selected camera, privacy state and HA permissions to view and control the camera and its Tuya Local entities. Keep the default icons on **PTZ вверх** (up), **PTZ влево** (left), **PTZ вниз** (down), **PTZ вправо** (right), **PTZ стоп** (stop) and **Приватный режим** (privacy). Refresh HA after changes.
+
+**Existing cards.** An explicitly selected script still handles that camera. The card shows one set of controls and never repeats a failed command through the built-in controls. To switch, wait for the motor to stop, clear **Сценарий поворота RV100** or **Сценарий поворота RV100 №2** in the monitor editor and save. In YAML, remove `ptz_script` or `ptz_script_2` for that camera. New cards have no script field. [Example with two RV100 cameras](extra-cameras.md#поворот-двух-rv100)
+
+**Standalone cards.** Without Ramili Baby Monitor, use the [short step blueprint](../blueprints/script/ramili/ptz_step.yaml) for basic buttons or the [joystick blueprint](../blueprints/script/ramili/ptz_pad.yaml) for [a separate card with swipes](ptz.md#своя-карточка-с-джойстиком). Under **Settings → Automations & scenes → Scripts**, create a script from the chosen blueprint and select the six entities listed above from one RV100.
 
 If the selected RV100 profile exposes saved ONVIF positions and privacy is off, the monitor shows position buttons. Check the camera and position token before confirming a move. The panel sends `onvif.ptz` with `GotoPreset` only after confirmation. If you turn privacy off after opening the panel, reload the page to see the buttons.
 
@@ -219,6 +225,8 @@ End talkback, wait for the camera to stop moving and back up HA. Keep the parent
 - **File installation.** Download `ramili-install-<version>.zip` from **Assets** in [the latest release](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/latest). Save local edits separately. Replace the `custom_components/ramili_talk/` folder in HA with the complete matching folder from the ZIP. Keep the rest of `custom_components/` intact. Leave Tuya Local profiles and blueprints in place. The HTML wizard stops if it finds files with different contents.
 
 Check the HA configuration under **Tools → YAML**. If the check passes, restart HA and refresh your browser or reopen Companion. Verify the video and delivery mode. Your camera pairings and saved phones should remain in place. Updates keep your saved view path. If the address has changed, select the view again under [Notification appearance](#notification-appearance). If you already use automations, [review their actions](#switch-from-existing-automations) before turning on built-in delivery.
+
+RV100 monitor cards without a script now show [built-in pan and tilt controls](#rv100-pan-and-tilt). Existing script selections stay in place.
 
 ## Profile recovery after Tuya Local updates
 

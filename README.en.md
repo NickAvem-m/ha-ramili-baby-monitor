@@ -2,7 +2,7 @@
 
 [Русский](README.md) · **English** · [Setup guide](docs/english.md) · [Gallery](docs/gallery.md) · [MIT](LICENSE)
 
-[Video](docs/start.md) · [Profiles](docs/profiles.md) · [Dashboard](docs/dashboard.md) · [Talkback](docs/talk.md) · [Phone alerts](docs/english.md#4-select-phones-and-events) · [Advanced alerts](docs/notifications.md) · [Pan and tilt](docs/ptz.md) · [PiP](docs/pip.md) · [HA MCP](docs/assistant.md) · [Troubleshooting](docs/help.md)
+[Video](docs/start.md) · [Profiles](docs/profiles.md) · [Dashboard](docs/dashboard.md) · [Talkback](docs/talk.md) · [Phone alerts](docs/english.md#4-select-phones-and-events) · [Advanced alerts](docs/notifications.md) · [Pan and tilt](docs/english.md#rv100-pan-and-tilt) · [PiP](docs/pip.md) · [HA MCP](docs/assistant.md) · [Troubleshooting](docs/help.md)
 
 **[Step-by-step installation](docs/english.md)** · Home Assistant 2026.12 or later
 
@@ -38,7 +38,7 @@ The parent monitor still works. You can limit alerts to people at home and set a
 | Video through [ONVIF](https://www.home-assistant.io/integrations/onvif/) | Yes | Yes |
 | [Tuya Local](https://github.com/make-all/tuya-local) profiles | [RV100](profiles/ramili_rv100.yaml) | [VRC400](profiles/ramili_vrc400.yaml) |
 | Temperature, humidity, night light and events | Yes | Yes |
-| Short pan and tilt steps | [Script](blueprints/script/ramili/ptz_step.yaml) | No motor |
+| Pan, tilt, joystick and swipes | [Built into the monitor card](docs/english.md#rv100-pan-and-tilt) | No motor |
 | Battery and external power | — | [Low battery alerts](docs/english.md#low-battery-on-vrc400) |
 | Android picture-in-picture | Optional | Optional |
 | Phone-to-camera talkback | Optional | Optional |
@@ -60,9 +60,11 @@ If Marketplace asks you to connect GitHub, confirm the code on GitHub and **open
 1. Sign in as an HA administrator and make a backup. Set up ONVIF with at least one **H.264** profile. [Open Tuya Local by make-all in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration). Confirm the repository and select **Install**.
 2. [Open Ramili Baby Monitor in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration), confirm the repository and select **Install**. Refresh the page. If prompted to restart, wait for both installations to finish, check the configuration and restart HA once.
 3. After installation, [start setup](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk) or go to **Settings → Devices & services → Add integration → Ramili Baby Monitor**. Confirm profile and blueprint installation. If **Profiles ready** appears, close it and [add the cameras in Tuya Local](docs/english.md#3-connect-the-controls) with protocol **3.5**. In **Choose the type of device**, match the profile to the model printed on the camera. Reopen Ramili Baby Monitor, verify each ONVIF camera and Tuya Local speaker pair, then save.
-4. Refresh HA. Open an editable dashboard or [create a blank one](docs/english.md#5-add-the-dashboard-and-check-delivery). Select **Add card → Ramili · Видеоняни**. Choose **Монитор** for live video or **Настройки** for a second card with camera controls. See the [English guide](docs/english.md) for phone alerts, pan and tilt, and Android PiP.
+4. Refresh HA. Open an editable dashboard or [create a blank one](docs/english.md#5-add-the-dashboard-and-check-delivery). Select **Add card → Ramili · Видеоняни**. Choose **Вид → Монитор** (monitor). Under **Камера**, select one camera or **Все подключённые** (all connected cameras). Save the card. For a second card with camera settings, choose **Вид → Настройки**.
 
-![Ramili card editor](assets/editor.png)
+![View and camera selection in the Ramili card editor](assets/editor.png)
+
+Each RV100 gets a directional pad and swipe controls automatically. [Check that the motor stops](docs/english.md#rv100-pan-and-tilt) before using the joystick. If a card already specifies a script, it keeps using that script with a single set of controls. Clear the script field to switch to built-in control.
 
 For talkback, an administrator must approve the Smart Life QR login in the matching supported region (EU or WE). The web portal requires internet and may change. Use HTTPS on a phone on the same local network. Stop camera movement before talking. Audio goes to the camera over WebRTC. Under **Configure → Talkback volume**, set a minimum of 1–10 per camera (default 7) or 0 to leave the volume alone. Talkback raises lower levels temporarily and tries to restore the previous volume when the call ends. Tuya Local updates and event reporting may pause during a call. Verify the speaker level and sensor updates after hanging up.
 

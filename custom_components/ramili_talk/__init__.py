@@ -39,6 +39,7 @@ class RamiliCoordinator:
         self.expiry = None
         self.pair_lock = asyncio.Lock()
         self.call = None
+        self.ptz = {}
         self.times = {}
         self.notification_mode = None
         self.available = True
@@ -251,7 +252,7 @@ class RamiliCoordinator:
 
     async def open(self, conn, msg):
         model = msg["model"]
-        if self.call or self.pair:
+        if self.call or self.pair or model in self.ptz:
             raise LanError("busy")
         p = self.profile(model)
         if not p:
@@ -374,10 +375,14 @@ class RamiliCoordinator:
         if not self.available:
             raise LanError("unavailable")
         action = msg["type"].split("/")[1]
+        if action == "ptz":
+            from .ptz import async_ptz
+
+            return await async_ptz(self, conn, msg)
         if action == "panel":
             from homeassistant.auth.permissions.const import POLICY_READ
             from .presets import presets
-            from .roles import dashboard_entities, matching_ptz_scripts
+            from .roles import dashboard_entities, matching_ptz_scripts, ptz_entities
 
             panel = {
                 model: dashboard_entities(self.hass, self.cameras[model],
@@ -387,10 +392,15 @@ class RamiliCoordinator:
 
             check = conn.user.permissions.check_entity
             positions = {}
+            pads = []
             for slot in ("RV100", "RV100_2"):
                 row = panel.get(slot)
                 if not row:
                     continue
+                # Report capability independently of transient privacy or talk state.
+                # Recheck both the registry and live states for every movement.
+                if ptz_entities(self.hass, self.cameras[slot], check):
+                    pads.append(slot)
                 # A script chosen for the other RV100 must never move this one.
                 # Preserve custom scripts on existing single-RV100 installs.
                 if "RV100_2" in self.cameras:
@@ -407,6 +417,7 @@ class RamiliCoordinator:
             if (panel and mode and mode.entity_id and check(mode.entity_id, POLICY_READ)
                     and check(mode.entity_id, POLICY_CONTROL)):
                 panel["notifications"] = mode.entity_id
+            panel["ptz"] = pads
             return panel
         if action == "targets":
             return self.visible_targets(conn)
@@ -446,8 +457,14 @@ class RamiliCoordinator:
     async def shutdown(self, event=None):
         self.available = False
         self.stopping = event is not None
+        motors = list(self.ptz.values())
+        for motor in motors:
+            motor.stop()
         if self.call:
             self.call[-1].set()
+        if motors:
+            await asyncio.gather(*(asyncio.shield(motor.task) for motor in motors))
+        if self.call:
             with suppress(asyncio.CancelledError):
                 await self.worker
         async with self.pair_lock:
@@ -458,7 +475,8 @@ async def dispatch(hass, conn, msg):
     try:
         result = await hass.data[DOMAIN].handle(conn, msg)
     except LanError as exc:
-        conn.send_error(msg["id"], str(exc), "Рация недоступна · " + str(exc))
+        message = "Поворот недоступен" if msg["type"] == DOMAIN + "/ptz" else "Рация недоступна"
+        conn.send_error(msg["id"], str(exc), message + " · " + str(exc))
     except PairingError as exc:
         conn.send_error(msg["id"], "pairing_failed", str(exc))
     except Exception:
@@ -479,12 +497,20 @@ def register(hass, name, fields):
 
 async def async_setup(hass, config):
     from .frontend import register_file
+    from .ptz import DIRECTIONS, PTZ_MODELS
 
     await register_file(hass)
     model = {vol.Required("model"): vol.In(SLOTS)}
     session = {vol.Required("session"): vol.All(str, vol.Length(min=32,max=32))}
     register(hass, "targets", {})
     register(hass, "panel", {})
+    register(hass, "ptz", {
+        vol.Required("model"): vol.In(PTZ_MODELS),
+        vol.Required("camera"): cv.entity_id,
+        vol.Required("direction"): vol.In(DIRECTIONS),
+        vol.Required("continuous"): bool,
+        vol.Required("large"): bool,
+    })
     register(hass, "status", model)
     register(hass, "qr", {vol.Required("region"): vol.In(("eu","we"))})
     register(hass, "poll", {})

@@ -32,6 +32,42 @@ ROLES = {
 }
 
 
+# Keep the four movement buttons server-side. The names come from the
+# Tuya Local profile's unique IDs, independent of HA entity renames.
+PTZ_ROLES = {
+    "UP": ("button", "-button_ptz_vverkh"),
+    "RIGHT": ("button", "-button_ptz_vpravo"),
+    "DOWN": ("button", "-button_ptz_vniz"),
+    "LEFT": ("button", "-button_ptz_vlevo"),
+    "STOP": ROLES["ptz_stop"],
+    "privacy": ROLES["privacy"],
+}
+
+
+def ptz_entities(hass, record, access):
+    """Require a complete, permitted pad on the already resolved Tuya device."""
+    registry = er.async_get(hass)
+    speaker = registry.async_get(record["volume"])
+    camera = registry.async_get(record["camera"])
+    entry = hass.config_entries.async_get_entry(record["entry"])
+    if (not speaker or not speaker.device_id or not entry or not entry.unique_id
+            or not camera or not access(camera.entity_id, POLICY_READ)
+            or not access(camera.entity_id, POLICY_CONTROL)):
+        return None
+    result = {}
+    for key, (domain, suffix) in PTZ_ROLES.items():
+        uid = entry.unique_id + suffix
+        eid = registry.async_get_entity_id(domain, "tuya_local", uid)
+        item = registry.async_get(eid) if eid else None
+        if (not item or item.disabled_by or item.platform != "tuya_local"
+                or item.unique_id != uid or item.config_entry_id != entry.entry_id
+                or item.device_id != speaker.device_id or eid in result.values()
+                or not access(eid, POLICY_READ) or not access(eid, POLICY_CONTROL)):
+            return None
+        result[key] = eid
+    return result
+
+
 def dashboard_entities(hass, record, access):
     """Only return permitted siblings of this exact speaker. No device credentials."""
     registry = er.async_get(hass)

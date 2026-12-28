@@ -40,6 +40,7 @@ INTEGRATION_FILES = (
     "profile_guard.py",
     "ramili-pip.js",
     "ramili-ptz.js",
+    "ptz.py",
     "roles.py",
     "ramili-talk.js",
     "settings.py",
