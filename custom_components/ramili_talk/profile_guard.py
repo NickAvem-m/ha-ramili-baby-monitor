@@ -200,7 +200,7 @@ def _linked(hass, entry):
 
 _MESSAGES = {
     "integration": "Проверьте установку Tuya Local и наличие папки devices.",
-    "reference": "Загрузите Ramili Talk заново через Marketplace или восстановите папку ramili_talk/profiles из установочного ZIP.",
+    "reference": "Загрузите «Видеоняни Ramili» заново через Marketplace или восстановите папку ramili_talk/profiles из установочного ZIP.",
     "access": "Проверьте файл и права на папку tuya_local/devices.",
     "conflict": "Файл отличается от комплекта. Он сохранён без изменений. Сравните обе версии.",
     "setup": "Профиль на месте. Проверьте ошибку подключения камеры в Tuya Local.",

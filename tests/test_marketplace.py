@@ -48,6 +48,18 @@ class Marketplace(unittest.TestCase):
         self.assertEqual(guard._restore_installed(self.root, ("VRC400",)), {"VRC400": "ok"})
         self.assertFalse(self.rv.exists())
 
+    def test_brand_changes_keep_the_existing_domain_and_translation_keys(self):
+        manifest = json.loads((self.talk / "manifest.json").read_bytes())
+        self.assertEqual(manifest["domain"], "ramili_talk")
+        self.assertEqual(manifest["name"], "Ramili Baby Monitor")
+        for lang, title in (("ru", "Видеоняни Ramili"), ("en", manifest["name"])):
+            text = json.loads((self.talk / "translations" / f"{lang}.json").read_bytes())
+            self.assertEqual(text["title"], title)
+            links = text["options"]["step"]["connections"]["description"]
+            self.assertIn("{cameras}", links)
+            for service in ("onvif", "tuya_local"):
+                self.assertIn(f"(/config/integrations/integration/{service})", links)
+
     def test_self_contained_integration(self):
         manifest = json.loads((self.talk / "manifest.json").read_bytes())
         hacs = json.loads((ROOT / "hacs.json").read_bytes())

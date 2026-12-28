@@ -2,7 +2,15 @@
 
 from homeassistant.helpers import entity_registry as er
 
+# Marketplace, config entries and stored pairings all depend on the original domain.
 DOMAIN = "ramili_talk"
+
+
+def integration_title(hass):
+    """Use a localized default for the single configuration entry."""
+    return "Видеоняни Ramili" if hass.config.language == "ru" else "Ramili Baby Monitor"
+
+
 MODELS = ("RV100", "VRC400")
 _MUSIC = {
     "play": ("switch", "kolybelnaia"),

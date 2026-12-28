@@ -1,5 +1,6 @@
 """Connect Ramili cameras, set talkback levels and configure notifications."""
 
+from operator import itemgetter
 from typing import Any
 from uuid import uuid4
 
@@ -15,7 +16,7 @@ import voluptuous as vol
 from . import recipients
 from .recipients import EVENTS, NO_OWNER, check_label, mobile, person
 from .profile_guard import prepare, _ready
-from .settings import DOMAIN, MODELS, form_values, make_config, suggestions
+from .settings import DOMAIN, MODELS, form_values, integration_title, make_config, suggestions
 
 
 _SCHEMA = vol.Schema(
@@ -40,7 +41,7 @@ class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry):
-        return RecipientOptions()
+        return MonitorOptions()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -117,7 +118,7 @@ class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     if options.get("phones") and entry.data != data:
                         options["revision"] = uuid4().hex[:12]
                     return self.async_update_reload_and_abort(entry, data=data, options=options)
-                return self.async_create_entry(title="Ramili Talk", data=data)
+                return self.async_create_entry(title=integration_title(self.hass), data=data)
         elif entry is not None:
             values = form_values(self.hass, entry.data)
         else:
@@ -139,7 +140,7 @@ def _select(labels, *, multiple=False):
     ))
 
 
-class RecipientOptions(config_entries.OptionsFlowWithReload):
+class MonitorOptions(config_entries.OptionsFlowWithReload):
     """Keep edits separate from one-shot tests, which never save or reload."""
 
     _snapshot = None
@@ -163,8 +164,45 @@ class RecipientOptions(config_entries.OptionsFlowWithReload):
         return self.async_show_menu(
             step_id="init",
             menu_options=[
-                "phones", "appearance", "voice", "volume", "test_notification", "test_voice"
+                "connections", "phones", "appearance", "voice", "volume",
+                "test_notification", "test_voice",
             ],
+        )
+
+    async def async_step_connections(self, user_input=None):
+        """Read HA states and the local pairing record without opening a stream."""
+        if blocked := self._guard():
+            return blocked
+        manager = self.hass.data.get(DOMAIN)
+        values = form_values(self.hass, self.config_entry.data)
+        en = self.hass.config.language != "ru"
+
+        def status(key):
+            eid = values.get(key)
+            state = self.hass.states.get(eid) if eid else None
+            if state is None or state.state in ("unavailable", "unknown"):
+                return "check" if en else "проверьте"
+            return "available" if en else "доступно"
+
+        rows = []
+        for model in MODELS:
+            if model not in self.config_entry.data.get("cameras", {}):
+                continue
+            prefix = model.lower()
+            bound = manager.pairing_status(model) if manager else None
+            if bound is None:
+                pairing = "check camera pair" if en else "проверьте пару"
+            elif bound:
+                pairing = "linked" if en else "привязано"
+            else:
+                pairing = "not linked" if en else "нет привязки"
+            rows.append(
+                f"**{model}**  \nONVIF · {status(prefix + '_camera')}  \n"
+                f"Tuya Local · {status(prefix + '_volume')}  \nSmart Life · {pairing}"
+            )
+        return self.async_show_menu(
+            step_id="connections", menu_options=["init"],
+            description_placeholders={"cameras": "\n\n".join(rows)},
         )
 
     def _events(self):
@@ -350,11 +388,19 @@ class RecipientOptions(config_entries.OptionsFlowWithReload):
                 return self.async_abort(reason="changed")
         prev = self.config_entry.options
         kinds = self._kinds if self._rows else []
+        # HA restores the selected mode only for the same recipient revision.
+        # Compare whole rows, including owner, registration and display label.
+        by_phone = itemgetter("phone")
+        revision = prev.get("revision")
+        if not revision or sorted(self._rows, key=by_phone) != sorted(
+            prev.get("phones", []), key=by_phone
+        ):
+            return self._update(
+                phones=self._rows, kinds=kinds, voice_kinds=[], revision=uuid4().hex[:12]
+            )
         voice = [k for k in prev.get("voice_kinds", ()) if k in kinds]
-        if self._rows != prev.get("phones", []):
-            voice = []
         return self._update(
-            phones=self._rows, kinds=kinds, voice_kinds=voice, revision=uuid4().hex[:12]
+            phones=self._rows, kinds=kinds, voice_kinds=voice, revision=revision
         )
 
     async def async_step_phones(self, user_input=None):

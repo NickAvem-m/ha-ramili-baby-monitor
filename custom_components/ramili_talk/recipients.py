@@ -222,7 +222,7 @@ async def send_test(hass, registry, phone: dict, kind: str, stream: str) -> bool
         return False
     english = hass.config.language == "en"
     if kind == "notification":
-        title = "Ramili Talk · Test" if english else "Ramili Talk · Тест"
+        title = "Ramili Baby Monitor · Test" if english else "Видеоняни Ramili · Тест"
         message = "Test notification." if english else "Проверка уведомлений."
         return await _notify(hass, target, title, message)
     if kind == "voice":

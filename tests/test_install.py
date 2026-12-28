@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 
-from tools.build_install import ROOT, TALK_FILES, build_install, install_files
+from tools.build_install import ROOT, INTEGRATION_FILES, build_install, install_files
 from tools.build_wizard import build_wizard
 
 
@@ -24,10 +24,10 @@ class LicenseNotice(unittest.TestCase):
         with TemporaryDirectory() as temp:
             work = Path(temp).resolve()
             for model in ("RV100", "VRC400", "both"):
-                for without_talk in (False, True):
-                    with self.subTest(model=model, without_talk=without_talk):
-                        archive = work / f"{model}-{without_talk}.zip"
-                        build_install(archive, model, without_talk)
+                for without_integration in (False, True):
+                    with self.subTest(model=model, without_integration=without_integration):
+                        archive = work / f"{model}-{without_integration}.zip"
+                        build_install(archive, model, without_integration)
                         with ZipFile(archive) as kit:
                             text = kit.read(pip).decode("utf-8").replace("\r\n", "\n")
                             self.assertTrue(text.startswith(expected))
@@ -57,7 +57,7 @@ class InstallArchive(unittest.TestCase):
         self.common = {"blueprints/automation/ramili/event-alert.yaml", "www/ramili-pip.js"}
         self.rv = {"blueprints/script/ramili/ptz_step.yaml", "blueprints/script/ramili/ptz_pad.yaml", "www/ramili-ptz.js"}
         self.vrc = {"blueprints/automation/ramili/low-battery.yaml"}
-        self.talk = {"custom_components/ramili_talk/" + name for name in TALK_FILES}
+        self.integration = {"custom_components/ramili_talk/" + name for name in INTEGRATION_FILES}
         extra = {
             "configuration.yaml", "www/ramili-talk.js", "www/other.js",
             "profiles/unused.yaml", "custom_components/ramili_talk/debug.py",
@@ -65,7 +65,7 @@ class InstallArchive(unittest.TestCase):
             "custom_components/ramili_talk/profiles/ramili_rv100.yaml",
             "custom_components/ramili_talk/profiles/ramili_vrc400.yaml",
         }
-        for item in self.common | self.rv | self.vrc | self.talk | extra:
+        for item in self.common | self.rv | self.vrc | self.integration | extra:
             self.populate(item)
         for model in ("rv100", "vrc400"):
             self.populate(f"profiles/ramili_{model}.yaml")
@@ -77,21 +77,21 @@ class InstallArchive(unittest.TestCase):
 
     def test_exact_members_and_profile_mapping(self):
         for model in ("RV100", "VRC400", "both"):
-            for without_talk in (False, True):
-                with self.subTest(model=model, without_talk=without_talk):
+            for without_integration in (False, True):
+                with self.subTest(model=model, without_integration=without_integration):
                     expected = set(self.common)
                     if model != "VRC400":
                         expected.update(self.rv, {"custom_components/tuya_local/devices/ramili_rv100.yaml"})
                     if model != "RV100":
                         expected.update(self.vrc, {"custom_components/tuya_local/devices/ramili_vrc400.yaml"})
-                    if not without_talk:
-                        expected.update(self.talk)
+                    if not without_integration:
+                        expected.update(self.integration)
                         if model != "VRC400":
                             expected.add("custom_components/ramili_talk/profiles/ramili_rv100.yaml")
                         if model != "RV100":
                             expected.add("custom_components/ramili_talk/profiles/ramili_vrc400.yaml")
-                    output = self.work / f"{model}-{without_talk}.zip"
-                    names = build_install(output, model, without_talk, root=self.root)
+                    output = self.work / f"{model}-{without_integration}.zip"
+                    names = build_install(output, model, without_integration, root=self.root)
                     self.assertEqual(names, sorted(expected))
                     with ZipFile(output) as archive:
                         self.assertEqual(archive.namelist(), names)
@@ -103,12 +103,19 @@ class InstallArchive(unittest.TestCase):
                                 source = "profiles/" + Path(source).name
                             self.assertEqual(archive.read(item), source.encode())
 
-    def test_guard_required_only_for_talk(self):
+    def test_legacy_build_switch(self):
+        new = install_files(self.root, without_integration=True)
+        self.assertEqual(new, install_files(self.root, without_talk=True))
+        self.assertEqual(list(new), build_install(
+            self.work / "legacy.zip", root=self.root, without_talk=True
+        ))
+
+    def test_guard_required_only_for_integration(self):
         guard = self.root / "custom_components/ramili_talk/profile_guard.py"
         guard.unlink()
         with self.assertRaisesRegex(ValueError, "profile_guard"):
             install_files(self.root)
-        basic = install_files(self.root, without_talk=True)
+        basic = install_files(self.root, without_integration=True)
         self.assertFalse(any(name.startswith("custom_components/ramili_talk/") for name in basic))
 
     def test_reproducible_no_overwrite(self):
@@ -127,7 +134,7 @@ class InstallArchive(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ramili-talk"):
             build_install(output, root=self.root)
         self.assertFalse(output.exists())
-        build_install(output, without_talk=True, root=self.root)
+        build_install(output, without_integration=True, root=self.root)
 
     def test_optional_assets(self):
         (self.root / "www/ramili-ptz.js").unlink()

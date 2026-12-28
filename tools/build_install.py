@@ -1,8 +1,8 @@
 """Build an offline Home Assistant overlay ZIP from a reviewed list of files.
 
 Run python tools/build_install.py --output custom.zip
-Use --model RV100 or --model VRC400 for a single camera and --without-talk
-to omit the talk integration. Inspect existing files before extracting.
+Use --model RV100 or --model VRC400 for a single camera and --without-integration
+to omit Ramili Baby Monitor. Inspect existing files before extracting.
 """
 
 import argparse
@@ -15,7 +15,7 @@ from zipfile import ZIP_STORED, ZipFile, ZipInfo
 ROOT = Path(__file__).absolute().parents[1]
 MODELS = ("RV100", "VRC400", "both")
 # Review new integration files before adding them. Never package whole folders.
-TALK_FILES = (
+INTEGRATION_FILES = (
     "__init__.py",
     "config_flow.py",
     "frontend.py",
@@ -41,6 +41,8 @@ TALK_FILES = (
     "translations/ru.json",
     "transport.py",
 )
+# Keep old build scripts and command lines usable.
+TALK_FILES = INTEGRATION_FILES
 
 
 def _check_path(path):
@@ -49,8 +51,9 @@ def _check_path(path):
             raise ValueError(f"Refusing a linked path: {part}")
 
 
-def install_files(root, model="both", without_talk=False):
+def install_files(root, model="both", without_integration=False, *, without_talk=False):
     """Return a mapping of ZIP member names to regular source files."""
+    without_integration = without_integration or without_talk
     if model not in MODELS:
         raise ValueError(f"Unknown model: {model}")
     root = Path(root).absolute()
@@ -71,7 +74,7 @@ def install_files(root, model="both", without_talk=False):
     def add_profile(name):
         source = "profiles/" + name
         add(source, "custom_components/tuya_local/devices/" + name)
-        if not without_talk:
+        if not without_integration:
             add(source, "custom_components/ramili_talk/" + source)
 
     add("blueprints/automation/ramili/event-alert.yaml")
@@ -85,19 +88,19 @@ def install_files(root, model="both", without_talk=False):
     if model in ("VRC400", "both"):
         add_profile("ramili_vrc400.yaml")
         add("blueprints/automation/ramili/low-battery.yaml")
-    if not without_talk:
-        for name in TALK_FILES:
+    if not without_integration:
+        for name in INTEGRATION_FILES:
             add("custom_components/ramili_talk/" + name)
     return dict(sorted(files.items()))
 
 
-def build_install(output, model="both", without_talk=False, *, root=ROOT):
+def build_install(output, model="both", without_integration=False, *, root=ROOT, without_talk=False):
     """Write a new ZIP and return its ordered member names."""
     output = Path(output).absolute()
     _check_path(output)
     if output.suffix.lower() != ".zip":
         raise ValueError("Output must have a .zip extension")
-    files = install_files(root, model, without_talk)
+    files = install_files(root, model, without_integration or without_talk)
     # A fixed timestamp, permissions and uncompressed bytes keep the archive
     # identical across source checkouts and different compression libraries.
     buf = BytesIO()
@@ -117,10 +120,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="New ZIP file in an existing folder")
     parser.add_argument("--model", choices=MODELS, default="both", help="Camera selection (default: both)")
-    parser.add_argument("--without-talk", action="store_true", help="Omit the talk integration")
+    parser.add_argument(
+        "--without-integration", "--without-talk", dest="without_integration",
+        action="store_true", help="Omit the Ramili Baby Monitor integration",
+    )
     args = parser.parse_args()
     try:
-        names = build_install(args.output, args.model, args.without_talk)
+        names = build_install(args.output, args.model, args.without_integration)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(f"{args.output} ({len(names)} files)")

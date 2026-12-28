@@ -19,7 +19,7 @@ body:
   - type: input
     id: versions
     attributes:
-      label: Версии HA Core, Tuya Local и при необходимости Companion
+      label: Версии HA Core, Ramili Baby Monitor, Tuya Local и при необходимости Companion
     validations:
       required: true
   - type: textarea

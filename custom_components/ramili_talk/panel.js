@@ -1375,7 +1375,7 @@
       let active = true;
       const subscription = this.conn.subscribeMessage(event => {
         if (!active || event?.item?.url?.split("?")[0] !== "/ramili_talk/panel.js") return;
-        if (event.change_type === "removed") this.clear("Ramili Talk недоступна.");
+        if (event.change_type === "removed") this.clear("Интеграция «Видеоняни Ramili» недоступна.");
         if (event.change_type === "added") this.load();
       }, {type:"frontend/subscribe_extra_js"}).catch(() => undefined);
       this.unsubscribe = () => {
@@ -1411,7 +1411,7 @@
         if (id !== this.generation) return;
         const cfg = this.config;
         const chosen = models.filter(m => (!cfg.model || m === cfg.model) && mapping[m]?.camera);
-        if (!chosen.length) return this.clear("Выберите доступную камеру в настройках Ramili Talk.");
+        if (!chosen.length) return this.clear("Выберите доступную камеру в настройках «Видеоняни Ramili».");
         const style = document.createElement("style");
         style.textContent = ":host{display:block;min-width:0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,324px),1fr));gap:12px;align-items:start}.grid>*{min-width:0}.wide{grid-column:1/-1}";
         const grid = document.createElement("div");
@@ -1461,7 +1461,7 @@
         }
         this.shadowRoot.append(style,grid);
       } catch {
-        if (this.generation === id) this.clear("Проверьте подключение Ramili Talk и права доступа.");
+        if (this.generation === id) this.clear("Проверьте подключение «Видеоняни Ramili» и права доступа.");
       }
     }
   }

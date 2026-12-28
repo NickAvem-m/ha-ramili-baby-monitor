@@ -1,4 +1,4 @@
-"""Offline regression tests for Talk, with in-memory HA and audio peers.
+"""Offline regression tests for RamiliCoordinator, with in-memory HA and audio peers.
 
 Run with Python 3.11+ and the standard library. The actual network transport,
 pairing code, HA services, device storage and real credentials are never used.
@@ -29,7 +29,7 @@ def load_session(peer):
     module = module_from_spec(spec)
     dependencies = {
         name: module,
-        name + ".settings": Stub(DOMAIN="ramili_talk", MODELS=("RV100", "VRC400"), resolve=None),
+        name + ".settings": Stub(DOMAIN="ramili_talk", MODELS=("RV100", "VRC400"), resolve=None, integration_title=None),
         name + ".pairing": Stub(Pairing=None, PairingError=SessionError),
         name + ".transport": Stub(LanError=SessionError, LanTalk=lambda *a, **kw: peer),
         "voluptuous": Stub(),
@@ -45,7 +45,7 @@ def load_session(peer):
     }
     with patch.dict(sys.modules, dependencies):
         spec.loader.exec_module(module)
-    return module.Talk
+    return module.RamiliCoordinator
 
 
 class Peer:

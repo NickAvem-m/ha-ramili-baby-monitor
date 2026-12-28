@@ -33,7 +33,8 @@ def load_options():
     deps = {
         name: package,
         name + ".settings": Stub(DOMAIN="ramili_talk", MODELS=("RV100", "VRC400"),
-                                  form_values=None, make_config=None, suggestions=None),
+                                  form_values=None, integration_title=lambda h: "Ramili Baby Monitor",
+                                  make_config=None, suggestions=None),
         name + ".profile_guard": Stub(prepare=None, _ready=None),
         "homeassistant": Stub(config_entries=Stub(
             ConfigFlow=Flow, OptionsFlowWithReload=Flow, ConfigFlowResult=dict, ConfigEntry=dict
@@ -60,7 +61,7 @@ def load_options():
 class Options(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.module = load_options()
-        self.flow = self.module.config_flow.RecipientOptions()
+        self.flow = self.module.config_flow.MonitorOptions()
         self.phones = [
             dict(phone=p, entry=p, label=p, owner=None) for p in ("first", "second")
         ]
@@ -94,6 +95,45 @@ class Options(unittest.IsolatedAsyncioTestCase):
         for value in (0, 7, 10):
             self.assertEqual((await volume({"rv100": value}))["data"]["talk_volumes"],
                              {"RV100": value})
+
+    async def test_connections_only_reports_state_and_binding(self):
+        flow = self.flow
+        flow.config_entry.data["cameras"]["VRC400"] = {}
+        flow.hass.data["ramili_talk"] = Stub(
+            pair=None, call=None, pairing_status=lambda model: model == "RV100"
+        )
+        self.module.config_flow.form_values = lambda hass, data: {
+            "rv100_camera": "camera.demo", "rv100_volume": "number.speaker",
+            "vrc400_camera": "camera.other",
+        }
+        states = {"camera.demo": "idle", "number.speaker": "2", "camera.other": "unavailable"}
+        flow.hass.states.get = lambda eid: Stub(state=states[eid])
+        before = json.dumps(flow.config_entry.options)
+        result = await flow.async_step_connections()
+        self.assertEqual(result["menu_options"], ["init"])
+        self.assertNotIn("data", result)
+        detail = result["description_placeholders"]["cameras"]
+        self.assertIn("ONVIF · available", detail)
+        self.assertIn("Tuya Local · available", detail)
+        self.assertIn("Smart Life · linked", detail)
+        self.assertIn("Smart Life · not linked", detail)
+        self.assertEqual(detail.count("· check"), 2)
+        for key in (*states, "first", "second"):
+            self.assertNotIn(key, detail)
+        self.assertEqual(json.dumps(flow.config_entry.options), before)
+        self.module.recipients.send_test.assert_not_awaited()
+
+    async def test_connections_without_runtime_or_selected_second_camera(self):
+        self.flow.hass.config.language = "ru"
+        self.module.config_flow.form_values = lambda hass, data: {}
+        result = await self.flow.async_step_connections()
+        detail = result["description_placeholders"]["cameras"]
+        self.assertIn("RV100", detail)
+        self.assertNotIn("VRC400", detail)
+        self.assertIn("Smart Life · проверьте пару", detail)
+        self.assertNotIn("нет привязки", detail)
+        self.assertNotIn("data", result)
+        self.module.recipients.send_test.assert_not_awaited()
 
     async def test_appearance_preserves_delivery_and_voice(self):
         appearance = self.flow.async_step_appearance
@@ -174,6 +214,46 @@ class Options(unittest.IsolatedAsyncioTestCase):
         self.flow.config_entry.options = {**self.prefs, "revision": "new"}
         self.assertEqual((await test(request))["reason"], "changed")
         self.module.recipients.send_test.assert_not_awaited()
+
+    async def test_resaving_same_phones_keeps_mode_and_voice(self):
+        self.prefs["voice_kinds"] = ["ring"]
+        self.flow._kinds = ["ring"]
+        for rows in (self.phones, self.phones[::-1]):
+            self.flow._rows = [dict(p) for p in rows]
+            saved = self.flow._save()["data"]
+            self.assertEqual(saved, {**self.prefs, "phones": rows})
+        self.module.recipients.send_test.assert_not_awaited()
+
+    async def test_editing_events_preserves_mode_and_only_enabled_voice_events(self):
+        self.prefs.update(kinds=["ring", "sound"], voice_kinds=["ring", "sound"])
+        self.flow._rows = self.phones
+        self.flow._kinds = ["cry", "ring"]
+        saved = self.flow._save()["data"]
+        self.assertEqual(saved, {**self.prefs, "kinds": self.flow._kinds, "voice_kinds": ["ring"]})
+
+    async def test_recipient_identity_changes_require_new_selection(self):
+        self.prefs["voice_kinds"] = ["ring"]
+        self.flow._kinds = ["ring"]
+        first, second = self.phones
+        self.rows["owner"] = Stub(id="owner", disabled_by=None, entity_id="person.owner")
+        for changes in ({"owner": "owner"}, {"label": "other"}, {"entry": "new"}):
+            with self.subTest(changes=changes):
+                self.flow._rows = [dict(first, **changes), second]
+                self.rows["first"].config_entry_id = self.flow._rows[0]["entry"]
+                changed = self.flow._save()["data"]
+                self.assertNotEqual(changed["revision"], "original")
+                self.assertEqual(changed["voice_kinds"], [])
+
+    async def test_swapping_phone_labels_cannot_retarget_single_phone_mode(self):
+        self.flow._kinds = ["ring"]
+        self.flow._rows = [dict(self.phones[0], label="second"), dict(self.phones[1], label="first")]
+        self.assertNotEqual(self.flow._save()["data"]["revision"], "original")
+
+    async def test_stale_registration_is_rejected_even_for_unchanged_phones(self):
+        self.flow._kinds = ["ring"]
+        self.flow._rows = self.phones
+        self.rows["first"].config_entry_id = "replacement"
+        self.assertEqual(self.flow._save()["reason"], "changed")
 
     async def test_phone_change_disables_speech_but_keeps_camera_levels(self):
         self.flow.config_entry.options = {**self.prefs, "voice_kinds": ["ring"]}

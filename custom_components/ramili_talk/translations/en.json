@@ -1,9 +1,9 @@
 {
-  "title": "Ramili Talk",
+  "title": "Ramili Baby Monitor",
   "config": {
     "step": {
       "user": {
-        "title": "Choose cameras for talkback",
+        "title": "Choose cameras",
         "description": "Select both fields for one or both models. Leave both fields empty for a model you do not use.\n\nCheck that the ONVIF video and Tuya Local speaker volume in each pair belong to the same physical camera. A mismatch could send your voice to another room.",
         "data": {
           "rv100_camera": "RV100 · ONVIF camera",
@@ -24,11 +24,11 @@
       },
       "prepare": {
         "title": "Prepare cameras",
-        "description": "Ramili Talk will add missing camera profiles to Tuya Local and blueprints to Home Assistant. You can use one or both models.\n\n**Files to copy**\n\n{files}\n\nExisting files will be kept. Confirm below to continue."
+        "description": "Ramili Baby Monitor will add missing camera profiles to Tuya Local and blueprints to Home Assistant. You can use one or both models.\n\n**Files to copy**\n\n{files}\n\nExisting files will be kept. Confirm below to continue."
       },
       "connect": {
         "title": "Profiles ready",
-        "description": "Use **Settings → Devices & services → Add integration** for each camera.\n\n1. **ONVIF** for H.264 video.\n2. **Tuya Local** by make-all for controls. Select protocol 3.5 and the matching Ramili profile.\n\nYou can close this window. Your files will remain in place. Add **Ramili Talk** again after setup, or continue here if you connected the devices in another tab."
+        "description": "Use **Settings → Devices & services → Add integration** for each camera.\n\n1. **ONVIF** for H.264 video.\n2. **Tuya Local** by make-all for controls. Select protocol 3.5 and the matching Ramili profile.\n\nYou can close this window. Your files will remain in place. Add **Ramili Baby Monitor** again after setup, or continue here if you connected the devices in another tab."
       }
     },
     "error": {
@@ -41,11 +41,11 @@
       "not_connected": "Add the camera to ONVIF and Tuya Local before continuing."
     },
     "abort": {
-      "single_instance_allowed": "Ramili Talk is already configured. Use Reconfigure to change cameras.",
+      "single_instance_allowed": "Ramili Baby Monitor is already configured. Use Reconfigure to change cameras.",
       "session_active": "End the talkback or pairing session before changing cameras.",
-      "installing": "Wait for Tuya Local installation to finish and add Ramili Talk again.",
-      "prepare_integration": "Install Tuya Local by make-all in Marketplace first. Then add Ramili Talk again.",
-      "prepare_reference": "Missing or damaged file {file}. Download Ramili Talk again using Marketplace.",
+      "installing": "Wait for Tuya Local installation to finish and add Ramili Baby Monitor again.",
+      "prepare_integration": "Install Tuya Local by make-all in Marketplace first. Then add Ramili Baby Monitor again.",
+      "prepare_reference": "Missing or damaged file {file}. Download Ramili Baby Monitor again using Marketplace.",
       "prepare_conflict": "Existing file {file} differs from this release. It was left untouched. Back up and compare both files before trying again.",
       "prepare_access": "Unable to check or write {file}. Check folder permissions and try again."
     }
@@ -53,8 +53,9 @@
   "options": {
     "step": {
       "init": {
-        "title": "Ramili Talk settings",
+        "title": "Ramili Baby Monitor settings",
         "menu_options": {
+          "connections": "Connections",
           "phones": "Phones and events",
           "appearance": "Notification appearance",
           "voice": "Voice on Android",
@@ -63,9 +64,16 @@
           "test_voice": "Test voice"
         }
       },
+      "connections": {
+        "title": "Connections",
+        "description": "{cameras}\n\n[ONVIF](/config/integrations/integration/onvif) provides video. [Tuya Local](/config/integrations/integration/tuya_local) provides controls. To change a pair, open **⋮ → Reconfigure** on the integration entry.\n\n**Smart Life** · Open the full talkback card and select “Связать со Smart Life” to link talkback. It uses a separate QR code.\n\nThis shows camera and volume states in HA and the saved pairing. It does not test the video stream or the cloud.",
+        "menu_options": {
+          "init": "Back to settings"
+        }
+      },
       "phones": {
         "title": "Phones and events",
-        "description": "Select phones and events for all cameras. Clear all phones to remove the list. Changes to the phone list, names or linked people turn voice off. After saving, choose a delivery mode on your dashboard.",
+        "description": "Select phones and events for all cameras. Clear all phones to remove the list. Editing events or reordering phones keeps the current delivery mode. Adding or removing phones, changing labels or linking different people turns delivery and voice off.",
         "data": {
           "phones": "Phones",
           "kinds": "Events"

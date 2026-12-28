@@ -52,7 +52,7 @@ class RecipientMode(SelectEntity, RestoreEntity):
     def _active(self):
         manager = self.hass.data.get(DOMAIN)
         if (manager is None or not manager.available or manager.notification_mode is not self
-                or self._prefs["revision"] != self._entry.options.get("revision")):
+                or self._prefs != self._entry.options):
             return OFF
         return self.current_option
 

@@ -1,4 +1,4 @@
-"""WebRTC sessions for owner-paired Ramili monitors."""
+"""Coordinate camera controls, talkback and alerts for Ramili baby monitors."""
 
 import asyncio
 from contextlib import suppress
@@ -16,7 +16,7 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.storage import Store
 
-from .settings import DOMAIN, MODELS, resolve
+from .settings import DOMAIN, MODELS, integration_title, resolve
 from .pairing import Pairing, PairingError
 from .transport import LanError, LanTalk
 
@@ -26,7 +26,7 @@ DEFAULT_TALK_VOLUME = 7
 _LOGGER = logging.getLogger(__name__)
 
 
-class Talk:
+class RamiliCoordinator:
     def __init__(self, hass, config, talk_volumes=None):
         self.cameras = config["cameras"]
         self.talk_volumes = dict(talk_volumes or {})
@@ -78,6 +78,14 @@ class Talk:
             if p["binding"] == hashlib.sha256(device.encode()).hexdigest():
                 return p
         return None
+
+    def pairing_status(self, model):
+        """Check the saved grant against the current camera without using the cloud."""
+        try:
+            self._resolve(model)
+            return bool(self.profile(model))
+        except (LanError, KeyError, TypeError):
+            return None
 
     async def forget_login(self):
         if self.expiry:
@@ -207,7 +215,7 @@ class Talk:
             # HA still shows it. Never overwrite another selected level.
             if await self.set_volume(entity_id, entry, saved):
                 return "restored"
-        _LOGGER.warning("Ramili talk: could not confirm volume restore for %s", entity_id)
+        _LOGGER.warning("Ramili Baby Monitor: talkback: could not confirm volume restore for %s", entity_id)
         return "unconfirmed"
 
     def pause_target(self, cfg):
@@ -273,7 +281,7 @@ class Talk:
                         raised = await self.set_volume(volume, entry, minimum)
                         times["volume"] = "raised" if raised else "no_ack"
                         if not raised:
-                            _LOGGER.warning("Ramili talk: volume raise not confirmed for %s", model)
+                            _LOGGER.warning("Ramili Baby Monitor: talkback: volume raise not confirmed for %s", model)
                 if stop.is_set() or ready.cancelled():
                     return
                 if target:
@@ -340,7 +348,7 @@ class Talk:
                             times["end_ms"] = elapsed()
                             self.call = None
 
-        self.worker = self.hass.async_create_background_task(run(), "Ramili talk")
+        self.worker = self.hass.async_create_background_task(run(), "Ramili Baby Monitor: talkback")
         try:
             return await ready
         except asyncio.CancelledError:
@@ -453,8 +461,11 @@ async def async_setup_entry(hass, entry):
     from .profile_guard import watch
 
     if not entry.data.get("cameras"):
-        raise ConfigEntryError("Ramili Talk requires configuration. Reconfigure the camera pairs.")
-    manager = Talk(hass, entry.data, entry.options.get("talk_volumes"))
+        raise ConfigEntryError("Ramili Baby Monitor requires configuration. Reconfigure the camera pairs.")
+    # Do not overwrite names chosen by the user or modify any device IDs.
+    if entry.title == "Ramili Talk":
+        hass.config_entries.async_update_entry(entry, title=integration_title(hass))
+    manager = RamiliCoordinator(hass, entry.data, entry.options.get("talk_volumes"))
     manager.profiles = await manager.store.async_load() or {}
     # Do not keep a grant for a camera that was removed from the selection.
     current = {key: grant for key, grant in manager.profiles.items() if key in manager.cameras}

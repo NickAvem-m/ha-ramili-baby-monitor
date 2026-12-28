@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
-<title>Установка · Ramili для Home Assistant</title>
+<title>Установка · Видеоняни Ramili для Home Assistant</title>
 <style>
 *{box-sizing:border-box}
 :root{color:#152e4e;background:#edf3f7;font:16px/1.5 system-ui,-apple-system,sans-serif;--mint:#90ebd3;--accent:#0b705f;--sub:#4c657e}
@@ -72,9 +72,9 @@ footer{padding:18px 4px}footer b{color:var(--accent)}
 <label><input type="radio" name="model" value="both"><span>Обе</span></label>
 </div>
 <p id="features"></p>
-<label class="toggle"><input id="talk" type="checkbox" checked aria-describedby="talkInfo recovery">Панель и рация Ramili Talk</label>
-<p id="talkInfo">Добавляет обе карточки, выбор получателей и голосовую связь. Для панели нужен протокол Tuya 3.5. Для первого разговора привяжите камеру через Smart Life с доступом в интернет.</p>
-<p id="recovery">Ramili Talk автоматически восстанавливает пропавшие профили Tuya Local из локальных копий. Защита включается после добавления камер без отдельной настройки.</p>
+<label class="toggle"><input id="integration" type="checkbox" checked aria-describedby="integrationInfo recovery">Интеграция «Видеоняни Ramili»</label>
+<p id="integrationInfo">Добавляет карточки камер, выбор получателей уведомлений и рацию. В Tuya Local укажите протокол 3.5. Для первой привязки рации к Smart Life нужен интернет.</p>
+<p id="recovery">После добавления камер интеграция автоматически восстанавливает пропавшие профили Tuya Local из локальных копий.</p>
 <div class="folder">
 <h2>2. Укажите папку Home Assistant</h2>
 <p>Сделайте резервную копию и установите Tuya Local от make-all. Выберите папку с <code>configuration.yaml</code> на диске или подключённом сетевом ресурсе SMB.</p>
@@ -97,7 +97,7 @@ footer{padding:18px 4px}footer b{color:var(--accent)}
 <li>Для автоматической установки откройте готовый <code>setup.html</code> в настольном Chrome или Edge. Если папка недоступна браузеру, используйте файловый менеджер.</li>
 <li>Для ручной установки скачайте установочный ZIP той же версии. Распакуйте его во временную папку. Сделайте резервную копию HA, установите Tuya Local и перенесите в каталог конфигурации только отсутствующие файлы из списка выше. Сохраните структуру папок. При конфликте сравните версии до продолжения.</li>
 <li>Проверьте конфигурацию Home Assistant. После установки новой интеграции перезапустите HA в удобное время. Добавьте камеру через ONVIF и Tuya Local в разделе «Настройки → Устройства и службы».</li>
-<li id="talkNext">Добавьте «Рация Ramili» (Ramili Talk). Для каждой камеры выберите её видео и громкость. Выберите телефоны в настройках интеграции, затем добавьте карточку. Инструкции есть в разделе «Установка».</li>
+<li id="integrationNext">Добавьте интеграцию «Видеоняни Ramili» (Ramili Baby Monitor). Для каждой камеры выберите видео ONVIF и громкость динамика из Tuya Local. В настройках интеграции выберите телефоны для уведомлений. Добавьте карточку с видео. Для привязки рации откройте под видео «Рация и колыбельные» или «Рация», выберите регион аккаунта и нажмите «Связать со Smart Life».</li>
 </ol>
 <p>Разработчикам для сборки из исходников пригодится команда <code>python tools/build_wizard.py --output ../setup.html</code>.</p>
 </details>
@@ -114,7 +114,7 @@ footer{padding:18px 4px}footer b{color:var(--accent)}
 (() => {
 const $ = id => document.getElementById(id);
 const radios = [...document.querySelectorAll('input[name="model"]')];
-const pick = $("pick"), install = $("install"), talk = $("talk");
+const pick = $("pick"), install = $("install"), integration = $("integration");
 const kit = JSON.parse($("kit").textContent);
 const contents = new Map();
 
@@ -124,7 +124,7 @@ const modelFiles = {
   RV100: ["blueprints/script/ramili/ptz_step.yaml", "blueprints/script/ramili/ptz_pad.yaml"],
   VRC400: ["blueprints/automation/ramili/low-battery.yaml"]
 };
-const audio = [
+const integrationFiles = [
   "__init__.py", "config_flow.py", "frontend.py", "events.py", "select.py", "recipients.py", "manifest.json", "pairing.py", "panel.js", "profile_guard.py", "ramili-pip.js", "ramili-ptz.js", "roles.py",
   "ramili-talk.js", "settings.py", "strings.json", "translations/en.json",
   "translations/ru.json", "transport.py", "icons/battery.png", "icons/cry.png",
@@ -136,14 +136,14 @@ function profilesFor(camera) {
   const name = "ramili_" + camera.toLowerCase() + ".yaml";
   return ["custom_components/tuya_local/devices/" + name, "custom_components/ramili_talk/profiles/" + name];
 }
-function filesFor(selected, withTalk) {
+function filesFor(selected, withIntegration) {
   const paths = [...common];
-  if (withTalk) paths.push(...audio);
+  if (withIntegration) paths.push(...integrationFiles);
   for (const [camera, files] of Object.entries(modelFiles)) {
     if (selected !== "both" && selected !== camera) continue;
     const [working, backup] = profilesFor(camera);
     paths.push(...files, working);
-    if (withTalk) paths.push(backup);
+    if (withIntegration) paths.push(backup);
   }
   return paths.sort();
 }
@@ -151,20 +151,20 @@ const allowed = filesFor("both", true);
 
 let folder = null, preview = null, ready = false, busy = false;
 const model = () => radios.find(input => input.checked).value;
-const chosen = () => filesFor(model(), talk.checked);
+const chosen = () => filesFor(model(), integration.checked);
 function message(text, error = false) {
   $("feedback").textContent = text;
   $("feedback").classList.toggle("error", error);
 }
 function controls() {
-  for (const option of [...radios, talk]) option.disabled = busy;
+  for (const option of [...radios, integration]) option.disabled = busy;
   pick.disabled = !ready || busy;
   install.disabled = busy || !ready || !preview || !preview.includes("new") || preview.includes("conflict");
 }
 function draw(states = []) {
   const paths = chosen();
-  $("talkNext").hidden = !talk.checked;
-  $("recovery").hidden = !talk.checked;
+  $("integrationNext").hidden = !integration.checked;
+  $("recovery").hidden = !integration.checked;
   const features = ["Профиль Tuya Local", "оповещения о событиях", "картинка в картинке"];
   if (model() !== "VRC400") features.push("управление поворотом");
   if (model() !== "RV100") features.push("контроль заряда");
@@ -337,7 +337,7 @@ async function copy() {
     controls();
   }
 }
-for (const input of [...radios, talk]) input.addEventListener("change", () => check(false));
+for (const input of [...radios, integration]) input.addEventListener("change", () => check(false));
 pick.addEventListener("click", () => check(true));
 install.addEventListener("click", copy);
 initialize();

@@ -258,7 +258,7 @@
     return { stream: output.stream, run, close };
   }
 
-  class RamiliTalk extends HTMLElement {
+  class RamiliTalkbackCard extends HTMLElement {
     static getConfigElement() { return document.createElement(TAG + "-editor"); }
     static getStubConfig() { return { model: "RV100" }; }
     getCardSize() { return this.panel.hidden ? 1 : 7; }
@@ -734,7 +734,7 @@
         const ids = (await targets(this._hass))[this.model];
         if (this.revision !== revision) return;
         if (!this.allowed(ids)) {
-          this.reset("Камера недоступна. Обновите панель и проверьте настройки Ramili Talk и права в Home Assistant.");
+          this.reset("Камера недоступна. Обновите панель и проверьте настройки «Видеоняни Ramili» и права в Home Assistant.");
           return;
         }
         this.ids = ids;
@@ -1110,11 +1110,11 @@
   }
 
   customElements.define(TAG + "-editor", RamiliEditor);
-  customElements.define(TAG, RamiliTalk);
+  customElements.define(TAG, RamiliTalkbackCard);
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: TAG,
-    name: "Ramili Talk",
+    name: "Ramili · Рация",
     description: "Рация, проверка задержки и колыбельные для выбранной видеоняни RV100 или VRC400."
   });
 
