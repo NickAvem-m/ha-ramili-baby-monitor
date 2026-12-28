@@ -2,12 +2,12 @@
 
 [English overview](../README.en.md) · [Screenshots](gallery.md) · [Русская версия](install.md)
 
-This guide covers Ramili Talk **0.2.0**. Use Home Assistant Core **2026.12 or later** and Tuya Local by make-all. For video alone, complete step 1. To add controls, phone alerts and talkback, continue through step 5. The installer and dashboard use Russian labels.
+This guide covers Ramili Talk **0.3.0**. Use Home Assistant Core **2026.12 or later** and Tuya Local by make-all. For video alone, complete step 1. To add controls, phone alerts and talkback, continue through step 5. The installer and dashboard use Russian labels.
 
 > [!IMPORTANT]
 > Keep the parent monitor available during setup and restarts. The camera's motion, crying and sound switches also affect alerts on the parent monitor. Changes work in both directions. To mute phone alerts only, use the delivery menu in step 5.
 
-Already using Ramili Talk 0.1.0 or 0.1.1? [Update to 0.2.0](english.md#update-ramili-talk-to-020).
+Already using Ramili Talk 0.1.0, 0.1.1 or 0.2.0? [Update to 0.3.0](english.md#update-ramili-talk-to-030).
 
 ## 1. Check live video
 
@@ -67,9 +67,22 @@ If you cannot connect GitHub to Marketplace, [install the files manually](englis
 Skip this step if you only want the dashboard. Phone alerts work without YAML, helpers, automations or Smart Life talkback pairing.
 
 1. Sign in to this HA server in [Home Assistant Companion](https://companion.home-assistant.io/docs/notifications/notifications-basic/) on each phone and allow notifications. The Mobile App integration must expose an enabled `notify` entity for the phone.
-2. As an administrator, open **Settings → Devices & services → Ramili Talk → Configure → Phones and events**. Choose your phone and leave only **Call button** checked for the first test. The chosen events apply to all connected cameras.
+2. As an administrator, open **Settings → Devices & services → Ramili Talk → Configure → Phones and events**. Choose your phone and leave only **Call button** checked for the first test. You can choose more than two phones. The chosen events apply to all connected cameras.
 3. Give each phone a unique **Display name** of 1–32 characters. For a first test, choose **No presence check**. To use home-only delivery, link each phone to a person whose presence HA tracks. Save the final form.
 4. Refresh the HA page. The delivery mode starts at **Выключено** (off). Turn on delivery in step 5.
+
+Turning off motion, crying or sound detection on the camera suppresses the matching alert even if it is checked in **Phones and events**. To stop only the phone alerts, deselect the event in this form.
+
+### Notification appearance
+
+Under **Ramili Talk → Configure → Notification appearance**, all fields are optional.
+
+- **RV100 name** and **VRC400 name** appear for connected models. Enter a short label such as “Nursery” for the message and spoken alert. Use up to 40 letters, digits, spaces or hyphens. An empty field uses the camera model.
+- **Dashboard view path** tells Android where to open the camera. Open your HA dashboard in a browser and copy the path to the view, such as `/dashboard-cameras/monitor`. Omit the server address and anything starting with `?` or `#`. The default is `/lovelace/0`. Check that recipients can open this dashboard and camera with their own accounts.
+
+Tapping an event alert in Android Companion opens the camera dialog with talkback controls over the dashboard. **The microphone stays off until you start talkback.** See [step 5](#5-add-the-dashboard-and-check-delivery) to set up a dashboard and try it.
+
+Calls appear separately in the Android channel `alarm_stream`. Other events use **Baby monitors** (**Видеоняни** if the HA server uses Russian). Icons and colors distinguish event types. A repeated event from the same camera can update an existing notification using its tag. Android settings affect the final appearance and sound. Other platforms and phones that HA cannot uniquely identify as Android get standard text alerts.
 
 ### Read alerts aloud on Android
 
@@ -77,13 +90,13 @@ Open **Ramili Talk → Configure → Voice on Android**. Under **Events to annou
 
 Under **Phone volume**, choose **Media** (default) or **Alarm**. Both use the current volume of the chosen stream. **Alarm can be audible even on vibrate.** Check with the recipients first. Speech depends on Android text-to-speech settings, the phone and Do Not Disturb.
 
-Companion receives a separate text-to-speech command on eligible Android phones in the active delivery mode. The normal notification still goes to all selected recipients. If an automation already speaks the same event, use just one voice source.
+Companion receives a separate text-to-speech command on eligible Android phones in the active delivery mode. For spoken calls, Ramili Talk sends the voice command first and the notification three seconds later. If HA rejects the command, it sends the notification right away. For all other events, the text goes first. The call notification channel and the speech volume setting are independent.
 
 ### Test one phone
 
 Choose **Configure → Test notification** or **Configure → Test voice**. Select one saved phone, check the confirmation box and press **Send**. The voice test works on Android and uses the selected audio stream even if you have no events set to speak.
 
-Tests ignore the delivery mode and presence, including when alerts are off. They leave settings unchanged and do not ring the parent monitor. HA confirms it accepted the command. Verify delivery or playback on the phone itself. If a phone is missing from the voice test, check its Android Companion registration and give each device a unique name in Companion.
+Tests ignore the delivery mode and presence, including when alerts are off. They leave settings unchanged and do not ring the parent monitor. Only actual event notifications open the camera. HA confirms it accepted the command. Verify delivery or playback on the phone itself. If a phone is missing from the voice test, check its Android Companion registration and give each device a unique name in Companion.
 
 ## 5. Add the dashboard and check delivery
 
@@ -109,9 +122,23 @@ Open **Уведомления и вызов** above the video. This menu appears
 | Все | All selected phones |
 | Только … | Only the phone with the displayed name |
 
-Choose **Только …** for your phone. When ringing the parent monitor is safe, press the camera's physical call button once and check that your phone receives a message. Choose your preferred mode after the test. Saving **Phones and events** or changing camera assignments turns delivery off. After changing the phone list, names or linked people, select the events to announce again. Saving voice or talkback volume settings keeps your delivery mode.
+If you created a new dashboard, set its [view path](#notification-appearance) before testing. Choose **Только …** for your phone. When ringing the parent monitor is safe, press the camera's physical call button once and check that your phone receives one alert with the correct camera name. On Android, tap it and verify that the right camera opens. Choose your preferred mode after the test.
+
+Saving **Phones and events** or changing camera assignments turns delivery off. After changing the phone list, phone names or linked people, select the events to announce again. Saving notification appearance, voice or talkback volume settings keeps your delivery mode.
 
 To add a settings page, add a second card and choose **Вид → Настройки**. To show one model, select it under **Камера**. Turn off **Показывать живое видео** to allow snapshots in the monitor view.
+
+### Low battery on VRC400
+
+When **Low battery on VRC400** is selected, an unplugged camera triggers an alert as its battery level drops to or below the camera's threshold (10–50%). Missing or invalid settings default to 20%. The **Battery critical** alert applies at 10%. For example, drops from 21% to 20% and later from 11% to 10% trigger separate alerts. A single drop from 21% to 9% triggers just one alert. The same applies if both thresholds are 10%. Restarting HA or unplugging an already low camera does not trigger an alert by itself.
+
+### Switch from existing automations
+
+1. Keep built-in delivery at **Выключено** (off) while you configure phones, events, owners, appearance and voice. [Test one phone](#test-one-phone).
+2. In **Settings → Automations & scenes**, disable only the messages and speech actions you are moving to Ramili Talk. Include automations created from blueprints. Keep unrelated actions intact. For events you still handle yourself, deselect those events in **Phones and events**.
+3. Choose **Только …** for one phone and [check a call](#5-add-the-dashboard-and-check-delivery). Then choose your usual mode. For **Только дома**, make sure each phone has an owner and HA shows the correct presence. HA skips phones with no linked owner or an unknown presence status.
+
+To switch back, turn off built-in delivery before restoring the old actions.
 
 ## Talkback
 
@@ -134,14 +161,14 @@ Ramili Talk registers the JavaScript module automatically. Use the script bluepr
 
 Allow picture-in-picture for Home Assistant Companion in Android settings. Ramili Talk loads the module for the selected cameras. End talkback and reload Companion. Open the camera's standard **More info** dialog. Tap PiP for system picture-in-picture. If the video stays fullscreen, use the Home gesture. Hold PiP for half a second and release for a movable mini-player inside HA. Behavior depends on Android, WebView and the HA player.
 
-## Update Ramili Talk to 0.2.0
+## Update Ramili Talk to 0.3.0
 
-Follow these steps for 0.1.0 and 0.1.1. End talkback, wait for the camera to stop moving and back up HA. **Keep the existing Ramili Talk entry.** Removing it clears the talkback pairing. Keep the parent monitor available during the restart.
+Follow these steps for 0.1.0, 0.1.1 and 0.2.0. End talkback, wait for the camera to stop moving and back up HA. **Keep the existing Ramili Talk entry.** Removing it clears the talkback pairing. Keep the parent monitor available during the restart.
 
-- **Marketplace.** Open **Settings → Marketplace → Installed → Ramili Talk** and update to **0.2.0**. If the update is not yet visible, check again later. You can keep the existing repository entry.
-- **File installation.** Download `ramili-install-0.2.0.zip` from **Assets** in [the release](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.2.0). Save local edits separately. Replace the `custom_components/ramili_talk/` folder in HA with the complete matching folder from the ZIP. Keep the rest of `custom_components/` intact. Leave Tuya Local profiles and blueprints in place. The HTML wizard stops if it finds files with different contents.
+- **Marketplace.** Open **Settings → Marketplace → Installed → Ramili Talk** and update to **0.3.0**. If the update is not yet visible, check again later. You can keep the existing repository entry.
+- **File installation.** Download `ramili-install-0.3.0.zip` from **Assets** in [the release](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.3.0). Save local edits separately. Replace the `custom_components/ramili_talk/` folder in HA with the complete matching folder from the ZIP. Keep the rest of `custom_components/` intact. Leave Tuya Local profiles and blueprints in place. The HTML wizard stops if it finds files with different contents.
 
-Check the HA configuration under **Tools → YAML**. If the check passes, restart HA and refresh your browser or reopen Companion. Verify the video and delivery mode. Your camera pairings and saved phones should remain in place. By default, Android voice is off and the minimum talkback volume stays at 7.
+Check the HA configuration under **Tools → YAML**. If the check passes, restart HA and refresh your browser or reopen Companion. Verify the video and delivery mode. Your camera pairings and saved phones should remain in place. Check [Notification appearance](#notification-appearance) if your dashboard uses a path other than `/lovelace/0`. If you already use automations, [review their actions](#switch-from-existing-automations) before turning on built-in delivery.
 
 ## Profile recovery after Tuya Local updates
 
@@ -155,17 +182,18 @@ If Ramili Talk is disabled or not installed, restore the missing `ramili_rv100.y
 
 Use this route if you cannot use Marketplace. Back up HA first. If Tuya Local is already installed, keep its existing folder and profiles. Otherwise, download **Source code (zip)** from the [latest stable Tuya Local release](https://github.com/make-all/tuya-local/releases/latest). Extract it and copy only the `tuya_local` directory from `custom_components` into the HA configuration folder’s `custom_components` directory. Create that directory alongside `configuration.yaml` if needed. Check for `custom_components/tuya_local/manifest.json`.
 
-Open [Ramili 0.2.0](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.2.0) and select the installer under **Assets**. For Ramili, **Source code** and **Code → Download ZIP** contain the source tree.
+Open [Ramili 0.3.0](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.3.0) and select the installer under **Assets**. For Ramili, **Source code** and **Code → Download ZIP** contain the source tree.
 
 - **Wizard.** Open **setup.html** in desktop Chrome or Edge. Select **RV100**, **VRC400** or **Обе** (both). Keep **Панель и рация Ramili Talk** checked for the full kit. Select **Выбрать папку config** and choose the writable HA folder containing `configuration.yaml` and `custom_components/tuya_local/manifest.json`. On HA OS you can connect the folder via Samba share on your local network. Review the list, select **Копировать новые файлы** and allow writing. Wait for **Готово**. If adding another model later, first run this same wizard with **Обе** selected.
-- **Manual ZIP.** Extract **ramili-install-0.2.0.zip** on your computer. Merge `custom_components`, `blueprints` and `www` into their HA counterparts. Check differences and save local edits before replacing a file.
+- **Manual ZIP.** Extract **ramili-install-0.3.0.zip** on your computer. Merge `custom_components`, `blueprints` and `www` into their HA counterparts. Check differences and save local edits before replacing a file.
 
 Check your HA configuration and restart when safe. Continue with [step 3](english.md#3-connect-the-controls). If you are using only the video and profiles without Ramili Talk, use the [manual PiP instructions](pip.md#ручная-установка-файла) and [standalone RV100 controls](ptz.md#варианты-без-автоматической-панели).
 
 ## Troubleshooting and other options
 
-- **Missing alerts.** Check **Tools → States**. The `event` state records the last event time. The `event_type` attribute identifies `ring`, `motion`, `cry` or `sound`. A `missed` report does not trigger a second call alert. Keep camera and HA clocks in sync. For VRC400, the battery must drop from above the threshold to that level or below while unplugged. The fallback threshold is 20%.
-- **Duplicate alerts.** Check existing automations. For custom channels, dashboard links or custom spoken text, use the [optional blueprints](notifications.md) and exclude the same events from built-in alerts. Turning off Ramili delivery leaves separate automations active.
+- **Missing alerts.** Check **Tools → States**. The `event` state records the last event time. The `event_type` attribute identifies `ring`, `motion`, `cry` or `sound`. A `missed` report does not trigger a second call alert. Check detection switches and keep camera and HA clocks in sync. For [battery alerts](#low-battery-on-vrc400), check external power and the last two readings.
+- **The camera did not open.** Use a fresh event notification on Android. Check the [dashboard path](#notification-appearance), the user's access and the phone's Companion registration.
+- **Duplicate alerts.** [Check existing automations](#switch-from-existing-automations). For custom channels or custom spoken text, use the [optional blueprints](notifications.md) and exclude the same events from built-in alerts. Turning off built-in delivery leaves separate automations active.
 - **Basic cards without Ramili Talk.** Open the downloaded [card builder](../tools/card-builder.html) or paste the [RV100](../dashboard/rv100.yaml) or [VRC400](../dashboard/vrc400.yaml) example in a manual card. Replace every sample entity ID.
 - **Optional [HA MCP assistance](assistant.md).** A connected assistant can help identify entities. Keep passwords, local keys, QR codes and backups private.
 - **Removal.** End the call, wait for the motor to stop and switch off delivery. Remove the cards, optional resources and unused Ramili scripts and automations. Remove the Ramili Talk entry before deleting its files. Remove each Tuya Local camera entry before deleting an unused profile. Keep ONVIF if you still need video.

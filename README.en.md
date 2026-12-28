@@ -2,7 +2,7 @@
 
 [Русский](README.md) · **English** · [Setup guide](docs/english.md) · [Gallery](docs/gallery.md) · [MIT](LICENSE)
 
-[Video](docs/start.md) · [Profiles](docs/profiles.md) · [Dashboard](docs/dashboard.md) · [Talkback](docs/talk.md) · [Phone alerts](docs/recipients.md) · [Advanced alerts](docs/notifications.md) · [Pan and tilt](docs/ptz.md) · [PiP](docs/pip.md) · [HA MCP](docs/assistant.md) · [Troubleshooting](docs/help.md)
+[Video](docs/start.md) · [Profiles](docs/profiles.md) · [Dashboard](docs/dashboard.md) · [Talkback](docs/talk.md) · [Phone alerts](docs/english.md#4-select-phones-and-events) · [Advanced alerts](docs/notifications.md) · [Pan and tilt](docs/ptz.md) · [PiP](docs/pip.md) · [HA MCP](docs/assistant.md) · [Troubleshooting](docs/help.md)
 
 **[Step-by-step installation](docs/english.md)** · Marketplace · [1. Tuya Local](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration) → [2. Ramili Talk](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration)
 
@@ -18,7 +18,7 @@
 - Pan, tilt, swipe controls and automatic tracking on RV100
 - Battery level and external power status on VRC400
 
-The parent monitor still works. You can limit alerts to people at home, have Android phones read selected alerts aloud and set a minimum talkback volume for each camera.
+The parent monitor still works. You can limit alerts to people at home and set a minimum talkback volume for each camera. Android phones can read selected alerts aloud and open the right camera with a tap.
 
 | Feature | RV100 | VRC400 |
 |---|---|---|
@@ -26,7 +26,7 @@ The parent monitor still works. You can limit alerts to people at home, have And
 | [Tuya Local](https://github.com/make-all/tuya-local) profiles | [RV100](profiles/ramili_rv100.yaml) | [VRC400](profiles/ramili_vrc400.yaml) |
 | Temperature, humidity, night light and events | Yes | Yes |
 | Short pan and tilt steps | [Script](blueprints/script/ramili/ptz_step.yaml) | No motor |
-| Battery and external power | — | [Automation](blueprints/automation/ramili/low-battery.yaml) |
+| Battery and external power | — | [Low battery alerts](docs/english.md#low-battery-on-vrc400) |
 | Android picture-in-picture | Optional | Optional |
 | Phone-to-camera talkback | Optional | Optional |
 
@@ -38,7 +38,7 @@ The parent monitor still works. You can limit alerts to people at home, have And
 
 ## Install with HACS
 
-Already using 0.1.0 or 0.1.1? [Update to 0.2.0](docs/english.md#update-ramili-talk-to-020) and keep your camera pairings.
+Already using 0.1.0, 0.1.1 or 0.2.0? [Update to 0.3.0](docs/english.md#update-ramili-talk-to-030) and keep your camera pairings.
 
 In Home Assistant Core 2026.12 or later, HACS is built into **Settings → Marketplace**. You can install the kit from a phone without access to the HA configuration folder. For initial pairing, open HA on a second screen so you can scan the QR code with Smart Life on your phone.
 
@@ -67,7 +67,7 @@ https://github.com/NickAvem-m/ha-ramili-baby-monitor
 
 ## Choose phones and events
 
-Open **Settings → Devices & services → Ramili Talk → Configure → Phones and events**. Select the Companion phones and events, then name each phone. Link a person to each phone for home-only delivery. Open the monitor card again and choose a delivery mode. It starts off. No notification automation is required.
+Open **Settings → Devices & services → Ramili Talk → Configure → Phones and events**. Select the Companion phones and events, then name each phone. You can add more than two phones. **Все** (All) sends alerts to every selected phone. Link a person to each phone for home-only delivery. Open the monitor card again and choose a delivery mode. It starts off. No notification automation is required.
 
 | Phones and events | Individual recipient |
 |---|---|
@@ -75,11 +75,13 @@ Open **Settings → Devices & services → Ramili Talk → Configure → Phones 
 
 ![Recipient modes](assets/recipients.png)
 
+Under **Configure → [Notification appearance](docs/english.md#notification-appearance)**, set camera names and the dashboard view path (default `/lovelace/0`). On Android, tap an event notification to open the camera with talkback controls. The microphone stays off until you start talking. Calls use `alarm_stream` and other alerts use **Baby monitors**. Other platforms get standard text alerts.
+
 Under **Configure → Voice on Android**, choose which events to read aloud. Voice starts off. **Media** uses media volume. **Alarm** uses the phone’s current alarm volume and may be audible on vibrate.
 
-Choose **Test notification** or **Test voice**, select one saved phone and confirm. These [tests](docs/english.md#4-select-phones-and-events) work even with delivery turned off. Verify the result on your phone.
+Choose **Test notification** or **Test voice**, select one saved phone and confirm. These [tests](docs/english.md#test-one-phone) work even with delivery turned off. Verify the result on your phone.
 
-See the [English instructions](docs/english.md#5-add-the-dashboard-and-check-delivery) for mode names. Custom automations run independently and may duplicate built-in messages.
+See the [English instructions](docs/english.md#5-add-the-dashboard-and-check-delivery) for mode names. [Switch from existing automations](docs/english.md#switch-from-existing-automations) without duplicate messages.
 
 ## Basic cards and optional automations
 

@@ -1,4 +1,4 @@
-"""Serve only the frontend modules. No settings, profiles, credentials or media."""
+"""Serve only the frontend modules and five public notification icons."""
 
 from pathlib import Path
 
@@ -6,13 +6,15 @@ from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_
 from homeassistant.components.http import StaticPathConfig
 
 FILES = ("ramili-talk.js", "ramili-ptz.js", "ramili-pip.js", "panel.js")
-VERSION = "0.2.0"
+ICONS = ("battery", "cry", "motion", "ring", "sound")
+VERSION = "0.3.0"
 
 
 async def register_file(hass):
+    paths = [*FILES, *(f"icons/{name}.png" for name in ICONS)]
     await hass.http.async_register_static_paths([
-        StaticPathConfig(f"/ramili_talk/{name}", str(Path(__file__).with_name(name)), False)
-        for name in FILES
+        StaticPathConfig(f"/ramili_talk/{name}", str(Path(__file__).parent / name), False)
+        for name in paths
     ])
 
 

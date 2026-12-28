@@ -74,7 +74,9 @@ def _low_battery(old, new, powered, threshold):
         before, level = float(old), float(new)
     except (ValueError, TypeError):
         return None
-    return int(level) if 0 <= level <= limit < before <= 100 else None
+    # A single sample may cross both thresholds. Deliver one critical alert.
+    crossed = level <= limit < before or level <= 10 < before
+    return int(level) if 0 <= level < before <= 100 and crossed else None
 
 
 def setup_events(hass, entry, deliver):
@@ -91,6 +93,8 @@ def setup_events(hass, entry, deliver):
     cameras = entry.data["cameras"]
     profiles = {kind: ("event", suffix) for kind, (suffix, _) in _EVENTS.items()}
     profiles.update({key: ROLES[key] for key in ("battery", "powered", "threshold")})
+    for kind, role in (("motion", "motion"), ("sound", "sound"), ("cry", "crying")):
+        profiles[f"enabled_{kind}"] = ROLES[role]
     sources = {}
     history = {}
     pending = set()
@@ -122,6 +126,11 @@ def setup_events(hass, entry, deliver):
                 return current
             return None
 
+        def value(role):
+            if (related := sibling(role)) and (state := hass.states.get(related)):
+                return state.state
+            return None
+
         if sibling(kind) != eid:
             return
         old, new = data["old_state"], data["new_state"]
@@ -129,23 +138,23 @@ def setup_events(hass, entry, deliver):
             if old is None or new is None:
                 return
 
-            def value(role):
-                if (related := sibling(role)) and (state := hass.states.get(related)):
-                    return state.state
-                return None
-
             level = _low_battery(old.state, new.state, value("powered"), value("threshold"))
             if level is None:
                 return
             title = "Низкий заряд"
             message = f"Осталось {level} %. Подключите камеру к питанию."
         else:
+            if kind != "ring" and value(f"enabled_{kind}") != "on":
+                history[model, kind].remember(new, time())
+                return
             if not history[model, kind].accept(kind, old, new, time()):
                 return
             title = "Вызов" if kind == "ring" else "Видеоняня"
             message = _EVENTS[kind][1]
 
         tag = f"ramili_{model.lower()}_{kind}"
+        if kind == "ring":
+            tag = f"ramili_call_{model.lower()}_{_epoch(new)}"
         task = hass.async_create_task(deliver(model, kind, f"{title} · {model}", message, tag))
         pending.add(task)
         task.add_done_callback(pending.discard)

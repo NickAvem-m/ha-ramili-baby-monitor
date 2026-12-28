@@ -86,6 +86,7 @@ class Options(unittest.IsolatedAsyncioTestCase):
             steps = json.loads((ROOT / file).read_text(encoding="utf-8"))["options"]["step"]
             self.assertEqual(list(steps["init"]["menu_options"]), menu)
             self.assertTrue(set(menu) <= steps.keys())
+            self.assertEqual(set(steps["appearance"]["data"]), {"rv100", "vrc400", "dashboard_path"})
         volume = self.flow.async_step_volume
         self.assertEqual(list((await volume())["data_schema"]), ["rv100"])
         for invalid in (-1, 3.5, 11, True):
@@ -93,6 +94,49 @@ class Options(unittest.IsolatedAsyncioTestCase):
         for value in (0, 7, 10):
             self.assertEqual((await volume({"rv100": value}))["data"]["talk_volumes"],
                              {"RV100": value})
+
+    async def test_appearance_preserves_delivery_and_voice(self):
+        appearance = self.flow.async_step_appearance
+        self.flow.config_entry.data["cameras"]["VRC400"] = {}
+        self.prefs["voice_kinds"] = ["ring"]
+        self.assertIn("appearance", (await self.flow.async_step_init())["menu_options"])
+        self.assertEqual(list((await appearance())["data_schema"]), ["rv100", "vrc400", "dashboard_path"])
+        fields = {"rv100": "  Детская  1 ", "vrc400": "Room-2",
+                  "dashboard_path": "/dashboard-cameras/monitor"}
+        saved = (await appearance(fields))["data"]
+        self.assertEqual(saved, {
+            **self.prefs, "camera_names": {"RV100": "Детская 1", "VRC400": "Room-2"},
+            "dashboard_path": fields["dashboard_path"],
+        })
+        self.assertNotIn("camera_names", self.prefs)
+        self.module.recipients.send_test.assert_not_awaited()
+
+    async def test_appearance_can_clear_overrides_without_any_phones(self):
+        self.flow.config_entry.options = {
+            "camera_names": {"RV100": "Nursery"}, "dashboard_path": "/dashboard-cameras/monitor"
+        }
+        appearance = self.flow.async_step_appearance
+        self.assertEqual(list((await appearance())["data_schema"]), ["rv100", "dashboard_path"])
+        for fields in ({}, {"rv100": "", "dashboard_path": ""}):
+            self.assertEqual((await appearance(fields))["data"], {
+                "camera_names": {"RV100": "RV100"}, "dashboard_path": "/lovelace/0",
+            })
+
+    async def test_invalid_appearance_fields_prevent_any_save(self):
+        appearance = self.flow.async_step_appearance
+        for path in ("//example.invalid/path", "https://example.invalid", "/api/websocket",
+                     "/auth/token", "/developer-tools/action", "/lovelace/%2e%2e",
+                     "/lovelace/../x", "/lovelace/.", "/lovelace/room#view",
+                     "/lovelace/room?param=x", "/lovelace/room\n", "/lovelace/room\\x"):
+            result = await appearance({"rv100": "Nursery", "dashboard_path": path})
+            self.assertEqual(result["errors"], {"dashboard_path": "invalid_path"})
+            self.assertNotIn("data", result)
+        for name in ("<b>Camera</b>", "Room\n", "Room\u200b", "A" * 41, "---"):
+            result = await appearance({"rv100": name, "dashboard_path": "/lovelace/0"})
+            self.assertEqual(result["errors"], {"rv100": "invalid_name"})
+            self.assertNotIn("data", result)
+        self.assertEqual((await appearance({"rv100": "A" * 40}))["data"]["camera_names"],
+                         {"RV100": "A" * 40})
 
     async def test_voice_is_optional_and_limited_to_enabled_events(self):
         voice = self.flow.async_step_voice

@@ -56,6 +56,7 @@
         "title": "Ramili Talk settings",
         "menu_options": {
           "phones": "Phones and events",
+          "appearance": "Notification appearance",
           "voice": "Voice on Android",
           "volume": "Talkback volume",
           "test_notification": "Test notification",
@@ -68,6 +69,15 @@
         "data": {
           "phones": "Phones",
           "kinds": "Events"
+        }
+      },
+      "appearance": {
+        "title": "Notification appearance",
+        "description": "Leave a name blank to use the model number. On Android, tapping a camera notification opens its video on the selected dashboard view. Enter only the local path, for example `/dashboard-cameras/monitor`. Leave it blank for `/lovelace/0`.",
+        "data": {
+          "rv100": "RV100 name",
+          "vrc400": "VRC400 name",
+          "dashboard_path": "Dashboard view path"
         }
       },
       "voice": {
@@ -118,7 +128,9 @@
       "duplicate_label": "That menu option already exists. Choose a different name.",
       "missing_kind": "Choose at least one event.",
       "invalid_level": "Enter a whole number from 0 to 10.",
-      "confirm_test": "Confirm the test before sending."
+      "confirm_test": "Confirm the test before sending.",
+      "invalid_name": "Use up to 40 letters, digits, spaces or hyphens. Include at least one letter or digit.",
+      "invalid_path": "Enter a local path such as /dashboard-cameras/monitor or /lovelace/0. Omit the server address, query parameters and fragments."
     },
     "abort": {
       "no_phones": "No phones found. Sign in to this server in Home Assistant Companion and enable the phone's notification entity.",

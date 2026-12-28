@@ -24,8 +24,8 @@ def phone(index):
 class Directory:
     """HA registry lookups accept both stable references and current entity IDs."""
 
-    def __init__(self):
-        self.phones = [phone(1), phone(2)]
+    def __init__(self, count=2):
+        self.phones = [phone(i) for i in range(1, count + 1)]
         self.rows = {}
         self.states = {}
         for index, row in enumerate(self.phones, 1):
@@ -54,6 +54,33 @@ class Directory:
         return list(recipients.destinations(self.phones, mode, self, self))
 
 
+class CameraOptions(unittest.TestCase):
+    def test_only_local_dashboard_views(self):
+        clean = recipients.clean_path
+        self.assertEqual(clean(""), "/lovelace/0")
+        for value in ("/lovelace/0", "/home/main", "/dashboard-demo/camera_1", "/1-demo/Floor-2"):
+            self.assertEqual(clean(value), value)
+        for value in (
+            None, 1, " ", "https://example.invalid/home", "//dashboard-demo/main", "/lovelace",
+            "/api/status", "/auth/login", "/config/home", "/developer-tools/state",
+            "/Developer-Tools/state", "/lovelace/../auth", "/lovelace/%2F", r"/lovelace/\demo",
+            "/lovelace/one/two", "/lovelace/main/", "/home/one?next=test", "/home/one#id",
+            "/home/one\n", "/home/ two", "/home/" + "a" * 65, "/home/тест",
+        ):
+            with self.subTest(path=value), self.assertRaisesRegex(ValueError, "invalid_path"):
+                clean(value)
+
+    def test_plain_spoken_camera_names(self):
+        clean = recipients.clean_name
+        for value in ("", "Παιδί", "Детская-2", "Camera 1", "A" * 40):
+            self.assertEqual(clean(value), value)
+        self.assertEqual(clean("   Камера  1  "), "Камера 1")
+        self.assertEqual(clean("   "), "")
+        for value in (None, 42, "---", "A" * 41, "<b>Demo</b>", "one\ntwo", "X\u202e1", "X/Y"):
+            with self.subTest(name=value), self.assertRaisesRegex(ValueError, "invalid_name"):
+                clean(value)
+
+
 class RecipientModes(unittest.TestCase):
     def setUp(self):
         self.directory = Directory()
@@ -71,6 +98,20 @@ class RecipientModes(unittest.TestCase):
         self.assertEqual(recipients.choices(self.directory.phones), [
             "Выключено", "Только дома", "Все", "Только Телефон 1", "Только Телефон 2"
         ])
+
+    def test_three_or_more_phones_with_mixed_presence(self):
+        for count in (3, 5):
+            with self.subTest(count=count):
+                directory = Directory(count)
+                modes = recipients.choices(directory.phones)
+                self.assertEqual(modes[:3], ["Выключено", "Только дома", "Все"])
+                self.assertEqual(len(modes), 3 + count)
+                targets = [f"notify.example_{i}" for i in range(1, count + 1)]
+                directory.get("person.example_2").state = "not_home"
+                self.assertEqual(directory.targets("Все"), targets)
+                self.assertEqual(directory.targets("Только дома"), targets[:1] + targets[2:])
+                for name, target in zip(modes[3:], targets):
+                    self.assertEqual(directory.targets(name), [target])
 
     def test_explicit_modes_and_no_duplicates(self):
         directory = self.directory

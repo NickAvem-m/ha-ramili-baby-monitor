@@ -1118,6 +1118,69 @@
     description: "Рация, проверка задержки и колыбельные для выбранной видеоняни RV100 или VRC400."
   });
 
+  // Only a model travels in a notification. Resolve the current camera under
+  // the signed-in user's HA permissions, including on a cold Companion start.
+  let opening;
+  function openFromNotification() {
+    const url = new URL(location.href);
+    const values = url.searchParams.getAll("ramili-view");
+    if (values.length !== 1 || !models.includes(values[0])) {
+      opening = undefined;
+      return;
+    }
+    if (opening?.url === url.href) return;
+    const pending = opening = { url: url.href };
+    const current = () => opening === pending && location.href === pending.url;
+    const finish = () => {
+      if (!current()) return;
+      // Preserve HA's history state and the dashboard's other parameters.
+      // Consume before dispatch so closing the dialog cannot reopen it.
+      url.searchParams.delete("ramili-view");
+      history.replaceState(history.state, "", url);
+      opening = undefined;
+    };
+    (async () => {
+      const deadline = Date.now() + 30000;
+      let nextLookup = 0, camera, connection, account;
+      while (current() && Date.now() < deadline) {
+        const app = document.querySelector("home-assistant");
+        const main = app?.shadowRoot?.querySelector("home-assistant-main");
+        const hass = app?.hass;
+        if (main && hass?.user && hass.connection?.connected !== false &&
+            hass.connection && hass.states && !document.hidden) {
+          if (connection !== hass.connection || account !== hass.user.id) {
+            connection = hass.connection;
+            account = hass.user.id;
+            camera = undefined;
+            nextLookup = 0;
+          }
+          if (!camera && Date.now() >= nextLookup) {
+            nextLookup = Date.now() + 1500;
+            try {
+              camera = (await targets(hass))[values[0]]?.camera;
+            } catch {
+              // On startup the integration can register after the frontend.
+            }
+            continue;
+          }
+          if (camera && hass.states[camera]) {
+            finish();
+            main.dispatchEvent(new CustomEvent("hass-more-info", {
+              bubbles: true, composed: true, detail: { entityId: camera, large: true }
+            }));
+            return;
+          }
+        }
+        await wait(150);
+      }
+      finish();
+    })();
+  }
+  for (const event of ["location-changed", "popstate", "pageshow"]) {
+    window.addEventListener(event, openFromNotification);
+  }
+  openFromNotification();
+
   // The native camera control is lazy-loaded. Attach on its Lit lifecycle
   // and also cover dialogs opened from a notification before this module loaded.
   const bound = new WeakSet();

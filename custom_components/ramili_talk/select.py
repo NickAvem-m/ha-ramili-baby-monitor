@@ -59,4 +59,4 @@ class RecipientMode(SelectEntity, RestoreEntity):
     async def _deliver(self, model, kind, title, message, tag):
         if model in self._entry.data["cameras"]:
             await push(self.hass, er.async_get(self.hass), self._prefs, self._active,
-                       kind, title, message)
+                       kind, title, message, model=model, tag=tag)

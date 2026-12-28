@@ -162,7 +162,9 @@ class RecipientOptions(config_entries.OptionsFlowWithReload):
             return blocked
         return self.async_show_menu(
             step_id="init",
-            menu_options=["phones", "voice", "volume", "test_notification", "test_voice"],
+            menu_options=[
+                "phones", "appearance", "voice", "volume", "test_notification", "test_voice"
+            ],
         )
 
     def _events(self):
@@ -179,6 +181,45 @@ class RecipientOptions(config_entries.OptionsFlowWithReload):
     def _update(self, **changes):
         return self.async_create_entry(
             title="", data={**self.config_entry.options, **changes}
+        )
+
+    async def async_step_appearance(self, user_input=None):
+        """Customize alert labels and the local Android notification destination."""
+        if blocked := self._guard():
+            return blocked
+        cameras = self.config_entry.data.get("cameras", {})
+        fields = {m.lower(): m for m in MODELS if m in cameras}
+        if not fields:
+            return self.async_abort(reason="no_cameras")
+        prev = self.config_entry.options
+        names = prev.get("camera_names", {})
+        values = {key: names[model] for key, model in fields.items()
+                  if names.get(model) and names[model] != model}
+        values["dashboard_path"] = prev.get("dashboard_path", "/lovelace/0")
+        errors = {}
+        if user_input is not None:
+            labels = {}
+            for key, model in fields.items():
+                try:
+                    values[key] = recipients.clean_name(user_input.get(key, ""))
+                except ValueError:
+                    errors[key] = "invalid_name"
+                else:
+                    labels[model] = values[key] or model
+            try:
+                values["dashboard_path"] = recipients.clean_path(
+                    user_input.get("dashboard_path", "")
+                )
+            except ValueError:
+                errors["dashboard_path"] = "invalid_path"
+            if not errors:
+                return self._update(camera_names=labels, dashboard_path=values["dashboard_path"])
+        schema = vol.Schema({
+            vol.Optional(key): TextSelector() for key in (*fields, "dashboard_path")
+        })
+        return self.async_show_form(
+            step_id="appearance", last_step=True, errors=errors,
+            data_schema=self.add_suggested_values_to_schema(schema, values),
         )
 
     async def async_step_volume(self, user_input=None):

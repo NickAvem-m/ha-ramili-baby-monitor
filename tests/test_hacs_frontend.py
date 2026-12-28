@@ -43,9 +43,14 @@ class Frontend(unittest.IsolatedAsyncioTestCase):
         register.assert_awaited_once()
         version = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))["version"]
         paths = {f"/ramili_talk/{name}": COMPONENT / name for name in MODULES}
+        icons = {}
+        for kind in ("battery", "cry", "motion", "ring", "sound"):
+            path = COMPONENT / "icons" / f"{kind}.png"
+            self.assertTrue(path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
+            icons[f"/ramili_talk/icons/{kind}.png"] = path
         self.assertCountEqual(
             register.await_args.args[0],
-            [(url, str(path), False) for url, path in paths.items()],
+            [(url, str(path), False) for url, path in (paths | icons).items()],
         )
         self.assertTrue(all(path.is_file() for path in paths.values()))
         for _ in range(2):

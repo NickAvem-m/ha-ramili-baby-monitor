@@ -2,7 +2,7 @@
 from pathlib import Path
 import re
 import unittest
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 from xml.etree import ElementTree
 
 import yaml
@@ -22,9 +22,17 @@ class Package(unittest.TestCase):
                     if parsed.scheme:
                         self.assertEqual(parsed.scheme, "https")
                         continue
-                    target = (guide.parent / parsed.path).resolve()
+                    target = (guide.parent / parsed.path).resolve() if parsed.path else guide
                     self.assertTrue(target.is_relative_to(ROOT))
                     self.assertTrue(target.is_file())
+                    if parsed.fragment and target.suffix == ".md":
+                        titles = re.findall(
+                            r"^#{1,6} +(.+)$", target.read_text(encoding="utf-8"), re.M
+                        )
+                        anchors = {
+                            re.sub(r"[^\w -]", "", t.lower()).replace(" ", "-") for t in titles
+                        }
+                        self.assertIn(unquote(parsed.fragment), anchors)
 
     def test_marketplace_install_order(self):
         expected = ["make-all/tuya-local", "NickAvem-m/ha-ramili-baby-monitor"]
