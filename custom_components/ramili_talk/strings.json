@@ -16,10 +16,10 @@
         "title": "Change camera assignments",
         "description": "To add a camera, fill in both fields for its model. To remove it, clear both fields. Keep at least one pair.\n\nCheck that the ONVIF video and Tuya Local speaker volume in each pair belong to the same physical camera. A mismatch could send your voice to another room.",
         "data": {
-          "rv100_camera": "RV100 · ONVIF camera",
-          "rv100_volume": "RV100 · Speaker volume in Tuya Local",
-          "vrc400_camera": "VRC400 · ONVIF camera",
-          "vrc400_volume": "VRC400 · Speaker volume in Tuya Local"
+          "rv100_camera": "[%key:component::ramili_talk::config::step::user::data::rv100_camera%]",
+          "rv100_volume": "[%key:component::ramili_talk::config::step::user::data::rv100_volume%]",
+          "vrc400_camera": "[%key:component::ramili_talk::config::step::user::data::vrc400_camera%]",
+          "vrc400_volume": "[%key:component::ramili_talk::config::step::user::data::vrc400_volume%]"
         }
       },
       "prepare": {
@@ -77,7 +77,7 @@
     "abort": {
       "no_phones": "No phones found. Sign in to this server in Home Assistant Companion and enable the phone's notification entity.",
       "changed": "Device list changed. Reopen settings.",
-      "session_active": "End the talkback or pairing session before changing cameras."
+      "session_active": "[%key:component::ramili_talk::config::abort::session_active%]"
     }
   }
 }

@@ -15,7 +15,7 @@
 
 # Видеоняни Ramili в Home Assistant
 
-**[Открыть Ramili Talk в Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration)** · [Установка за четыре шага](docs/install.md)
+**[Установка за четыре шага](docs/install.md)** · В Marketplace откройте по порядку [1. Tuya Local](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration) → [2. Ramili Talk](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration)
 
 ## О проекте
 
@@ -156,12 +156,18 @@
 
 В Home Assistant 2026.12 функции HACS доступны в **Настройки → Marketplace**. Откройте [пошаговую инструкцию](docs/install.md). Установить компоненты можно с телефона. Для первого входа удобнее открыть HA на втором экране и отсканировать QR-код телефоном.
 
-1. Создайте резервную копию HA. Подключите [видео через ONVIF](docs/start.md) с потоком H.264. Установите в Marketplace **Tuya Local** от **make-all**.
+Если Marketplace попросит подключить GitHub, подтвердите код на сайте GitHub и **снова откройте ту же ссылку**. Уже установленную интеграцию можно пропустить.
+
+1. Создайте резервную копию HA. Подключите [видео через ONVIF](docs/start.md) с потоком H.264. [Откройте Tuya Local от make-all в Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration). Подтвердите добавление и нажмите **Установить**.
 2. [Откройте Ramili Talk в Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration), подтвердите добавление репозитория и нажмите **Установить**. Обновите страницу. Если HA запросит перезапуск, проверьте конфигурацию и перезапустите HA один раз после установки обеих интеграций.
 3. После установки [откройте настройку Ramili Talk](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk) или выберите **Настройки → Устройства и службы → Добавить интеграцию → Рация Ramili**. Подтвердите подготовку камер. Если видите «Профили готовы», закройте это окно и [добавьте камеры в Tuya Local](docs/profiles.md) с протоколом **3.5**.
 4. Вернитесь в **Рация Ramili** и проверьте видео и громкость каждой камеры, даже если поля уже заполнены. Сохраните запись и обновите страницу. В редакторе панели нажмите **Добавить карточку → Ramili · Видеоняни**. Выберите **Монитор** для видео и **Настройки** для [второй карточки](docs/dashboard.md).
 
-Если ссылка не открылась, выберите **Marketplace → Добавить по ссылке** и укажите адрес репозитория. Тип — **Интеграция**.
+Если ссылки не открываются, выберите **Настройки → Marketplace → Добавить по ссылке**. Добавьте и установите каждую интеграцию по очереди. Если HA спросит тип, выберите **Интеграция**.
+
+```text
+https://github.com/make-all/tuya-local
+```
 
 ```text
 https://github.com/NickAvem-m/ha-ramili-baby-monitor

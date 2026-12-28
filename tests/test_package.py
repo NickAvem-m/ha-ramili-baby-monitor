@@ -2,7 +2,7 @@
 from pathlib import Path
 import re
 import unittest
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from xml.etree import ElementTree
 
 import yaml
@@ -25,6 +25,20 @@ class Package(unittest.TestCase):
                     target = (guide.parent / parsed.path).resolve()
                     self.assertTrue(target.is_relative_to(ROOT))
                     self.assertTrue(target.is_file())
+
+    def test_marketplace_install_order(self):
+        expected = ["make-all/tuya-local", "NickAvem-m/ha-ramili-baby-monitor"]
+        for page in ["README.md", "README.en.md", "docs/install.md", "docs/english.md"]:
+            with self.subTest(page=page):
+                text = (ROOT / page).read_text(encoding="utf-8")
+                projects = []
+                for url in re.findall(r"https://my[.]home-assistant[.]io/redirect/marketplace_repository/[?][^)]+", text):
+                    params = parse_qs(urlsplit(url).query)
+                    self.assertEqual(params["category"], ["integration"])
+                    projects.append(params["owner"][0] + "/" + params["repository"][0])
+                self.assertEqual(projects[:2], expected)
+                for project in expected:
+                    self.assertIn(f"\nhttps://github.com/{project}\n", text)
 
     def test_yaml_examples(self):
         marker = chr(96) * 3

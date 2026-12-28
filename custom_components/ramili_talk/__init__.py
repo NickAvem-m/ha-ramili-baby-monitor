@@ -13,12 +13,14 @@ from homeassistant.auth.permissions.const import POLICY_CONTROL
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.storage import Store
 
 from .settings import DOMAIN, MODELS, resolve
 from .pairing import Pairing, PairingError
 from .transport import LanError, LanTalk
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 TALK_VOLUME = 7
 _LOGGER = logging.getLogger(__name__)

@@ -2,7 +2,7 @@
 
 [English overview](../README.en.md) · [Screenshots](gallery.md) · [Русская версия](install.md)
 
-This guide covers Ramili **0.1.0**. The installation was checked with Home Assistant Core **2026.12.2** and Tuya Local **2026.11.2**. For video alone, complete step 1. To add controls, phone alerts and talkback, continue through step 5. The installer and dashboard use Russian labels.
+This guide covers Ramili **0.1.0**. Installation was tested on Home Assistant Core **2026.12.2** with two versions of Tuya Local, **2026.11.2** and **2026.12.0**. For video alone, complete step 1. To add controls, phone alerts and talkback, continue through step 5. The installer and dashboard use Russian labels.
 
 > [!IMPORTANT]
 > Keep the parent monitor available during setup and restarts. The camera's motion, crying and sound switches also affect alerts on the parent monitor. Changes work in both directions. To mute phone alerts only, use the delivery menu in step 5.
@@ -20,22 +20,37 @@ Sign in to Home Assistant (HA) as an administrator. The ONVIF integration requir
 
 Home Assistant Core 2026.12 or later is required. HACS has been part of [Marketplace](https://www.home-assistant.io/integrations/marketplace/) since 2026.11. The HA server needs internet access to download integrations and dependencies. You can complete this setup without a network share.
 
-1. Make a backup under **Settings → System → Backups**. Under **Settings → Marketplace**, install [Tuya Local by make-all](https://github.com/make-all/tuya-local) if it is not already installed. LocalTuya and the built-in Tuya integration use different formats.
-2. [Open Ramili Talk in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration). If My Home Assistant asks which server to open, enter your HA address. Confirm the repository. Marketplace requires a GitHub connection for custom repositories. If prompted, open GitHub from HA, enter the displayed code and return to Marketplace. Open **Ramili Talk** and select **Install**.
-3. Refresh the page. A fresh Marketplace installation on HA 2026.12.2 normally needs no restart. If prompted, wait for both installations, check your configuration under **Tools → YAML** and restart HA once.
-4. After installation, [open Ramili Talk setup](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk) or select **Settings → Devices & services → Add integration → Ramili Talk**. On **Prepare cameras**, confirm installation of both camera profiles and four blueprints. Existing files are preserved. If **Profiles ready** appears, close that window and follow step 3. The files will stay in place. If **Choose cameras for talkback** opens directly, verify the existing pairs as described in step 3.
+Use the links in steps 1 and 2 even if Marketplace search returns no results. Adding a custom repository requires a GitHub connection.
 
-![Camera preparation in Home Assistant](../assets/prepare.png)
+- If My Home Assistant asks which server to open, enter your HA address.
+- If prompted to connect GitHub, follow the link from HA, confirm the displayed code on GitHub, return to HA and **open the same Marketplace link again**.
+- If Marketplace shows a warning, read it. If you agree, select **I understand the risks and agree** and **Continue**.
 
-![Profiles ready](../assets/connect.png)
+<details>
+<summary>If the Marketplace links do not open</summary>
 
-**If the link does not work**, open **Settings → Marketplace → Add from link**. Paste the GitHub address below, choose **Integration** if prompted, then **Add**. Continue with the Ramili Talk installation in step 2.
+Go to **Settings → Marketplace → Add from link**. Enter the first GitHub address, choose **Integration** if prompted and select **Add**. Open the integration and select **Install**. Repeat for the second address.
+
+```text
+https://github.com/make-all/tuya-local
+```
 
 ```text
 https://github.com/NickAvem-m/ha-ramili-baby-monitor
 ```
 
 If you cannot connect GitHub to Marketplace, [install the files manually](english.md#alternative-installation-from-files).
+
+</details>
+
+1. Make a backup under **Settings → System → Backups**. [Open Tuya Local by make-all in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration). Confirm the repository and select **Install**. Skip this step if Tuya Local is already installed. LocalTuya and the built-in Tuya integration use different formats.
+2. [Open Ramili Talk in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration). Confirm the repository and select **Install**.
+3. Refresh the page. A fresh Marketplace installation on HA 2026.12.2 normally needs no restart. If prompted, wait for both installations, check your configuration under **Tools → YAML** and restart HA once.
+4. After installation, [open Ramili Talk setup](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk) or select **Settings → Devices & services → Add integration → Ramili Talk**. On **Prepare cameras**, confirm installation of both camera profiles and four blueprints. Existing files are preserved. If **Profiles ready** appears, close that window and follow step 3. The files will stay in place. If **Choose cameras for talkback** opens directly, verify the existing pairs as described in step 3.
+
+![Camera preparation in Home Assistant](../assets/prepare.png)
+
+![Profiles ready](../assets/connect.png)
 
 ## 3. Connect the controls
 
@@ -111,7 +126,9 @@ If Ramili Talk is disabled or not installed, restore the missing `ramili_rv100.y
 
 ## Alternative installation from files
 
-Use this route only if you cannot install Ramili Talk through Marketplace. Back up HA and install Tuya Local by make-all first. On GitHub, open **Releases → 0.1.0 → Assets**. Both **Code → Download ZIP** and **Source code** contain the source tree.
+Use this route if you cannot use Marketplace. Back up HA first. If Tuya Local is already installed, keep its existing folder and profiles. Otherwise, download **Source code (zip)** from the [latest stable Tuya Local release](https://github.com/make-all/tuya-local/releases/latest). Extract it and copy only the `tuya_local` directory from `custom_components` into the HA configuration folder’s `custom_components` directory. Create that directory alongside `configuration.yaml` if needed. Check for `custom_components/tuya_local/manifest.json`.
+
+Open [Ramili 0.1.0](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.1.0) and select the installer under **Assets**. For Ramili, **Source code** and **Code → Download ZIP** contain the source tree.
 
 - **Wizard.** Open **setup.html** in desktop Chrome or Edge. Select **RV100**, **VRC400** or **Обе** (both). Keep **Панель и рация Ramili Talk** checked for the full kit. Select **Выбрать папку config** and choose the writable HA folder containing `configuration.yaml` and `custom_components/tuya_local/manifest.json`. On HA OS you can connect the folder via Samba share on your local network. Review the list, select **Копировать новые файлы** and allow writing. Wait for **Готово**. If adding another model later, first run this same wizard with **Обе** selected.
 - **Manual ZIP.** Extract **ramili-install-0.1.0.zip** on your computer. Merge `custom_components`, `blueprints` and `www` into their HA counterparts. Check differences and save local edits before replacing a file.

@@ -37,7 +37,10 @@ def load_session(peer):
         "homeassistant.components": Stub(websocket_api=None),
         "homeassistant.config_entries": Stub(ConfigEntryState=ENTRY_STATES),
         "homeassistant.const": Stub(EVENT_HOMEASSISTANT_STOP="stop"),
-        "homeassistant.helpers": Stub(entity_registry=Stub(async_get=lambda hass: hass.registry)),
+        "homeassistant.helpers": Stub(
+            config_validation=Stub(config_entry_only_config_schema=lambda domain: None),
+            entity_registry=Stub(async_get=lambda hass: hass.registry),
+        ),
         "homeassistant.helpers.storage": Stub(Store=lambda *a, **kw: None),
     }
     with patch.dict(sys.modules, dependencies):

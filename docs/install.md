@@ -13,12 +13,22 @@
 
 ## 1. Установите две интеграции через Marketplace
 
+Обе интеграции можно добавить по ссылкам ниже, даже если в поиске их нет. Для этого Marketplace нужен доступ к GitHub.
+
+- Если My Home Assistant спросит адрес, введите адрес своего HA.
+- Если HA предложит **Подключить GitHub**, перейдите из HA на GitHub, введите показанный код, вернитесь в HA и **снова откройте ту же ссылку**.
+- Если появится окно «Перед установкой из Marketplace», прочитайте предупреждение. Если согласны, отметьте «Я понимаю риски и согласен» и нажмите **Продолжить**.
+
 1. Убедитесь, что камера работает в Smart Life. [Подключите видео через ONVIF](start.md) и проверьте смену кадров. Нужен хотя бы один поток **H.264**. Запишите локальный IPv4 камеры, он понадобится для Tuya Local.
-2. В HA откройте **Настройки → Marketplace**. Найдите [Tuya Local от make-all](https://github.com/make-all/tuya-local) и нажмите **Установить**. Если она уже установлена, оставьте её на месте. У похожей по названию LocalTuya другой формат профилей.
-3. [Откройте Ramili Talk в Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration). Если My Home Assistant попросит адрес, введите адрес своего HA. Подтвердите добавление репозитория. Для добавления по ссылке Marketplace нужен доступ к GitHub. Если подключаете его впервые, перейдите на сайт GitHub из HA и введите показанный код. Вернитесь в HA, откройте карточку **Ramili Talk** и нажмите **Установить**.
+2. [Откройте Tuya Local от make-all в Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration). Подтвердите добавление репозитория и нажмите **Установить**. Если Tuya Local уже установлена, пропустите этот шаг. У похожей по названию LocalTuya другой формат профилей.
+3. [Откройте Ramili Talk в Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration). Подтвердите добавление репозитория и нажмите **Установить**.
 4. Обновите страницу. При первой установке через Marketplace на HA 2026.12.2 перезапуск обычно не нужен. Если HA запросит его, дождитесь установки обеих интеграций, проверьте конфигурацию в **Инструменты → YAML** и при отсутствии ошибок перезапустите HA один раз.
 
-**Если ссылка не сработала**, откройте **Настройки → Marketplace → Добавить по ссылке**. Скопируйте адрес ниже в поле **Ссылка на GitHub**. Если появится выбор типа, укажите **Интеграция**. Нажмите **Добавить** и продолжите с установки Ramili Talk.
+**Если ссылки не открываются**, выберите **Настройки → Marketplace → Добавить по ссылке**. Вставьте первый адрес в поле **Ссылка на GitHub**. Если HA спросит тип, выберите **Интеграция**. Нажмите **Добавить**, откройте карточку и нажмите **Установить**. Повторите со вторым адресом.
+
+```text
+https://github.com/make-all/tuya-local
+```
 
 ```text
 https://github.com/NickAvem-m/ha-ramili-baby-monitor
@@ -90,9 +100,15 @@ https://github.com/NickAvem-m/ha-ramili-baby-monitor
 
 ### Где взять файлы
 
-Откройте на GitHub **Releases → 0.1.0 → Assets**. Скачайте **setup.html** для мастера или **ramili-install-0.1.0.zip** для ручного копирования. В **Code → Download ZIP** и **Source code** лежат исходники. Если у вас только исходники, [соберите мастер](install.md#сборка-из-исходников).
+Откройте [выпуск Ramili 0.1.0](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.1.0). В разделе **Assets** скачайте **setup.html** для мастера или **ramili-install-0.1.0.zip** для ручного копирования. В **Code → Download ZIP** и **Source code** лежат исходники. Если у вас только исходники, [соберите мастер](install.md#сборка-из-исходников).
 
-Установите Tuya Local от make-all. В папке конфигурации HA найдите `configuration.yaml` и `custom_components/tuya_local/manifest.json`. Для переноса файлов нужны права на чтение и запись.
+**Если Tuya Local уже установлена**, оставьте её папку и профили на месте. Иначе выполните три шага.
+
+1. Скачайте **Source code (zip)** из [стабильного выпуска Tuya Local от make-all](https://github.com/make-all/tuya-local/releases/latest) и распакуйте архив.
+2. В папке конфигурации HA рядом с `configuration.yaml` найдите или создайте папку `custom_components`.
+3. Из распакованного архива скопируйте только папку `custom_components/tuya_local` внутрь `custom_components` в HA. Если одноимённая папка уже есть, сначала сохраните её копию и проверьте содержимое.
+
+Перед установкой Ramili проверьте, что в папке конфигурации HA есть `configuration.yaml` и `custom_components/tuya_local/manifest.json`. Для переноса файлов нужны права на чтение и запись.
 
 ### Мастер на компьютере
 

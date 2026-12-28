@@ -4,7 +4,7 @@
 
 [Video](docs/start.md) · [Profiles](docs/profiles.md) · [Dashboard](docs/dashboard.md) · [Talkback](docs/talk.md) · [Phone alerts](docs/recipients.md) · [Advanced alerts](docs/notifications.md) · [Pan and tilt](docs/ptz.md) · [PiP](docs/pip.md) · [HA MCP](docs/assistant.md) · [Troubleshooting](docs/help.md)
 
-**[Open Ramili Talk in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration)** · [Step-by-step installation](docs/english.md)
+**[Step-by-step installation](docs/english.md)** · Marketplace · [1. Tuya Local](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration) → [2. Ramili Talk](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration)
 
 ## About the project
 
@@ -40,8 +40,10 @@ The parent monitor still works. You can also send alerts only to people who are 
 
 In Home Assistant Core 2026.12 or later, HACS is built into **Settings → Marketplace**. You can install the kit from a phone without access to the HA configuration folder. For initial pairing, open HA on a second screen so you can scan the QR code with Smart Life on your phone.
 
-1. Sign in as an HA administrator and make a backup. Set up ONVIF with at least one **H.264** profile. Install **Tuya Local** by **make-all** in Marketplace.
-2. [Open Ramili Talk in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration), connect GitHub when prompted, confirm the repository and select **Install**. Refresh the page. If prompted to restart, wait for both installations to finish, check the configuration and restart HA once.
+If Marketplace asks you to connect GitHub, confirm the code on GitHub and **open the same link again**. Skip any integration already installed.
+
+1. Sign in as an HA administrator and make a backup. Set up ONVIF with at least one **H.264** profile. [Open Tuya Local by make-all in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration). Confirm the repository and select **Install**.
+2. [Open Ramili Talk in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration), confirm the repository and select **Install**. Refresh the page. If prompted to restart, wait for both installations to finish, check the configuration and restart HA once.
 3. After installation, [start setup](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk) or go to **Settings → Devices & services → Add integration → Ramili Talk**. Confirm profile and blueprint installation. If **Profiles ready** appears, close it and [add the cameras in Tuya Local](docs/english.md#3-connect-the-controls) with protocol **3.5**. Reopen Ramili Talk, verify each ONVIF camera and Tuya Local speaker pair, then save.
 4. Refresh HA. Open an editable dashboard or [create a blank one](docs/english.md#5-add-the-dashboard-and-check-delivery). Select **Add card → Ramili · Видеоняни**. Choose **Монитор** for live video or **Настройки** for a second card with camera controls. See the [English guide](docs/english.md) for phone alerts, pan and tilt, and Android PiP.
 
@@ -49,7 +51,11 @@ In Home Assistant Core 2026.12 or later, HACS is built into **Settings → Marke
 
 For talkback, an administrator must approve the Smart Life QR login in the matching supported region (EU or WE). The web portal requires internet and may change. Use HTTPS on a phone on the same local network. Stop camera movement before talking. Audio goes to the camera over WebRTC. The speaker may temporarily rise to level 7. Tuya Local updates and event reporting may pause during a call. Verify the speaker level and sensor updates after hanging up.
 
-If the link does not work, open **Marketplace → Add from link**, paste this address and choose **Integration** if prompted.
+If the links do not open, go to **Settings → Marketplace → Add from link**. Add and install each repository separately, in this order. Choose **Integration** if prompted.
+
+```text
+https://github.com/make-all/tuya-local
+```
 
 ```text
 https://github.com/NickAvem-m/ha-ramili-baby-monitor
