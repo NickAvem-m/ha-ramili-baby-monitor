@@ -15,7 +15,17 @@
 
 # Видеоняни Ramili в Home Assistant
 
-**[Установка за четыре шага](docs/install.md)** · В Marketplace откройте по порядку [1. Tuya Local](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration) → [2. Ramili Baby Monitor](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration)
+**[Пошаговая инструкция](docs/install.md)** · Home Assistant 2026.12 или новее
+
+Сначала сделайте резервную копию HA и [подключите видео через ONVIF](docs/start.md). Если Tuya Local от make-all уже установлена, переходите ко второй кнопке.
+
+| Порядок действий | Открыть в Home Assistant |
+|---|---|
+| 1. Установить **Tuya Local** | [![Открыть Tuya Local от make-all в Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration) |
+| 2. Установить **Ramili Baby Monitor** | [![Открыть Ramili Baby Monitor в Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration) |
+| 3. Настроить **Видеоняни Ramili** | [![Запустить мастер настройки видеонянь Ramili](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk) |
+
+Подтвердите установку каждой интеграции в Marketplace. Третья кнопка откроет мастер настройки после установки обеих интеграций.
 
 ## О проекте
 

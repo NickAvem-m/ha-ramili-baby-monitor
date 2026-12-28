@@ -22,7 +22,7 @@ Sign in to Home Assistant (HA) as an administrator. The ONVIF integration requir
 
 Home Assistant Core 2026.12 or later is required. HACS has been part of [Marketplace](https://www.home-assistant.io/integrations/marketplace/) since 2026.11. The HA server needs internet access to download integrations and dependencies. You can complete this setup without a network share.
 
-Use the links in steps 1 and 2 even if Marketplace search returns no results. Adding a custom repository requires a GitHub connection.
+The buttons below work even if Marketplace search returns no results. Adding a custom repository requires a GitHub connection.
 
 - If My Home Assistant asks which server to open, enter your HA address.
 - If prompted to connect GitHub, follow the link from HA, confirm the displayed code on GitHub, return to HA and **open the same Marketplace link again**.
@@ -45,10 +45,29 @@ If you cannot connect GitHub to Marketplace, [install the files manually](englis
 
 </details>
 
-1. Make a backup under **Settings → System → Backups**. If Tuya Local is missing, [open Tuya Local by make-all in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration). Confirm the repository and select **Install**. LocalTuya and the built-in Tuya integration use different formats.
-2. [Open Ramili Baby Monitor in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration). Confirm the repository and select **Install**.
+Make a backup under **Settings → System → Backups**.
+
+1. Install **Tuya Local by make-all**. Skip this step if it is already installed. LocalTuya and the built-in Tuya integration use different formats.
+
+   [![Open Tuya Local by make-all in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration)
+
+   In Marketplace, confirm the repository and select **Install**.
+
+2. Install **Ramili Baby Monitor**.
+
+   [![Open Ramili Baby Monitor in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration)
+
+   Confirm the repository and select **Install**.
+
 3. Refresh the page. A fresh Marketplace installation on HA 2026.12.2 normally needs no restart. If prompted, wait for both installations, check your configuration under **Tools → YAML** and restart HA once.
-4. After installation, [open Ramili Baby Monitor setup](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk) or select **Settings → Devices & services → Add integration → Ramili Baby Monitor**. On **Prepare cameras**, confirm installation of both camera profiles and four blueprints. Existing files are preserved. If **Profiles ready** appears, close that window and follow step 3. The files will stay in place. If **Choose cameras** opens directly, verify the existing pairs as described in step 3.
+
+4. Once both integrations are installed, start the **Ramili Baby Monitor** setup wizard.
+
+   [![Start Ramili Baby Monitor setup](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk)
+
+   If the button does not open the wizard, go to **Settings → Devices & services → Add integration → Ramili Baby Monitor**.
+
+On **Prepare cameras**, confirm installation of both camera profiles and four blueprints. Existing files are preserved. If **Profiles ready** appears, close that window and [connect the controls](#3-connect-the-controls). The files will stay in place. If **Choose cameras** opens directly, verify the existing pairs as described in step 3.
 
 ![Camera preparation in Home Assistant](../assets/prepare.png)
 

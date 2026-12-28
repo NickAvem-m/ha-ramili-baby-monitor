@@ -22,8 +22,19 @@
 - Если появится окно «Перед установкой из Marketplace», прочитайте предупреждение. Если согласны, отметьте «Я понимаю риски и согласен» и нажмите **Продолжить**.
 
 1. Убедитесь, что камера работает в Smart Life. [Подключите видео через ONVIF](start.md) и проверьте смену кадров. Нужен хотя бы один поток **H.264**. Запишите локальный IPv4 камеры, он понадобится для Tuya Local.
-2. [Откройте Tuya Local от make-all в Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration). Подтвердите добавление репозитория и нажмите **Установить**. Если Tuya Local уже установлена, пропустите этот шаг. У похожей по названию LocalTuya другой формат профилей.
-3. [Откройте Ramili Baby Monitor в Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration). Подтвердите добавление репозитория и нажмите **Установить**.
+
+2. Установите **Tuya Local от make-all**. Если она уже установлена, переходите к следующему пункту. У похожей по названию LocalTuya другой формат профилей.
+
+   [![Открыть Tuya Local от make-all в Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration)
+
+   В Marketplace подтвердите добавление репозитория и нажмите **Установить**.
+
+3. Установите **Ramili Baby Monitor**.
+
+   [![Открыть Ramili Baby Monitor в Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration)
+
+   Подтвердите добавление репозитория и нажмите **Установить**.
+
 4. Обновите страницу. При первой установке через Marketplace на HA 2026.12.2 перезапуск обычно не нужен. Если HA запросит его, дождитесь установки обеих интеграций, проверьте конфигурацию в **Инструменты → YAML** и при отсутствии ошибок перезапустите HA один раз.
 
 **Если ссылки не открываются**, выберите **Настройки → Marketplace → Добавить по ссылке**. Вставьте первый адрес в поле **Ссылка на GitHub**. Если HA спросит тип, выберите **Интеграция**. Нажмите **Добавить**, откройте карточку и нажмите **Установить**. Повторите со вторым адресом.
@@ -42,7 +53,13 @@ https://github.com/NickAvem-m/ha-ramili-baby-monitor
 
 ## 2. Подготовьте камеры
 
-После установки [откройте настройки интеграции «Видеоняни Ramili»](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk). Если ссылка не открылась, выберите **Настройки → Устройства и службы → Добавить интеграцию**, введите **Ramili** и выберите **Видеоняни Ramili** (Ramili Baby Monitor). В окне **Подготовка камер** подтвердите установку профилей RV100 и VRC400 и четырёх чертежей. Достаточно одного подтверждения для обеих моделей. Существующие файлы сохраняются.
+Когда обе интеграции установлены, запустите мастер **«Видеоняни Ramili»**.
+
+[![Запустить мастер настройки видеонянь Ramili](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk)
+
+Если кнопка не открывает мастер, выберите **Настройки → Устройства и службы → Добавить интеграцию**, введите **Ramili** и выберите **Видеоняни Ramili** (Ramili Baby Monitor).
+
+В окне **Подготовка камер** подтвердите установку профилей RV100 и VRC400 и четырёх чертежей. Достаточно одного подтверждения для обеих моделей. Существующие файлы сохраняются.
 
 ![Подготовка камер](../assets/prepare.png)
 

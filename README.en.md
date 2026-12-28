@@ -4,7 +4,17 @@
 
 [Video](docs/start.md) · [Profiles](docs/profiles.md) · [Dashboard](docs/dashboard.md) · [Talkback](docs/talk.md) · [Phone alerts](docs/english.md#4-select-phones-and-events) · [Advanced alerts](docs/notifications.md) · [Pan and tilt](docs/ptz.md) · [PiP](docs/pip.md) · [HA MCP](docs/assistant.md) · [Troubleshooting](docs/help.md)
 
-**[Step-by-step installation](docs/english.md)** · Marketplace · [1. Tuya Local](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration) → [2. Ramili Baby Monitor](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration)
+**[Step-by-step installation](docs/english.md)** · Home Assistant 2026.12 or later
+
+First, back up Home Assistant and [check live video over ONVIF](docs/english.md#1-check-live-video). If Tuya Local by make-all is already installed, start with the second button.
+
+| Steps | Open in Home Assistant |
+|---|---|
+| 1. Install **Tuya Local** | [![Open Tuya Local by make-all in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration) |
+| 2. Install **Ramili Baby Monitor** | [![Open Ramili Baby Monitor in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration) |
+| 3. Set up **Ramili Baby Monitor** | [![Start Ramili Baby Monitor setup](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk) |
+
+Confirm each installation in Marketplace. Start the setup wizard once both integrations are installed.
 
 ## About the project
 
