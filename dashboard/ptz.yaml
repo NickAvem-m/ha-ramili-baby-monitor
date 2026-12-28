@@ -1,0 +1,59 @@
+# Подставьте свою сущность сценария в четырёх стрелках и кнопку PTZ стоп в центре.
+type: horizontal-stack
+cards:
+  - type: button
+    name: Влево
+    icon: mdi:arrow-left
+    show_state: false
+    tap_action:
+      action: perform-action
+      perform_action: script.nursery_ptz
+      data:
+        direction: left
+    hold_action: {action: none}
+    double_tap_action: {action: none}
+  - type: button
+    name: Вверх
+    icon: mdi:arrow-up
+    show_state: false
+    tap_action:
+      action: perform-action
+      perform_action: script.nursery_ptz
+      data:
+        direction: up
+    hold_action: {action: none}
+    double_tap_action: {action: none}
+  - type: button
+    name: Стоп
+    icon: mdi:stop-circle
+    color: red
+    show_state: false
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.nursery_ptz_stop
+    hold_action: {action: none}
+    double_tap_action: {action: none}
+  - type: button
+    name: Вниз
+    icon: mdi:arrow-down
+    show_state: false
+    tap_action:
+      action: perform-action
+      perform_action: script.nursery_ptz
+      data:
+        direction: down
+    hold_action: {action: none}
+    double_tap_action: {action: none}
+  - type: button
+    name: Вправо
+    icon: mdi:arrow-right
+    show_state: false
+    tap_action:
+      action: perform-action
+      perform_action: script.nursery_ptz
+      data:
+        direction: right
+    hold_action: {action: none}
+    double_tap_action: {action: none}

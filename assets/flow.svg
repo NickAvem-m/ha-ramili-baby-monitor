@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="290" viewBox="0 0 1000 290" role="img" aria-labelledby="heading">
+<title id="heading">Два пути в Home Assistant. ONVIF для видео, Tuya Local для событий и управления. Дальше панель или уведомления.</title>
+<rect width="1000" height="290" fill="#10243c" rx="20"/>
+<g fill="none" stroke="#92b9d1" stroke-width="2.8">
+<path d="M183 144H208Q223 144 223 129V80Q223 65 238 65H271M223 129V210Q223 225 238 225H269M487 65H514Q529 65 529 80V210Q529 225 514 225H487M529 144H559M727 144H754Q769 144 769 129V80Q769 65 784 65H801M769 129V210Q769 225 784 225H801"/>
+<path d="M261 56L270 65L261 74M261 216L270 225L261 234M550 135L559 144L550 153M792 56L801 65L792 74M792 216L801 225L792 234"/>
+</g>
+<g fill="#183752" stroke="#52758f" stroke-width="1.5">
+<rect x="25" y="95" width="157" height="98" rx="16"/><rect x="279" y="23" width="207" height="84" rx="16"/>
+<rect x="279" y="183" width="207" height="84" rx="16"/><rect x="567" y="95" width="160" height="98" rx="16" fill="#175056" stroke="#5bcdc1"/>
+<rect x="810" y="23" width="166" height="84" rx="16"/><rect x="810" y="183" width="166" height="84" rx="16"/>
+</g>
+<g text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#f3f9ff" font-weight="bold" font-size="21">
+<text x="104" y="138">Камера</text><text x="104" y="165" fill="#b9d6e8" font-weight="normal" font-size="18">Ramili</text>
+<text x="382" y="61">ONVIF</text><text x="382" y="87" fill="#b9d6e8" font-size="17" font-weight="normal">Видео</text>
+<text x="382" y="220">Tuya Local</text><text x="382" y="246" fill="#b9d6e8" font-size="17" font-weight="normal">События · кнопки</text>
+<text x="647" y="138" fill="#acfaea">Home</text><text x="647" y="165" fill="#acfaea">Assistant</text>
+<text x="893" y="72">Панель</text><text x="893" y="233" font-size="19">Уведомления</text>
+</g></svg>

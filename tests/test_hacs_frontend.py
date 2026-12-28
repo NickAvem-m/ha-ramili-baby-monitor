@@ -1,0 +1,56 @@
+"""Check the frontend payload with no Home Assistant instance or network."""
+
+from importlib.util import module_from_spec, spec_from_file_location
+import json
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, patch
+
+
+ROOT = Path(__file__).resolve().parents[1]
+COMPONENT = ROOT / "custom_components" / "ramili_talk"
+MODULES = {"ramili-talk.js", "ramili-ptz.js", "ramili-pip.js", "panel.js"}
+
+
+class Frontend(unittest.IsolatedAsyncioTestCase):
+    def test_standalone_files_match_component(self):
+        for name in ("ramili-ptz.js", "ramili-pip.js"):
+            bundled, standalone = COMPONENT / name, ROOT / "www" / name
+            self.assertFalse(bundled.is_symlink() or standalone.is_symlink())
+            self.assertEqual(bundled.read_bytes(), standalone.read_bytes())
+
+    async def test_only_public_modules_registered_and_removed_on_unload(self):
+        urls, cleanup = [], []
+        entry = SimpleNamespace(async_on_unload=cleanup.append)
+        register = AsyncMock()
+        hass = SimpleNamespace(http=SimpleNamespace(async_register_static_paths=register))
+        stubs = {
+            "homeassistant.components.frontend": SimpleNamespace(
+                add_extra_js_url=lambda _, url: urls.append(url),
+                remove_extra_js_url=lambda _, url: urls.remove(url),
+            ),
+            "homeassistant.components.http": SimpleNamespace(
+                StaticPathConfig=lambda url, filename, cache: (url, filename, cache)
+            ),
+        }
+        spec = spec_from_file_location("ramili_frontend", COMPONENT / "frontend.py")
+        mod = module_from_spec(spec)
+        with patch.dict(sys.modules, stubs):
+            spec.loader.exec_module(mod)
+        await mod.register_file(hass)
+        register.assert_awaited_once()
+        version = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))["version"]
+        paths = {f"/ramili_talk/{name}": COMPONENT / name for name in MODULES}
+        self.assertCountEqual(
+            register.await_args.args[0],
+            [(url, str(path), False) for url, path in paths.items()],
+        )
+        self.assertTrue(all(path.is_file() for path in paths.values()))
+        for _ in range(2):
+            mod.attach(hass, entry)
+            self.assertCountEqual(urls, [f"{url}?v={version}" for url in paths])
+            while cleanup:
+                cleanup.pop()()
+            self.assertEqual(urls, [])

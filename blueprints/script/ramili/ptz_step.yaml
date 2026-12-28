@@ -1,0 +1,132 @@
+blueprint:
+  name: Ramili RV100 · короткий поворот
+  description: >-
+    Один шаг в выбранном направлении через Tuya Local. Укажите пять разных
+    кнопок и выключатель приватности одной RV100 из профиля этого проекта.
+    Оставьте стандартные значки. Перед первым движением проверьте отдельную кнопку остановки.
+  domain: script
+  input:
+    up_button:
+      name: PTZ вверх
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: tuya_local
+    left_button:
+      name: PTZ влево
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: tuya_local
+    down_button:
+      name: PTZ вниз
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: tuya_local
+    right_button:
+      name: PTZ вправо
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: tuya_local
+    stop_button:
+      name: PTZ стоп
+      description: Сохраните стандартный значок mdi:stop-circle-outline у этой сущности.
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: tuya_local
+    privacy_switch:
+      name: Приватный режим
+      description: При включённой или недоступной приватности движение заблокировано.
+      selector:
+        entity:
+          filter:
+            - domain: switch
+              integration: tuya_local
+    step_ms:
+      name: Пауза до остановки
+      description: Время ожидания в HA. Угол зависит от камеры и задержки сети.
+      default: 60
+      selector:
+        number:
+          min: 40
+          max: 180
+          step: 10
+          unit_of_measurement: мс
+          mode: slider
+
+# Do not cancel a pending stop or queue additional movements.
+mode: single
+max_exceeded: silent
+icon: mdi:pan
+fields:
+  direction:
+    name: Направление
+    required: true
+    selector:
+      select:
+        options:
+          - {value: up, label: Вверх}
+          - {value: left, label: Влево}
+          - {value: down, label: Вниз}
+          - {value: right, label: Вправо}
+sequence:
+  - variables:
+      arrows:
+        up: !input up_button
+        left: !input left_button
+        down: !input down_button
+        right: !input right_button
+      stop_key: !input stop_button
+      privacy_key: !input privacy_switch
+      interval: !input step_ms
+  - alias: Проверить приватность
+    condition: state
+    entity_id: !input privacy_switch
+    state: "off"
+  - alias: Проверить назначение кнопок, один прибор и возможность остановки
+    condition: template
+    value_template: >-
+      {% set move = arrows.get(direction | default('') | string) %}
+      {% set buttons = (arrows.values() | list) + [stop_key] %}
+      {% set camera_id = device_id(privacy_key) %}
+      {{ move is not none and camera_id is not none
+         and buttons | unique | list | count == 5
+         and (buttons | map('device_id') | unique | list) == [camera_id]
+         and is_state_attr(privacy_key, 'icon', 'mdi:incognito')
+         and not is_state_attr(privacy_key, 'restored', true)
+         and is_state_attr(arrows.up, 'icon', 'mdi:arrow-up')
+         and is_state_attr(arrows.left, 'icon', 'mdi:arrow-left')
+         and is_state_attr(arrows.down, 'icon', 'mdi:arrow-down')
+         and is_state_attr(arrows.right, 'icon', 'mdi:arrow-right')
+         and states[move] is not none and states[stop_key] is not none
+         and not is_state(move, 'unavailable')
+         and not is_state(stop_key, 'unavailable')
+         and not is_state_attr(move, 'restored', true)
+         and not is_state_attr(stop_key, 'restored', true)
+         and is_state_attr(stop_key, 'icon', 'mdi:stop-circle-outline') }}
+  - alias: Отправить направление
+    action: button.press
+    continue_on_error: true
+    target:
+      entity_id: "{{ arrows[direction] }}"
+  - delay:
+      milliseconds: "{{ [40, [180, interval | int(60)] | min] | max }}"
+  - alias: Остановить мотор
+    action: button.press
+    continue_on_error: true
+    target:
+      entity_id: !input stop_button
+  - delay:
+      milliseconds: 105
+  - alias: Повторить остановку
+    action: button.press
+    target:
+      entity_id: !input stop_button

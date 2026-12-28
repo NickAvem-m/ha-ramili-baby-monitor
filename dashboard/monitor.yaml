@@ -1,0 +1,522 @@
+# Секция камеры. Сначала замените примерные ID и настройте сценарий ptz_pad. Замените select.ramili_alerts сущностью Ramili Talk или уберите её плитку.
+type: grid
+column_span: 2
+background:
+  color: teal
+  opacity: 6
+cards:
+- type: heading
+  heading: Камеры · Видеоняни
+  heading_style: title
+  icon: mdi:baby-face-outline
+  grid_options:
+    columns: full
+    rows: auto
+- type: tile
+  grid_options:
+    columns: full
+    rows: auto
+  entity: select.ramili_alerts
+  name: Уведомления и вызов
+  icon: mdi:bell-outline
+  color: teal
+  show_entity_picture: false
+  hide_state: true
+  vertical: false
+  tap_action:
+    action: none
+  icon_tap_action:
+    action: none
+  features:
+  - type: select-options
+    style: dropdown
+  features_position: inline
+- type: vertical-stack
+  grid_options:
+    columns: 12
+    rows: auto
+  cards:
+  - type: picture-elements
+    camera_image: camera.nursery
+    camera_view: live
+    aspect_ratio: '16:9'
+    elements:
+    - type: image
+      entity: camera.nursery
+      title: RV100 · Детская
+      image: data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22384%22%20height%3D%22216%22%20viewBox%3D%220%200%20384%20216%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22f%22%20x1%3D%220%22%20x2%3D%220%22%20y1%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23081320%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2305121D%22%20stop-opacity%3D%22.85%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20y%3D%22158%22%20width%3D%22384%22%20height%3D%2258%22%20fill%3D%22url%28%23f%29%22%2F%3E%3Ctext%20x%3D%2214%22%20y%3D%22186%22%20font-size%3D%2217%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-weight%3D%22600%22%20fill%3D%22white%22%3ERV100%3C%2Ftext%3E%3Ctext%20x%3D%2214%22%20y%3D%22205%22%20font-size%3D%2213%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-weight%3D%22500%22%20fill%3D%22%23e1eaf2%22%3E%D0%94%D0%B5%D1%82%D1%81%D0%BA%D0%B0%D1%8F%3C%2Ftext%3E%3C%2Fsvg%3E
+      aspect_ratio: '16:9'
+      tap_action:
+        action: more-info
+      hold_action:
+        action: more-info
+      style:
+        width: 100%
+        left: 50%
+        top: 50%
+    - type: custom:ramili-ptz-overlay
+      script: script.nursery_pad
+      stop: button.nursery_ptz_stop
+      privacy: switch.nursery_privacy
+      style:
+        left: 0%
+        top: 0%
+        width: 100%
+        height: 100%
+        transform: none
+        pointer-events: none
+      camera: camera.nursery
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: select.nursery_night_vision
+        state_not:
+        - unknown
+        - unavailable
+      elements:
+      - type: state-label
+        entity: select.nursery_night_vision
+        title: Ночное видение · нажать для смены, удерживать для выбора
+        prefix: 'ИК · '
+        tap_action:
+          action: perform-action
+          perform_action: select.select_next
+          target:
+            entity_id: select.nursery_night_vision
+          data:
+            cycle: true
+        style:
+          transform: none
+          color: '#fff'
+          font-size: 12px
+          font-weight: '500'
+          text-shadow: '0 1px 3px #000'
+          line-height: 12px
+          border-radius: 12px
+          font-variant-numeric: tabular-nums
+          top: 7px
+          right: 8px
+          background: rgba(4, 17, 26, 0.67)
+        hold_action:
+          action: more-info
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: sensor.nursery_temperature
+        state_not:
+        - unknown
+        - unavailable
+      elements:
+      - type: state-label
+        entity: sensor.nursery_temperature
+        title: Температура воздуха
+        tap_action:
+          action: more-info
+        style:
+          transform: none
+          color: '#fff'
+          font-size: 13px
+          font-weight: '600'
+          text-shadow: '0 1px 3px #000'
+          line-height: 16px
+          border-radius: 12px
+          font-variant-numeric: tabular-nums
+          right: 68px
+          bottom: 2%
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: sensor.nursery_humidity
+        state_not:
+        - unknown
+        - unavailable
+      elements:
+      - type: state-label
+        entity: sensor.nursery_humidity
+        title: Влажность воздуха
+        tap_action:
+          action: more-info
+        style:
+          transform: none
+          color: '#fff'
+          font-size: 13px
+          font-weight: '600'
+          text-shadow: '0 1px 3px #000'
+          line-height: 16px
+          border-radius: 12px
+          font-variant-numeric: tabular-nums
+          right: 8px
+          bottom: 2%
+  - type: custom:ramili-talk
+    model: RV100
+    camera: camera.nursery
+  - type: glance
+    show_name: true
+    show_icon: true
+    show_state: false
+    columns: 5
+    entities:
+    - entity: light.nursery_nightlight
+      name: Ночник
+      icon: mdi:lightbulb-night-outline
+      color: amber
+      tap_action:
+        action: toggle
+      hold_action:
+        action: none
+    - entity: switch.nursery_sound
+      name: Звук
+      icon: mdi:waveform
+      color: cyan
+      tap_action:
+        action: toggle
+      hold_action:
+        action: more-info
+    - entity: switch.nursery_crying
+      name: Плач
+      icon: mdi:baby-face-outline
+      color: pink
+      tap_action:
+        action: toggle
+      hold_action:
+        action: more-info
+    - entity: switch.nursery_motion
+      name: Движение
+      icon: mdi:motion-sensor
+      color: teal
+      tap_action:
+        action: toggle
+      hold_action:
+        action: more-info
+    - entity: switch.nursery_tracking
+      name: Слежение
+      icon: mdi:target-account
+      color: teal
+      tap_action:
+        action: toggle
+      hold_action:
+        action: more-info
+    card_mod:
+      style: 'ha-card { overflow: hidden; }
+
+        ha-card .entities.no-header { padding: 3px 4px; display: flex; gap: 2px; flex-wrap: nowrap; }
+
+        ha-card .entities .entity { flex: 1 1 0; min-width: 0; padding: 4px 0; margin: 0; border-radius: 10px; flex-direction:
+        column-reverse; gap: 1px; container-type: inline-size; }
+
+        ha-card .entity .name { font-size: clamp(10px, 19cqi, 12px); line-height: 15px; font-weight: 500; }
+
+        ha-card .entity state-badge { height: 28px; width: 30px; margin: 0; --mdc-icon-size: 22px; }
+
+        ha-card .entities .entity:focus:not(:focus-visible) { background: transparent; }
+
+        {% for item in config.entities %}
+
+        {% if is_state(item.entity, ''on'') %}
+
+        ha-card .entities .entity:nth-child({{ loop.index }}) { background: rgba(0, 164, 155, .14) !important; box-shadow:
+        inset 0 0 0 1px rgba(0, 164, 155, .28); }
+
+        {% elif not has_value(item.entity) %}
+
+        ha-card .entities .entity:nth-child({{ loop.index }}) { opacity: .48; }
+
+        {% endif %}
+
+        {% endfor %}'
+  - type: custom:ramili-ptz-controls
+    script: script.nursery_pad
+    stop: button.nursery_ptz_stop
+    privacy: switch.nursery_privacy
+    camera: camera.nursery
+  - type: conditional
+    conditions:
+    - condition: state
+      entity: light.nursery_nightlight
+      state: 'on'
+    card:
+      type: tile
+      entity: light.nursery_nightlight
+      name: Ночник · RV100
+      icon: mdi:palette
+      color: amber
+      tap_action:
+        action: none
+      icon_tap_action:
+        action: none
+      hold_action:
+        action: none
+      features:
+      - type: light-color
+        controls: hue
+      - type: light-effect
+      features_position: bottom
+      hide_state: true
+      card_mod:
+        style: 'ha-tile-container { --row-height: 0px; }
+
+          ha-tile-icon, ha-tile-info { display: none; }
+
+          hui-card-features[slot="features"] { padding: 5px; }
+
+          '
+- type: vertical-stack
+  grid_options:
+    columns: 12
+    rows: auto
+  cards:
+  - type: picture-elements
+    camera_image: camera.portable
+    camera_view: live
+    aspect_ratio: '16:9'
+    elements:
+    - type: image
+      entity: camera.portable
+      title: VRC400 · Переносная
+      image: data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22384%22%20height%3D%22216%22%20viewBox%3D%220%200%20384%20216%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22f%22%20x1%3D%220%22%20x2%3D%220%22%20y1%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23081320%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2305121D%22%20stop-opacity%3D%22.85%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20y%3D%22158%22%20width%3D%22384%22%20height%3D%2258%22%20fill%3D%22url%28%23f%29%22%2F%3E%3Ctext%20x%3D%2214%22%20y%3D%22186%22%20font-size%3D%2217%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-weight%3D%22600%22%20fill%3D%22white%22%3EVRC400%3C%2Ftext%3E%3Ctext%20x%3D%2214%22%20y%3D%22205%22%20font-size%3D%2213%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-weight%3D%22500%22%20fill%3D%22%23e1eaf2%22%3E%D0%9F%D0%B5%D1%80%D0%B5%D0%BD%D0%BE%D1%81%D0%BD%D0%B0%D1%8F%3C%2Ftext%3E%3C%2Fsvg%3E
+      aspect_ratio: '16:9'
+      tap_action:
+        action: more-info
+      hold_action:
+        action: more-info
+      style:
+        width: 100%
+        left: 50%
+        top: 50%
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: select.portable_night_vision
+        state_not:
+        - unknown
+        - unavailable
+      elements:
+      - type: state-label
+        entity: select.portable_night_vision
+        title: Ночное видение · нажать для смены, удерживать для выбора
+        prefix: 'ИК · '
+        tap_action:
+          action: perform-action
+          perform_action: select.select_next
+          target:
+            entity_id: select.portable_night_vision
+          data:
+            cycle: true
+        style:
+          transform: none
+          color: '#fff'
+          font-size: 12px
+          font-weight: '500'
+          text-shadow: '0 1px 3px #000'
+          line-height: 12px
+          border-radius: 12px
+          font-variant-numeric: tabular-nums
+          top: 7px
+          right: 8px
+          background: rgba(4, 17, 26, 0.67)
+        hold_action:
+          action: more-info
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: sensor.portable_temperature
+        state_not:
+        - unknown
+        - unavailable
+      elements:
+      - type: state-label
+        entity: sensor.portable_temperature
+        title: Температура воздуха
+        tap_action:
+          action: more-info
+        style:
+          transform: none
+          color: '#fff'
+          font-size: 13px
+          font-weight: '600'
+          text-shadow: '0 1px 3px #000'
+          line-height: 16px
+          border-radius: 12px
+          font-variant-numeric: tabular-nums
+          right: 135px
+          bottom: 2%
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: sensor.portable_humidity
+        state_not:
+        - unknown
+        - unavailable
+      elements:
+      - type: state-label
+        entity: sensor.portable_humidity
+        title: Влажность воздуха
+        tap_action:
+          action: more-info
+        style:
+          transform: none
+          color: '#fff'
+          font-size: 13px
+          font-weight: '600'
+          text-shadow: '0 1px 3px #000'
+          line-height: 16px
+          border-radius: 12px
+          font-variant-numeric: tabular-nums
+          right: 76px
+          bottom: 2%
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: sensor.portable_battery
+        state_not:
+        - unknown
+        - unavailable
+      - condition: state
+        entity: binary_sensor.portable_powered
+        state_not: 'on'
+      elements:
+      - type: state-label
+        entity: sensor.portable_battery
+        title: Заряд
+        tap_action:
+          action: more-info
+        prefix: 🔋
+        style:
+          transform: none
+          color: '#fff'
+          font-size: 13px
+          font-weight: '600'
+          text-shadow: '0 1px 3px #000'
+          line-height: 16px
+          border-radius: 12px
+          font-variant-numeric: tabular-nums
+          right: 5px
+          bottom: 2%
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: sensor.portable_battery
+        state_not:
+        - unknown
+        - unavailable
+      - condition: state
+        entity: binary_sensor.portable_powered
+        state: 'on'
+      elements:
+      - type: state-label
+        entity: sensor.portable_battery
+        title: Заряд · подключено внешнее питание
+        tap_action:
+          action: more-info
+        prefix: ⚡
+        style:
+          transform: none
+          color: '#fff'
+          font-size: 13px
+          font-weight: '600'
+          text-shadow: '0 1px 3px #000'
+          line-height: 16px
+          border-radius: 12px
+          font-variant-numeric: tabular-nums
+          right: 5px
+          bottom: 2%
+  - type: custom:ramili-talk
+    model: VRC400
+    camera: camera.portable
+  - type: glance
+    show_name: true
+    show_icon: true
+    show_state: false
+    columns: 4
+    entities:
+    - entity: light.portable_nightlight
+      name: Ночник
+      icon: mdi:lightbulb-night-outline
+      color: amber
+      tap_action:
+        action: toggle
+      hold_action:
+        action: none
+    - entity: switch.portable_sound
+      name: Звук
+      icon: mdi:waveform
+      color: cyan
+      tap_action:
+        action: toggle
+      hold_action:
+        action: more-info
+    - entity: switch.portable_crying
+      name: Плач
+      icon: mdi:baby-face-outline
+      color: pink
+      tap_action:
+        action: toggle
+      hold_action:
+        action: more-info
+    - entity: switch.portable_motion
+      name: Движение
+      icon: mdi:motion-sensor
+      color: teal
+      tap_action:
+        action: toggle
+      hold_action:
+        action: more-info
+    card_mod:
+      style: 'ha-card { overflow: hidden; }
+
+        ha-card .entities.no-header { padding: 3px 4px; display: flex; gap: 2px; flex-wrap: nowrap; }
+
+        ha-card .entities .entity { flex: 1 1 0; min-width: 0; padding: 4px 0; margin: 0; border-radius: 10px; flex-direction:
+        column-reverse; gap: 1px; container-type: inline-size; }
+
+        ha-card .entity .name { font-size: clamp(10px, 19cqi, 12px); line-height: 15px; font-weight: 500; }
+
+        ha-card .entity state-badge { height: 28px; width: 30px; margin: 0; --mdc-icon-size: 22px; }
+
+        ha-card .entities .entity:focus:not(:focus-visible) { background: transparent; }
+
+        {% for item in config.entities %}
+
+        {% if is_state(item.entity, ''on'') %}
+
+        ha-card .entities .entity:nth-child({{ loop.index }}) { background: rgba(0, 164, 155, .14) !important; box-shadow:
+        inset 0 0 0 1px rgba(0, 164, 155, .28); }
+
+        {% elif not has_value(item.entity) %}
+
+        ha-card .entities .entity:nth-child({{ loop.index }}) { opacity: .48; }
+
+        {% endif %}
+
+        {% endfor %}'
+  - type: conditional
+    conditions:
+    - condition: state
+      entity: light.portable_nightlight
+      state: 'on'
+    card:
+      type: tile
+      entity: light.portable_nightlight
+      name: Ночник · VRC400
+      icon: mdi:palette
+      color: amber
+      tap_action:
+        action: none
+      icon_tap_action:
+        action: none
+      hold_action:
+        action: none
+      features:
+      - type: light-color
+        controls: hue
+      - type: light-effect
+      features_position: bottom
+      hide_state: true
+      card_mod:
+        style: 'ha-tile-container { --row-height: 0px; }
+
+          ha-tile-icon, ha-tile-info { display: none; }
+
+          hui-card-features[slot="features"] { padding: 5px; }
+
+          '

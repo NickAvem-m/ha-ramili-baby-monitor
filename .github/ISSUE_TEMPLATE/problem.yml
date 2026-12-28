@@ -1,0 +1,38 @@
+name: Ошибка или несовместимость
+description: Сообщить о проблеме без загрузки личных данных
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Для уязвимостей используйте приватный канал из SECURITY.md. Не публикуйте фото, ключи, сетевые адреса, QR-коды, полные логи и резервные копии.
+  - type: dropdown
+    id: model
+    attributes:
+      label: Модель
+      options:
+        - RV100
+        - VRC400
+        - Обе
+        - Другая ревизия
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Версии HA Core, Tuya Local и при необходимости Companion
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Что делали, чего ожидали и что увидели
+      description: Уточните, что произошло на камере, в HA и на телефоне.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Конфиденциальность
+      options:
+        - label: Я проверил текст и убрал личные данные и секреты
+          required: true

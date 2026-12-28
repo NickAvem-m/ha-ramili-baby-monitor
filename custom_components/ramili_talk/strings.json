@@ -1,0 +1,83 @@
+{
+  "title": "Ramili Talk",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Choose cameras for talkback",
+        "description": "Select both fields for one or both models. Leave both fields empty for a model you do not use.\n\nCheck that the ONVIF video and Tuya Local speaker volume in each pair belong to the same physical camera. A mismatch could send your voice to another room.",
+        "data": {
+          "rv100_camera": "RV100 · ONVIF camera",
+          "rv100_volume": "RV100 · Speaker volume in Tuya Local",
+          "vrc400_camera": "VRC400 · ONVIF camera",
+          "vrc400_volume": "VRC400 · Speaker volume in Tuya Local"
+        }
+      },
+      "reconfigure": {
+        "title": "Change camera assignments",
+        "description": "To add a camera, fill in both fields for its model. To remove it, clear both fields. Keep at least one pair.\n\nCheck that the ONVIF video and Tuya Local speaker volume in each pair belong to the same physical camera. A mismatch could send your voice to another room.",
+        "data": {
+          "rv100_camera": "RV100 · ONVIF camera",
+          "rv100_volume": "RV100 · Speaker volume in Tuya Local",
+          "vrc400_camera": "VRC400 · ONVIF camera",
+          "vrc400_volume": "VRC400 · Speaker volume in Tuya Local"
+        }
+      },
+      "prepare": {
+        "title": "Prepare cameras",
+        "description": "Ramili Talk will add missing camera profiles to Tuya Local and blueprints to Home Assistant. You can use one or both models.\n\n**Files to copy**\n\n{files}\n\nExisting files will be kept. Confirm below to continue."
+      },
+      "connect": {
+        "title": "Profiles ready",
+        "description": "Use **Settings → Devices & services → Add integration** for each camera.\n\n1. **ONVIF** for H.264 video.\n2. **Tuya Local** by make-all for controls. Select protocol 3.5 and the matching Ramili profile.\n\nYou can close this window. Your files will remain in place. Add **Ramili Talk** again after setup, or continue here if you connected the devices in another tab."
+      }
+    },
+    "error": {
+      "incomplete_pair": "Choose both video and speaker volume for each camera, or clear both fields for that model.",
+      "no_cameras": "Select at least one camera and its speaker volume.",
+      "wrong_device": "Select an ONVIF camera and the speaker volume control from the corresponding Tuya Local device.",
+      "duplicate_device": "Use a different camera and speaker for each model.",
+      "invalid_protocol": "Check the camera’s protocol version in Tuya Local. This version is unsupported for talkback.",
+      "wrong_profile": "Select speaker volume from the Tuya Local profile for the indicated Ramili model.",
+      "not_connected": "Add the camera to ONVIF and Tuya Local before continuing."
+    },
+    "abort": {
+      "single_instance_allowed": "Ramili Talk is already configured. Use Reconfigure to change cameras.",
+      "session_active": "End the talkback or pairing session before changing cameras.",
+      "installing": "Wait for Tuya Local installation to finish and add Ramili Talk again.",
+      "prepare_integration": "Install Tuya Local by make-all in Marketplace first. Then add Ramili Talk again.",
+      "prepare_reference": "Missing or damaged file {file}. Download Ramili Talk again using Marketplace.",
+      "prepare_conflict": "Existing file {file} differs from this release. It was left untouched. Back up and compare both files before trying again.",
+      "prepare_access": "Unable to check or write {file}. Check folder permissions and try again."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Phones and events",
+        "description": "Choose phones and events for all paired cameras. Clear all phones to remove the list. Choose a delivery mode on your dashboard after saving.",
+        "data": {
+          "phones": "Phones",
+          "kinds": "Events"
+        }
+      },
+      "recipient": {
+        "title": "Recipient {index} of {total}",
+        "description": "Phone  ·  {phone}\n\nChoose a short display name. Home-only mode requires a linked person whose state is home.",
+        "data": {
+          "label": "Display name",
+          "owner": "Person for home-only delivery"
+        }
+      }
+    },
+    "error": {
+      "invalid_label": "Enter a name between 1 and 32 characters.",
+      "duplicate_label": "That menu option already exists. Choose a different name.",
+      "missing_kind": "Choose at least one event."
+    },
+    "abort": {
+      "no_phones": "No phones found. Sign in to this server in Home Assistant Companion and enable the phone's notification entity.",
+      "changed": "Device list changed. Reopen settings.",
+      "session_active": "End the talkback or pairing session before changing cameras."
+    }
+  }
+}

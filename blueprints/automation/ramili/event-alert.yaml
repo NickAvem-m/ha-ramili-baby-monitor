@@ -1,0 +1,118 @@
+blueprint:
+  name: Ramili · Событие видеоняни
+  description: >-
+    Один тип события одной камеры RV100 или VRC400. Выберите событие Tuya Local,
+    соответствующий тип и действия. Для кнопки используйте «Вызов с камеры»
+    и ring. Отчёт о пропущенном вызове игнорируется.
+    Доступны переменные camera_name, alert_type, alert_title, alert_message и alert_tag.
+  domain: automation
+  homeassistant:
+    min_version: "2026.12.0"
+  input:
+    source:
+      name: Событие Tuya Local
+      selector:
+        entity:
+          filter:
+            - domain: event
+    kind:
+      name: Тип события
+      default: ring
+      selector:
+        select:
+          options:
+            - label: Вызов с камеры (ring)
+              value: ring
+            - label: Движение в кадре (motion)
+              value: motion
+            - label: Обнаружен плач (cry)
+              value: cry
+            - label: Обнаружен звук (sound)
+              value: sound
+    label:
+      name: Название камеры в сообщении
+      default: Детская
+      selector:
+        text: {}
+    cooldown:
+      name: Минимальный интервал между уведомлениями
+      description: На каждую автоматизацию отдельно. Для движения можно увеличить до минуты.
+      default: 5
+      selector:
+        number:
+          min: 0
+          max: 600
+          step: 1
+          mode: box
+          unit_of_measurement: с
+    deliver:
+      name: Действия при событии
+      description: Добавьте уведомление на нужный телефон или группу действий с условиями.
+      selector:
+        action: {}
+
+triggers:
+  - trigger: event.received
+    id: ramili_event
+    target:
+      entity_id: !input source
+    options:
+      event_type: !input kind
+
+variables:
+  camera_name: !input label
+  alert_type: !input kind
+  interval: !input cooldown
+  # The camera may replay a cached event with a new HA timestamp after reconnect.
+  # Read the device time on each side of the change, without the image payload.
+  timestamps: >-
+    {% macro epoch(s) -%}
+      {% if s is none or s is undefined or s.state in ['unknown', 'unavailable'] %}
+        0
+      {% elif s.attributes.get('event_type') in ['ring', 'motion', 'missed'] %}
+        {% set buf = namespace(text='', valid=true) %}
+        {% for i in range(5) %}
+          {% set word = s.attributes.get('clock_' ~ i) | int(-1) %}
+          {% if 0 <= word < 281474976710656 %}
+            {% set buf.text = buf.text ~ (word | pack('<Q'))[:6].decode('ascii','ignore') %}
+          {% else %}
+            {% set buf.valid = false %}
+          {% endif %}
+        {% endfor %}
+        {{ (buf.text | regex_findall('"time":([0-9]{10}),') | first | default(0)) if buf.valid else 0 }}
+      {% else %}
+        {{ s.attributes.get('reported_at') | int(0) }}
+      {% endif %}
+    {%- endmacro %}
+    {% if trigger is defined and trigger.to_state is defined %}
+      {{ [epoch(trigger.to_state) | int(0), epoch(trigger.from_state | default(none)) | int(0)] }}
+    {% else %}
+      {{ [0, 0] }}
+    {% endif %}
+
+conditions:
+  - condition: template
+    alias: Пропустить старые и повторные сообщения камеры
+    value_template: >-
+      {% set t = timestamps[0] %}
+      {% set last = as_timestamp(this.attributes.get('last_triggered'), 0) %}
+      {% set current = as_timestamp(now()) %}
+      {{ trigger is defined and trigger.to_state is defined and trigger.to_state is not none
+         and trigger.to_state.attributes.get('event_type') == alert_type
+         and alert_type in ['ring', 'motion', 'cry', 'sound']
+         and t > 0 and t != timestamps[1]
+         and -5 <= current - t <= (20 if alert_type == 'ring' else 45)
+         and current - last >= interval | int(5)
+         and t > last }}
+
+actions:
+  - condition: trigger
+    id: ramili_event
+  - variables:
+      alert_title: "{{ ('Вызов' if alert_type == 'ring' else 'Видеоняня') ~ ' · ' ~ camera_name }}"
+      alert_message: >-
+        {{ {'ring': 'Нажата кнопка вызова', 'motion': 'Обнаружено движение',
+            'cry': 'Обнаружен плач', 'sound': 'Обнаружен звук'}[alert_type] }}
+      alert_tag: "{{ 'ramili_' ~ trigger.entity_id ~ '_' ~ alert_type }}"
+  - sequence: !input deliver
+mode: single

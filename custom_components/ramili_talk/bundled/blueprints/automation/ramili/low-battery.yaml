@@ -1,0 +1,82 @@
+blueprint:
+  name: Ramili · Заряд VRC400
+  description: >-
+    Уведомить при снижении заряда до заданного значения или ниже, если камера
+    работает без внешнего питания. Доступны camera_name, alert_title,
+    alert_message, alert_tag и battery_level.
+  domain: automation
+  homeassistant:
+    min_version: "2026.12.0"
+  input:
+    battery:
+      name: Заряд камеры
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: battery
+    external_power:
+      name: Внешнее питание этой же камеры
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              device_class: plug
+    limit:
+      name: Порог предупреждения
+      default: 20
+      selector:
+        number:
+          min: 1
+          max: 80
+          step: 1
+          unit_of_measurement: "%"
+    label:
+      name: Название камеры в сообщении
+      default: VRC400
+      selector:
+        text: {}
+    deliver:
+      name: Действия при низком заряде
+      selector:
+        action: {}
+
+triggers:
+  - trigger: battery.level_crossed_threshold
+    id: ramili_discharge
+    target:
+      entity_id: !input battery
+    options:
+      threshold:
+        type: between
+        value_min:
+          number: 0
+        value_max:
+          number: !input limit
+
+variables:
+  camera_name: !input label
+  threshold: !input limit
+
+conditions:
+  - condition: state
+    entity_id: !input external_power
+    state: "off"
+  - condition: template
+    alias: Проверить переход от известного заряда выше порога
+    value_template: >-
+      {{ trigger is defined and trigger.from_state is defined and trigger.from_state is not none
+         and trigger.to_state is defined and trigger.to_state is not none
+         and 0 <= trigger.to_state.state | float(-1) <= threshold
+         < trigger.from_state.state | float(-1) <= 100 }}
+
+actions:
+  - condition: trigger
+    id: ramili_discharge
+  - variables:
+      battery_level: "{{ trigger.to_state.state | int }}"
+      alert_title: "{{ 'Низкий заряд · ' ~ camera_name }}"
+      alert_message: "{{ 'Осталось ' ~ battery_level ~ ' %. Подключите камеру к питанию.' }}"
+      alert_tag: "{{ 'ramili_' ~ trigger.entity_id ~ '_battery' }}"
+  - sequence: !input deliver
+mode: single

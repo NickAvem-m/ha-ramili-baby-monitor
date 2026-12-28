@@ -1,0 +1,139 @@
+blueprint:
+  name: Ramili RV100 · джойстик и свайпы
+  description: >-
+    Для панели ramili-ptz. Последняя команда заменяет предыдущую. Укажите пять разных
+    кнопок и выключатель приватности одной RV100 из профиля этого проекта.
+    Не меняйте стандартные значки. Сначала проверьте кнопку остановки.
+  domain: script
+  input:
+    up_button:
+      name: PTZ вверх
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: tuya_local
+    left_button:
+      name: PTZ влево
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: tuya_local
+    down_button:
+      name: PTZ вниз
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: tuya_local
+    right_button:
+      name: PTZ вправо
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: tuya_local
+    stop_button:
+      name: PTZ стоп
+      description: Сохраните стандартный значок mdi:stop-circle-outline у этой сущности.
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: tuya_local
+    privacy_switch:
+      name: Приватный режим
+      description: При включённой или недоступной приватности движение заблокировано.
+      selector:
+        entity:
+          filter:
+            - domain: switch
+              integration: tuya_local
+
+# A new direction renews the short timer. STOP or invalid input cancels
+# the outstanding wait and falls through to both stop attempts.
+mode: restart
+max_exceeded: silent
+icon: mdi:pan
+fields:
+  direction:
+    name: Направление
+    default: STOP
+    selector:
+      select:
+        options:
+          - {value: UP, label: Вверх}
+          - {value: LEFT, label: Влево}
+          - {value: DOWN, label: Вниз}
+          - {value: RIGHT, label: Вправо}
+          - {value: STOP, label: Стоп}
+  large:
+    name: Увеличенный шаг
+    description: Один шаг 480 мс вместо стандартных 60 мс.
+    default: false
+    selector:
+      boolean: {}
+  continuous:
+    name: Удержание
+    description: Автоостановка через 900 мс после обработки команды, если её не продлил джойстик.
+    default: false
+    selector:
+      boolean: {}
+sequence:
+  - variables:
+      arrows:
+        UP: !input up_button
+        LEFT: !input left_button
+        DOWN: !input down_button
+        RIGHT: !input right_button
+      stop_key: !input stop_button
+      privacy_key: !input privacy_switch
+  - alias: Проверить назначение стопа и принадлежность кнопок одной камере
+    condition: template
+    value_template: >-
+      {% set buttons = (arrows.values() | list) + [stop_key] %}
+      {% set cam = device_id(privacy_key) %}
+      {{ cam is not none and buttons | unique | list | count == 5
+         and (buttons | map('device_id') | unique | list) == [cam]
+         and is_state_attr(stop_key, 'icon', 'mdi:stop-circle-outline')
+         and not is_state_attr(stop_key, 'restored', true) }}
+  - alias: Пропустить движение при ошибке, приватности или команде STOP
+    if:
+      - condition: template
+        value_template: >-
+          {% set move = arrows.get(direction | default('STOP') | string) %}
+          {{ move is not none
+             and (continuous | default(false)) is boolean
+             and (large | default(false)) is boolean
+             and not (continuous | default(false) and large | default(false))
+             and is_state(privacy_key, 'off')
+             and is_state_attr(privacy_key, 'icon', 'mdi:incognito')
+             and not is_state_attr(privacy_key, 'restored', true)
+             and is_state_attr(arrows.UP, 'icon', 'mdi:arrow-up')
+             and is_state_attr(arrows.LEFT, 'icon', 'mdi:arrow-left')
+             and is_state_attr(arrows.DOWN, 'icon', 'mdi:arrow-down')
+             and is_state_attr(arrows.RIGHT, 'icon', 'mdi:arrow-right')
+             and not is_state_attr(move, 'restored', true)
+             and not is_state(move, 'unavailable')
+             and not is_state(stop_key, 'unavailable') }}
+    then:
+      - alias: Отправить направление
+        action: button.press
+        continue_on_error: true
+        target:
+          entity_id: "{{ arrows[direction] }}"
+      - alias: Дождаться новой команды или истечения срока движения
+        delay:
+          milliseconds: "{{ 900 if continuous | default(false) else 480 if large | default(false) else 60 }}"
+  - alias: Остановить мотор
+    action: button.press
+    continue_on_error: true
+    target:
+      entity_id: !input stop_button
+  - delay:
+      milliseconds: 105
+  - alias: Повторить остановку
+    action: button.press
+    target:
+      entity_id: !input stop_button

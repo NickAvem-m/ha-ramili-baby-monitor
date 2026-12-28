@@ -1,0 +1,53 @@
+# Одна карточка для модели VRC400. Замените все примеры entity на свои.
+type: vertical-stack
+cards:
+  - type: picture-entity
+    entity: camera.portable
+    camera_view: auto
+    name: Переносная
+    show_state: false
+    show_name: true
+    tap_action:
+      action: more-info
+    hold_action:
+      action: none
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: sensor.portable_temperature
+        name: Температура
+        tap_action:
+          action: more-info
+        icon_tap_action:
+          action: more-info
+        hold_action:
+          action: none
+      - type: tile
+        entity: sensor.portable_humidity
+        name: Влажность
+        tap_action:
+          action: more-info
+        icon_tap_action:
+          action: more-info
+        hold_action:
+          action: none
+      - type: tile
+        entity: light.portable_nightlight
+        name: Ночник
+        tap_action:
+          action: more-info
+        icon_tap_action:
+          action: more-info
+        hold_action:
+          action: none
+      - type: tile
+        entity: sensor.portable_battery
+        name: Заряд
+        tap_action:
+          action: more-info
+        icon_tap_action:
+          action: more-info
+        hold_action:
+          action: none

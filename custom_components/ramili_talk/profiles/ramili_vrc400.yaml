@@ -1,0 +1,510 @@
+# Ramili VRC400 | Tuya Local 2026.12.0 | Tuya LAN 3.5
+# Видеопоток остаётся в ONVIF. В файле нет паролей, ключей и адресов.
+name: Видеоняня VRC400
+products:
+  - id: xuehyh2u6ofv8w02
+    manufacturer: Ramili
+    model: VRC400
+entities:
+  - entity: sensor
+    class: temperature
+    dps:
+      - id: 142
+        type: integer
+        name: sensor
+        unit: C
+        readonly: true
+        class: measurement
+  - entity: sensor
+    class: humidity
+    dps:
+      - id: 143
+        type: integer
+        name: sensor
+        unit: '%'
+        readonly: true
+        class: measurement
+  - entity: sensor
+    class: battery
+    dps:
+      - id: 145
+        type: integer
+        name: sensor
+        unit: '%'
+        readonly: true
+        class: measurement
+  - entity: binary_sensor
+    name: Внешнее питание
+    icon: mdi:power-plug
+    category: diagnostic
+    class: plug
+    dps:
+      - id: 146
+        type: string
+        name: sensor
+        readonly: true
+        mapping:
+          - dps_val: '0'
+            value: false
+          - dps_val: '1'
+            value: true
+  - entity: number
+    name: Порог разряда
+    icon: mdi:battery-alert-variant-outline
+    category: config
+    mode: slider
+    dps:
+      - id: 147
+        type: integer
+        name: value
+        range:
+          min: 10
+          max: 50
+        step: 1
+        unit: '%'
+  - entity: light
+    translation_key: nightlight
+    icon: mdi:lightbulb-night-outline
+    dps:
+      - id: 138
+        type: boolean
+        name: switch
+      - id: 238
+        type: hex
+        name: rgbhsv
+        format:
+          - name: h
+            bytes: 2
+            range:
+              min: 0
+              max: 360
+          - name: s
+            bytes: 2
+            range:
+              min: 0
+              max: 1000
+          - name: v
+            bytes: 2
+            range:
+              min: 1
+              max: 1000
+      - id: 239
+        type: string
+        name: effect
+        mapping:
+          - dps_val: always_on_mode
+            value: Постоянный свет
+          - dps_val: breathing_light_mode
+            value: Дыхание
+          - dps_val: marquee_mode
+            value: Перелив
+  - entity: select
+    translation_key: night_vision
+    icon: mdi:weather-night
+    category: config
+    dps:
+      - id: 108
+        type: string
+        name: option
+        mapping:
+          - dps_val: '0'
+            value: auto
+          - dps_val: '1'
+            value: 'off'
+          - dps_val: '2'
+            value: 'on'
+  - entity: light
+    translation_key: indicator
+    icon: mdi:led-on
+    category: config
+    dps:
+      - id: 101
+        type: boolean
+        name: switch
+  - entity: switch
+    name: Обнаружение звука
+    icon: mdi:microphone-outline
+    dps:
+      - id: 139
+        type: boolean
+        name: switch
+  - entity: select
+    name: Чувствительность к звуку
+    icon: mdi:microphone-settings
+    category: config
+    dps:
+      - id: 140
+        type: string
+        name: option
+        mapping:
+          - dps_val: '0'
+            value: Низкая
+          - dps_val: '1'
+            value: Высокая
+  - entity: switch
+    name: Обнаружение плача
+    icon: mdi:baby-face-outline
+    dps:
+      - id: 167
+        type: boolean
+        name: switch
+  - entity: switch
+    translation_key: motion_detection
+    icon: mdi:motion-sensor
+    dps:
+      - id: 134
+        type: boolean
+        name: switch
+  - entity: select
+    translation_key: motion_sensitivity
+    icon: mdi:motion-sensor
+    category: config
+    dps:
+      - id: 106
+        type: string
+        name: option
+        mapping:
+          - dps_val: '0'
+            value: low
+          - dps_val: '1'
+            value: medium
+          - dps_val: '2'
+            value: high
+  - entity: switch
+    name: Контроль выбранной зоны
+    icon: mdi:vector-square
+    category: config
+    dps:
+      - id: 168
+        type: boolean
+        name: switch
+  - entity: switch
+    name: Фильтр по человеку
+    icon: mdi:human
+    category: config
+    dps:
+      - id: 170
+        type: boolean
+        name: switch
+  - entity: number
+    translation_key: volume
+    icon: mdi:volume-high
+    category: config
+    mode: slider
+    dps:
+      - id: 160
+        type: integer
+        name: value
+        range:
+          min: 1
+          max: 10
+        step: 1
+  - entity: switch
+    translation_key: flip_image
+    icon: mdi:flip-vertical
+    category: config
+    dps:
+      - id: 103
+        type: boolean
+        name: switch
+  - entity: switch
+    name: Метка времени
+    icon: mdi:clock-outline
+    category: config
+    dps:
+      - id: 104
+        type: boolean
+        name: switch
+  - entity: switch
+    name: Приватный режим
+    icon: mdi:incognito
+    category: config
+    dps:
+      - id: 105
+        type: boolean
+        name: switch
+  - entity: switch
+    translation_key: camera_record
+    icon: mdi:record-rec
+    category: config
+    dps:
+      - id: 150
+        type: boolean
+        name: switch
+  - entity: select
+    translation_key: recording_mode
+    icon: mdi:video-outline
+    category: config
+    dps:
+      - id: 151
+        type: string
+        name: option
+        mapping:
+          - dps_val: '1'
+            value: event
+          - dps_val: '2'
+            value: continuous
+  - entity: sensor
+    translation_key: sd_status
+    icon: mdi:sd
+    category: diagnostic
+    class: enum
+    dps:
+      - id: 110
+        type: integer
+        name: sensor
+        readonly: true
+        mapping:
+          - dps_val: 1
+            value: normal
+          - dps_val: 2
+            value: fault
+          - dps_val: 3
+            value: full
+          - dps_val: 4
+            value: formatting
+          - dps_val: 5
+            value: missing
+      - id: 109
+        type: string
+        name: memory_card_capacity
+        optional: true
+        readonly: true
+  - entity: binary_sensor
+    name: ONVIF включён
+    icon: mdi:video-check-outline
+    category: diagnostic
+    dps:
+      - id: 255
+        type: boolean
+        name: sensor
+        readonly: true
+      - id: 254
+        type: string
+        name: private_address
+        optional: true
+        sensitive: true
+        hidden: true
+        readonly: true
+  - entity: switch
+    name: Колыбельная
+    icon: mdi:music-note
+    dps:
+      - id: 234
+        type: string
+        name: switch
+        mapping:
+          - dps_val: '0'
+            value: false
+          - dps_val: '1'
+            value: true
+  - entity: select
+    name: Мелодия
+    icon: mdi:playlist-music
+    dps:
+      - id: 235
+        type: string
+        name: option
+        mapping:
+          - dps_val: '0'
+            value: Baby Music Box
+          - dps_val: '1'
+            value: Рапунцель
+          - dps_val: '2'
+            value: Спокойных Снов
+          - dps_val: '3'
+            value: Белый шум
+  - entity: select
+    name: Режим колыбельной
+    icon: mdi:repeat
+    dps:
+      - id: 232
+        type: string
+        name: option
+        mapping:
+          - dps_val: '0'
+            value: По кругу
+          - dps_val: '1'
+            value: Повтор одной
+          - dps_val: '2'
+            value: Вперемешку
+
+  # Срабатывания датчиков. Только чтение, независимо от переключателей распознавания.
+  # DP 212 содержит служебные данные снимка. Оставляем только ipc_motion и время.
+  # Маски little-endian выделяют команду [33:50] и пять 6-байтных частей [86:116].
+  # Варианты для 1–6 цифр cost_time. Незнакомые команды не создают событие.
+  - entity: event
+    name: Движение в кадре
+    icon: mdi:motion-sensor
+    dps:
+    - id: 212
+      name: event
+      type: base64
+      optional: true
+      readonly: true
+      endianness: little
+      mask: ffffffffffffffffffffffffffffffffff000000000000000000000000000000000000000000000000000000000000000000
+      mapping:
+      - dps_val: '38273064682169294441610712605251882477858'
+        value: motion
+      - dps_val: '41328534278191752630465682660823755465274'
+        value: motion
+      - dps_val: '39518177474098829157722921364429281049122'
+        value: motion
+      - dps_val: '11628265285111653368695527000107141177956'
+        value: motion
+      - dps_val: '15018191308734876400842328941317629043821'
+        value: motion
+      - dps_val: '11716394038677506164184630865875901377891'
+        value: motion
+      - value: null
+        hidden: true
+    - id: 212
+      name: clock_0
+      type: base64
+      optional: true
+      readonly: true
+      endianness: little
+      mask: ffffffffffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    - id: 212
+      name: clock_1
+      type: base64
+      optional: true
+      readonly: true
+      endianness: little
+      mask: ffffffffffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    - id: 212
+      name: clock_2
+      type: base64
+      optional: true
+      readonly: true
+      endianness: little
+      mask: ffffffffffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    - id: 212
+      name: clock_3
+      type: base64
+      optional: true
+      readonly: true
+      endianness: little
+      mask: ffffffffffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    - id: 212
+      name: clock_4
+      type: base64
+      optional: true
+      readonly: true
+      endianness: little
+      mask: ffffffffffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  - entity: event
+    name: Обнаружен звук
+    icon: mdi:microphone-message
+    dps:
+    - id: 141
+      name: event
+      type: string
+      optional: true
+      readonly: true
+      mapping:
+      - dps_val: null
+        value: null
+        hidden: true
+      - value: sound
+    - id: 141
+      name: reported_at
+      type: string
+      optional: true
+      readonly: true
+  - entity: event
+    name: Обнаружен плач
+    icon: mdi:baby-face-outline
+    dps:
+    - id: 237
+      name: event
+      type: string
+      optional: true
+      readonly: true
+      mapping:
+      - dps_val: null
+        value: null
+        hidden: true
+      - value: cry
+    - id: 237
+      name: reported_at
+      type: string
+      optional: true
+      readonly: true
+
+  # Кнопка вызова. Из DP 212 читаются только команда [33:55] и время [90:120].
+  # ipc_doorbell → ring, ipc_unconnected → missed. Другие команды игнорируются.
+  - entity: event
+    name: Вызов с камеры
+    icon: mdi:phone-incoming
+    dps:
+    - id: 212
+      name: event
+      type: base64
+      optional: true
+      readonly: true
+      endianness: little
+      mask: ffffffffffffffffffffffffffffffffffffffffffff000000000000000000000000000000000000000000000000000000000000000000
+      mapping:
+      - dps_val: '21750646483089917447145906363714334413333528461732130'
+        value: ring
+      - dps_val: '12869164032171754920344055690998819195453968287867450'
+        value: ring
+      - dps_val: '37952967895955435596590824201290698846395247053912610'
+        value: ring
+      - dps_val: '42081679648668094340185386644092183083892537017639524'
+        value: ring
+      - dps_val: '45441203997810142579029790835434584145315621230503021'
+        value: ring
+      - dps_val: '43450695641112008896627061047040340084084423495282019'
+        value: ring
+      - dps_val: '42081679648668083670319653702720123116352857944647970'
+        value: missed
+      - dps_val: '45441203997807411093402157844187232455157778544665146'
+        value: missed
+      - dps_val: '43450695640412748575953015287718307403676695920785954'
+        value: missed
+      - dps_val: '12785412667969412345955966816145114105375519890088548'
+        value: missed
+      - dps_val: '16512618660155736553240072238742195786312457222513773'
+        value: missed
+      - dps_val: '12867639618674197144004168454651866344456462958620003'
+        value: missed
+      - value: null
+        hidden: true
+    - id: 212
+      name: clock_0
+      type: base64
+      optional: true
+      readonly: true
+      endianness: little
+      mask: ffffffffffff000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    - id: 212
+      name: clock_1
+      type: base64
+      optional: true
+      readonly: true
+      endianness: little
+      mask: ffffffffffff000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    - id: 212
+      name: clock_2
+      type: base64
+      optional: true
+      readonly: true
+      endianness: little
+      mask: ffffffffffff000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    - id: 212
+      name: clock_3
+      type: base64
+      optional: true
+      readonly: true
+      endianness: little
+      mask: ffffffffffff000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    - id: 212
+      name: clock_4
+      type: base64
+      optional: true
+      readonly: true
+      endianness: little
+      mask: ffffffffffff000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000

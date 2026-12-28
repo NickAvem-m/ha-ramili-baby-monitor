@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" font-family="DejaVu Sans, sans-serif" fill="#f0f6fc" width="1040" height="535" viewBox="0 0 1040 535" role="img" aria-labelledby="caption">
+<title id="caption">Пример карточек RV100 и VRC400 с условными изображениями и показаниями</title>
+<defs>
+<clipPath id="window"><rect width="480" height="270" rx="15"/></clipPath>
+<linearGradient id="glassDay" x2=".28" y2="1"><stop stop-color="#6daace"/><stop offset="1" stop-color="#f8e6c1"/></linearGradient>
+<linearGradient id="glassNight" x2=".4" y2="1"><stop stop-color="#102442"/><stop offset="1" stop-color="#386e97"/></linearGradient>
+<linearGradient id="wallDay" x2="1" y2="0"><stop stop-color="#bcaa9e"/><stop offset=".76" stop-color="#ffe3c3"/><stop offset="1" stop-color="#bfad9d"/></linearGradient>
+<linearGradient id="wallNight" x2="1" y2="0"><stop stop-color="#122541"/><stop offset=".3" stop-color="#304c6f"/><stop offset="1" stop-color="#16304f"/></linearGradient>
+<linearGradient id="fade" x2="0" y2="1"><stop stop-color="#081424" stop-opacity="0"/><stop offset="1" stop-color="#081424" stop-opacity=".96"/></linearGradient>
+<radialGradient id="glow"><stop stop-color="#ffc16d" stop-opacity=".62"/><stop offset="1" stop-color="#ffc16d" stop-opacity="0"/></radialGradient>
+<path id="spark" d="M0 -9Q1 -1 8 0Q1 1 0 9Q-1 1 -8 0Q-1 -1 0 -9" fill="#ffe5ae"/>
+<g id="scene">
+  <path d="M0 193H480V270H0Z" fill="#13243f" opacity=".23"/>
+  <path d="M0 206L180 192H412L480 252V270H0Z" fill="#13243f" opacity=".19"/>
+  <rect x="322" y="12" width="137" height="134" rx="5" fill="#162435" opacity=".5"/>
+  <rect x="318" y="9" width="137" height="134" rx="4" fill="#c6d6d9"/>
+  <rect x="325" y="16" width="123" height="119" fill="currentColor"/>
+  <path fill="#244f66" d="M325 109L354 74L378 101L405 62L448 98V135H325Z" opacity=".53"/>
+  <path fill="#092432" d="M325 122L378 88L413 112L448 92V135H325Z" opacity=".6"/>
+  <path d="M387 14V138M322 76H450" stroke="#bfd3da" stroke-width="6"/>
+  <rect x="307" y="137" width="161" height="8" rx="3" fill="#91a7b5"/>
+  <path fill="#274464" d="M299 0Q302 51 295 91L312 193H273Q292 154 281 89L272 0Z"/>
+  <path fill="#416282" d="M304 0Q305 49 296 88L321 195H303L289 88Q295 56 287 0Z"/>
+  <path d="M279 87l19-2" stroke="#d7ae7e" stroke-width="5"/>
+  <g stroke="#c7d2d7" stroke-width="1.8" fill="none">
+    <path d="M126 0V19M74 47Q127-6 179 47M76 45V82M127 20V60M177 45V79"/>
+  </g>
+  <g fill="#e1e9ee"><path d="M63 84a9 9 0 0 1 9-9 12 12 0 0 1 22 4 7 7 0 0 1-2 14H69A9 9 0 0 1 63 84Z"/><circle cx="177" cy="81" r="8" fill="#91d2c8"/></g>
+  <path fill="#ffd493" d="M127 44L131 55 144 56 134 64 137 77 127 70 116 77 119 64 110 56 123 55Z"/>
+  <ellipse cx="145" cy="225" rx="144" ry="15" fill="#152744" opacity=".44"/>
+  <path d="M24 216V113Q24 96 41 96H247Q263 96 263 112V217" fill="#a2b6c8" stroke="#c9d7de" stroke-width="6"/>
+  <rect x="34" y="104" width="218" height="96" rx="8" fill="#284664"/>
+  <path d="M44 161Q53 130 77 129L130 133Q197 111 236 148L257 167V193H33V173Z" fill="#6ea6ae"/>
+  <rect x="32" y="152" width="220" height="31" rx="12" fill="#ccdae1"/>
+  <path d="M155 161V150Q155 130 173 132H215Q245 133 246 157" fill="#9cd5c6"/>
+  <g stroke="#baced6" stroke-width="7">
+    <path d="M29 142H261M28 202H260M29 140V222M258 140V222"/>
+    <path d="M47 142V203M65 142V203M83 142V203M101 142V203M119 142V203M137 142V203M155 142V203M173 142V203M191 142V203M209 142V203M227 142V203M245 142V203"/>
+  </g>
+  <path d="M21 142H266" stroke="#e9e9da" stroke-width="9" stroke-linecap="round"/>
+  <rect x="342" y="184" width="111" height="55" rx="5" fill="#845f50"/>
+  <rect x="335" y="177" width="125" height="11" rx="4" fill="#d2a170"/>
+  <rect x="349" y="191" width="97" height="24" rx="4" fill="#af7958"/>
+  <circle cx="396" cy="203" r="3" fill="#f3c88f"/>
+  <path fill="#f8ce86" d="M388 132h9v39h14v6h-37v-6h14z"/>
+  <path fill="#ffe3ac" d="M376 115H408L419 146Q392 154 364 146Z"/>
+</g>
+<g id="night" clip-path="url(#window)">
+  <rect width="480" height="270" fill="url(#wallNight)"/>
+  <use xlink:href="#scene" color="#254c78"/>
+  <rect x="325" y="16" width="59" height="57" fill="url(#glassNight)"/>
+  <path d="M356 23a18 18 0 1 0 18 20 17 17 0 0 1-18-20" fill="#ffda91"/>
+  <use xlink:href="#spark" transform="translate(417 42) scale(.8)"/>
+  <use xlink:href="#spark" transform="translate(436 57) scale(.48)"/>
+  <use xlink:href="#spark" transform="translate(401 32) scale(.32)"/>
+  <rect width="480" height="270" fill="#031430" opacity=".2"/>
+  <circle cx="392" cy="134" r="89" fill="url(#glow)"/>
+  <path fill="#ffe3a3" d="M376 115H408L419 146Q392 154 364 146Z"/>
+  <path d="M367 149L352 177H431L417 149" fill="#ffcd84" opacity=".29"/>
+</g>
+<g id="day" clip-path="url(#window)">
+  <g transform="translate(480) scale(-1 1)">
+    <rect width="480" height="270" fill="url(#wallDay)"/>
+    <use xlink:href="#scene" color="#8fc2d9"/>
+    <rect x="325" y="16" width="59" height="57" fill="url(#glassDay)"/>
+    <circle cx="356" cy="41" r="15" fill="#ffe69f"/>
+    <path d="M401 48a6 6 0 0 1 6-7 11 11 0 0 1 21-1 7 7 0 1 1 2 14h-24a6 6 0 0 1-5-6" fill="#fff" opacity=".81"/>
+    <path fill="#ffecb4" d="M329 16H447L268 262H89Z" opacity=".12"/>
+  </g>
+</g>
+<g id="tile">
+ <rect width="235" height="77" rx="14" fill="#23364a" stroke="#344859"/>
+ <circle cx="34" cy="38" r="23" fill="currentColor" opacity=".11"/>
+</g>
+<g id="i-temperature" color="#ffab76">
+  <use xlink:href="#tile"/>
+  <path transform="translate(34 38)" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M-4 3v-12a4 4 0 0 1 8 0V3a7 7 0 1 1-8 0M0-3V8"/>
+  <text x="69" y="34" font-weight="bold" font-size="16">Температура</text>
+</g>
+<g id="i-humidity" color="#71d2ff">
+  <use xlink:href="#tile"/>
+  <path transform="translate(34 38)" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M0-13Q-16 5-6 11a11 11 0 0 0 12 0Q16 5 0-13ZM-5 5l3 3"/>
+  <text x="69" y="34" font-weight="bold" font-size="16">Влажность</text>
+</g>
+<g id="i-nightlight" color="#ffdc90">
+  <use xlink:href="#tile"/>
+  <path transform="translate(34 38)" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M-5 5Q-16-9 0-12Q16-9 5 5ZM-4 9H4M-2 13H2"/>
+  <text x="69" y="34" font-weight="bold" font-size="16">Ночник</text>
+</g>
+<g id="i-vision" color="#90e7d6">
+  <use xlink:href="#tile"/>
+  <path transform="translate(34 38)" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M-2-12a12 12 0 1 0 14 14A12 12 0 0 1-2-12ZM8-12V-4M4-8H12"/>
+  <text x="69" y="34" font-weight="bold" font-size="16">Ночное видение</text>
+</g>
+<g id="i-battery" color="#90e7d6">
+  <use xlink:href="#tile"/>
+  <path transform="translate(34 38)" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M-7-10H7V12H-7ZM-3-13H3M-3-3H3V8H-3Z"/>
+  <text x="69" y="34" font-weight="bold" font-size="16">Заряд</text>
+</g>
+</defs>
+
+<rect width="1040" height="535" rx="20" fill="#101f31"/>
+<g font-weight="bold" font-size="19" letter-spacing="1.2" fill="#98e9d8">
+<text x="28" y="41">RV100</text><text x="532" y="41">VRC400</text>
+</g>
+<g transform="translate(28 62)"><use xlink:href="#night"/>
+<g clip-path="url(#window)"><rect y="182" width="480" height="88" fill="url(#fade)"/></g>
+<text x="240" y="250" text-anchor="middle" font-weight="bold" font-size="19">Детская</text>
+<g transform="translate(0 280)">
+ <use xlink:href="#i-temperature"/><text x="69" y="56" fill="#bfd3df" font-size="16">22 °C</text>
+</g>
+<g transform="translate(245 280)">
+ <use xlink:href="#i-humidity"/><text x="69" y="56" fill="#bfd3df" font-size="16">51 %</text>
+</g>
+<g transform="translate(0 367)">
+ <use xlink:href="#i-nightlight"/><text x="69" y="56" fill="#bfd3df" font-size="16">Вкл.</text>
+</g>
+<g transform="translate(245 367)">
+ <use xlink:href="#i-vision"/><text x="69" y="56" fill="#bfd3df" font-size="16">Авто</text>
+</g>
+</g>
+<g transform="translate(532 62)"><use xlink:href="#day"/>
+<g clip-path="url(#window)"><rect y="182" width="480" height="88" fill="url(#fade)"/></g>
+<text x="240" y="250" text-anchor="middle" font-weight="bold" font-size="19">Переносная</text>
+<g transform="translate(0 280)">
+ <use xlink:href="#i-temperature"/><text x="69" y="56" fill="#bfd3df" font-size="16">23 °C</text>
+</g>
+<g transform="translate(245 280)">
+ <use xlink:href="#i-humidity"/><text x="69" y="56" fill="#bfd3df" font-size="16">48 %</text>
+</g>
+<g transform="translate(0 367)">
+ <use xlink:href="#i-nightlight"/><text x="69" y="56" fill="#bfd3df" font-size="16">Выкл.</text>
+</g>
+<g transform="translate(245 367)">
+ <use xlink:href="#i-battery"/><text x="69" y="56" fill="#bfd3df" font-size="16">76 %</text>
+</g>
+</g>
+</svg>

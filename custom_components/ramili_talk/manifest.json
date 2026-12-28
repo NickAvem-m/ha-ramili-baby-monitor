@@ -1,0 +1,27 @@
+{
+  "domain": "ramili_talk",
+  "name": "Ramili Talk",
+  "version": "0.1.0",
+  "config_flow": true,
+  "after_dependencies": [
+    "tuya_local",
+    "mobile_app"
+  ],
+  "dependencies": [
+    "frontend",
+    "http",
+    "websocket_api",
+    "notify"
+  ],
+  "requirements": [
+    "segno==1.6.6"
+  ],
+  "iot_class": "local_push",
+  "integration_type": "service",
+  "single_config_entry": true,
+  "codeowners": [
+    "@NickAvem-m"
+  ],
+  "documentation": "https://github.com/NickAvem-m/ha-ramili-baby-monitor#readme",
+  "issue_tracker": "https://github.com/NickAvem-m/ha-ramili-baby-monitor/issues"
+}

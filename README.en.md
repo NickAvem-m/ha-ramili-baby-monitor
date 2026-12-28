@@ -1,0 +1,81 @@
+# Ramili baby monitors for Home Assistant
+
+[Русский](README.md) · **English** · [Setup guide](docs/english.md) · [Gallery](docs/gallery.md) · [MIT](LICENSE)
+
+[Video](docs/start.md) · [Profiles](docs/profiles.md) · [Dashboard](docs/dashboard.md) · [Talkback](docs/talk.md) · [Phone alerts](docs/recipients.md) · [Advanced alerts](docs/notifications.md) · [Pan and tilt](docs/ptz.md) · [PiP](docs/pip.md) · [HA MCP](docs/assistant.md) · [Troubleshooting](docs/help.md)
+
+**[Open Ramili Talk in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration)** · [Step-by-step installation](docs/english.md)
+
+## About the project
+
+**All the features of the Ramili RV100 and VRC400 cameras in Home Assistant. And a little more.**
+
+- Live video with audio, fullscreen viewing and picture-in-picture (PiP)
+- Phone-to-camera talkback and alerts from the physical call button
+- Night light colors and effects, lullabies with volume and repeat controls
+- Motion, crying and sound alerts
+- Temperature and humidity
+- Pan, tilt, swipe controls and automatic tracking on RV100
+- Battery level and external power status on VRC400
+
+The parent monitor still works. You can also send alerts only to people who are home and automatically raise the speaker volume for the duration of a call.
+
+| Feature | RV100 | VRC400 |
+|---|---|---|
+| Video through [ONVIF](https://www.home-assistant.io/integrations/onvif/) | Yes | Yes |
+| [Tuya Local](https://github.com/make-all/tuya-local) profiles | [RV100](profiles/ramili_rv100.yaml) | [VRC400](profiles/ramili_vrc400.yaml) |
+| Temperature, humidity, night light and events | Yes | Yes |
+| Short pan and tilt steps | [Script](blueprints/script/ramili/ptz_step.yaml) | No motor |
+| Battery and external power | — | [Automation](blueprints/automation/ramili/low-battery.yaml) |
+| Android picture-in-picture | Optional | Optional |
+| Phone-to-camera talkback | Optional | Optional |
+
+![Ramili Home Assistant cards](assets/monitor.png)
+
+*Genuine frontend components in an isolated demo. The [gallery](docs/gallery.md) uses stock photos and example readings.*
+
+**Motion, crying and sound switches sync both ways.** Changing a switch in HA changes the corresponding parent monitor alerts. The monitor can change the same setting and HA reflects the camera report. To pause built-in phone alerts, choose Выключено on the dashboard.
+
+## Install with HACS
+
+In Home Assistant Core 2026.12 or later, HACS is built into **Settings → Marketplace**. You can install the kit from a phone without access to the HA configuration folder. For initial pairing, open HA on a second screen so you can scan the QR code with Smart Life on your phone.
+
+1. Sign in as an HA administrator and make a backup. Set up ONVIF with at least one **H.264** profile. Install **Tuya Local** by **make-all** in Marketplace.
+2. [Open Ramili Talk in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration), connect GitHub when prompted, confirm the repository and select **Install**. Refresh the page. If prompted to restart, wait for both installations to finish, check the configuration and restart HA once.
+3. After installation, [start setup](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk) or go to **Settings → Devices & services → Add integration → Ramili Talk**. Confirm profile and blueprint installation. If **Profiles ready** appears, close it and [add the cameras in Tuya Local](docs/english.md#3-connect-the-controls) with protocol **3.5**. Reopen Ramili Talk, verify each ONVIF camera and Tuya Local speaker pair, then save.
+4. Refresh HA. Open an editable dashboard or [create a blank one](docs/english.md#5-add-the-dashboard-and-check-delivery). Select **Add card → Ramili · Видеоняни**. Choose **Монитор** for live video or **Настройки** for a second card with camera controls. See the [English guide](docs/english.md) for phone alerts, pan and tilt, and Android PiP.
+
+![Ramili card editor](assets/editor.png)
+
+For talkback, an administrator must approve the Smart Life QR login in the matching supported region (EU or WE). The web portal requires internet and may change. Use HTTPS on a phone on the same local network. Stop camera movement before talking. Audio goes to the camera over WebRTC. The speaker may temporarily rise to level 7. Tuya Local updates and event reporting may pause during a call. Verify the speaker level and sensor updates after hanging up.
+
+If the link does not work, open **Marketplace → Add from link**, paste this address and choose **Integration** if prompted.
+
+```text
+https://github.com/NickAvem-m/ha-ramili-baby-monitor
+```
+
+![Fullscreen controls](assets/large-player.jpg)
+
+## Choose phones and events
+
+Open **Settings → Devices & services → Ramili Talk → Configure**. Select the Companion phones and events, then name each phone. Link a person to each phone for home-only delivery. Open the monitor card again and choose a delivery mode. It starts off. No notification automation is required.
+
+| Phones and events | Individual recipient |
+|---|---|
+| ![Phones](assets/phones.png) | ![Recipient](assets/owner.png) |
+
+![Recipient modes](assets/recipients.png)
+
+See the [English instructions](docs/english.md) for mode names. Custom automations run independently and may duplicate built-in messages.
+
+## Basic cards and optional automations
+
+**Start with [the setup guide](docs/english.md).** The automation blueprints require Home Assistant Core 2026.12 or later. Open the downloaded [offline card builder](tools/card-builder.html) in a browser to generate a dashboard card. The builder, blueprint forms and entity names use Russian labels. The guide explains the key labels in English.
+
+The [event blueprint](blueprints/automation/ramili/event-alert.yaml) handles calls, motion, crying and sound. It verifies the timestamp reported by the camera so that a reconnect is less likely to replay an old alert. For custom delivery, exclude the same event from built-in alerts. A call alert never opens your phone microphone automatically.
+
+> [!WARNING]
+> Keep an independent way to monitor your child. This is a community project and cannot guarantee continuous video, alerts or safe motor operation. Do not expose camera ports to the internet. Cloud-assisted enrollment and phone notifications may require internet access.
+
+The optional integration also includes server code. End calls and remove the Ramili Talk entry before removing its files. Ramili Talk checks for missing profiles at startup and after Marketplace reports a Tuya Local installation. With one or more linked, enabled cameras, the Marketplace installation restores both bundled profiles. File installations restore profiles for linked, enabled cameras only. Back up your edits before updating Tuya Local, which may replace its entire devices folder. Existing files are preserved. Conflicts appear in HA notifications. Without Ramili Talk, restore missing profiles from your installation ZIP. See [security](SECURITY.md), [testing](docs/testing.md), [third-party notices](THIRD_PARTY_NOTICES.md) and [release notes](CHANGELOG.md).

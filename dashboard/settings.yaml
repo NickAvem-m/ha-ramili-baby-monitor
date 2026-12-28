@@ -1,0 +1,367 @@
+# Представление «Видеоняни». Добавьте в views панели после замены примерных ID.
+title: Видеоняни
+path: monitors
+type: sections
+max_columns: 2
+sections:
+- type: grid
+  cards:
+  - type: heading
+    heading: RV100
+    heading_style: title
+    icon: mdi:cctv
+    grid_options:
+      columns: full
+      rows: auto
+    badges:
+    - type: entity
+      entity: sensor.nursery_temperature
+      show_state: true
+      show_icon: true
+      tap_action:
+        action: more-info
+      icon: mdi:thermometer
+    - type: entity
+      entity: sensor.nursery_humidity
+      show_state: true
+      show_icon: true
+      tap_action:
+        action: more-info
+      icon: mdi:water-percent
+  - type: tile
+    entity: switch.nursery_lullaby
+    name: Колыбельная
+    icon: mdi:music-note
+    color: deep-purple
+    tap_action:
+      action: more-info
+    icon_tap_action:
+      action: more-info
+    hold_action:
+      action: more-info
+    features:
+    - type: toggle
+    grid_options:
+      columns: full
+      rows: auto
+    features_position: inline
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+    - entity: select.nursery_melody
+      name: Мелодия
+      icon: mdi:playlist-music
+    - entity: select.nursery_repeat
+      name: Режим воспроизведения
+      icon: mdi:repeat
+    grid_options:
+      columns: full
+      rows: auto
+  - type: tile
+    entity: number.nursery_volume
+    name: Громкость
+    icon: mdi:volume-medium
+    color: teal
+    tap_action:
+      action: more-info
+    icon_tap_action:
+      action: more-info
+    features:
+    - type: numeric-input
+      style: slider
+    features_position: inline
+    grid_options:
+      columns: full
+      rows: auto
+  - type: tile
+    entity: light.nursery_nightlight
+    name: Ночник
+    icon: mdi:lightbulb-night-outline
+    color: amber
+    tap_action:
+      action: none
+    icon_tap_action:
+      action: toggle
+    hold_action:
+      action: none
+    features:
+    - type: light-color
+      controls: hue
+    - type: light-effect
+    grid_options:
+      columns: full
+      rows: auto
+    features_position: bottom
+    state_content:
+    - state
+    card_mod:
+      style: 'hui-card-features[slot="features"] { padding: 0 5px 5px; }
+
+        '
+- type: grid
+  cards:
+  - type: heading
+    heading: VRC400
+    heading_style: title
+    icon: mdi:video-wireless-outline
+    grid_options:
+      columns: full
+      rows: auto
+    badges:
+    - type: entity
+      entity: sensor.portable_temperature
+      icon: mdi:thermometer
+      show_state: true
+      show_icon: true
+      tap_action:
+        action: more-info
+    - type: entity
+      entity: sensor.portable_humidity
+      icon: mdi:water-percent
+      show_state: true
+      show_icon: true
+      tap_action:
+        action: more-info
+  - type: tile
+    entity: switch.portable_lullaby
+    name: Колыбельная
+    icon: mdi:music-note
+    color: deep-purple
+    tap_action:
+      action: more-info
+    icon_tap_action:
+      action: more-info
+    hold_action:
+      action: more-info
+    features:
+    - type: toggle
+    grid_options:
+      columns: full
+      rows: auto
+    features_position: inline
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+    - entity: select.portable_melody
+      name: Мелодия
+      icon: mdi:playlist-music
+    - entity: select.portable_repeat
+      name: Режим воспроизведения
+      icon: mdi:repeat
+    grid_options:
+      columns: full
+      rows: auto
+  - type: tile
+    entity: number.portable_volume
+    name: Громкость
+    icon: mdi:volume-medium
+    color: teal
+    tap_action:
+      action: more-info
+    icon_tap_action:
+      action: more-info
+    features:
+    - type: numeric-input
+      style: slider
+    features_position: inline
+    grid_options:
+      columns: full
+      rows: auto
+  - type: tile
+    entity: light.portable_nightlight
+    name: Ночник
+    icon: mdi:lightbulb-night-outline
+    color: amber
+    tap_action:
+      action: none
+    icon_tap_action:
+      action: toggle
+    hold_action:
+      action: none
+    features:
+    - type: light-color
+      controls: hue
+    - type: light-effect
+    grid_options:
+      columns: full
+      rows: auto
+    features_position: bottom
+    state_content:
+    - state
+    card_mod:
+      style: 'hui-card-features[slot="features"] { padding: 0 5px 5px; }
+
+        '
+- type: grid
+  cards:
+  - type: heading
+    heading: RV100 · Детская
+    heading_style: title
+    icon: mdi:tune-variant
+    grid_options:
+      columns: full
+      rows: auto
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+    - entity: select.nursery_night_vision
+      name: Ночное видение
+      icon: mdi:weather-night
+    - entity: light.nursery_indicator
+      name: Индикатор камеры
+      icon: mdi:led-on
+    - entity: switch.nursery_timestamp
+      name: Время на видео
+      icon: mdi:clock-outline
+    grid_options:
+      columns: full
+      rows: auto
+  - type: heading
+    heading: Обнаружение и оповещения
+    heading_style: subtitle
+    icon: mdi:motion-sensor
+    grid_options:
+      columns: full
+      rows: auto
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+    - entity: switch.nursery_crying
+      name: Реакция на плач
+      icon: mdi:baby-face-outline
+    - entity: switch.nursery_sound
+      name: Реакция на звук
+      icon: mdi:microphone-outline
+    - entity: select.nursery_sound_sensitivity
+      name: Чувствительность к звуку
+      icon: mdi:tune-vertical
+    - type: divider
+    - entity: switch.nursery_motion
+      name: Реакция на движение
+      icon: mdi:motion-sensor
+    - entity: select.nursery_motion_sensitivity
+      name: Чувствительность к движению
+      icon: mdi:tune-vertical
+    - entity: switch.nursery_person_filter
+      name: Фильтр по людям
+      icon: mdi:human
+    - entity: switch.nursery_tracking
+      name: Автослежение
+      icon: mdi:crosshairs-gps
+    grid_options:
+      columns: full
+      rows: auto
+  - type: heading
+    heading: Диагностика
+    heading_style: subtitle
+    icon: mdi:information-outline
+    grid_options:
+      columns: full
+      rows: auto
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+    - entity: binary_sensor.nursery_onvif
+      name: Доступ по ONVIF
+      icon: mdi:video-check-outline
+    - entity: sensor.nursery_sd_status
+      name: Карта памяти
+      icon: mdi:sd
+    grid_options:
+      columns: full
+      rows: auto
+- type: grid
+  cards:
+  - type: heading
+    heading: VRC400 · Переносная
+    heading_style: title
+    icon: mdi:tune-variant
+    grid_options:
+      columns: full
+      rows: auto
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+    - entity: select.portable_night_vision
+      name: Ночное видение
+      icon: mdi:weather-night
+    - entity: light.portable_indicator
+      name: Индикатор камеры
+      icon: mdi:led-on
+    - entity: switch.portable_timestamp
+      name: Время на видео
+      icon: mdi:clock-outline
+    grid_options:
+      columns: full
+      rows: auto
+  - type: heading
+    heading: Обнаружение и оповещения
+    heading_style: subtitle
+    icon: mdi:motion-sensor
+    grid_options:
+      columns: full
+      rows: auto
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+    - entity: switch.portable_crying
+      name: Реакция на плач
+      icon: mdi:baby-face-outline
+    - entity: switch.portable_sound
+      name: Реакция на звук
+      icon: mdi:microphone-outline
+    - entity: select.portable_sound_sensitivity
+      name: Чувствительность к звуку
+      icon: mdi:tune-vertical
+    - type: divider
+    - entity: switch.portable_motion
+      name: Реакция на движение
+      icon: mdi:motion-sensor
+    - entity: select.portable_motion_sensitivity
+      name: Чувствительность к движению
+      icon: mdi:tune-vertical
+    - entity: switch.portable_person_filter
+      name: Фильтр по людям
+      icon: mdi:human
+    grid_options:
+      columns: full
+      rows: auto
+  - type: heading
+    heading: Питание и диагностика
+    heading_style: subtitle
+    icon: mdi:power-plug-outline
+    grid_options:
+      columns: full
+      rows: auto
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+    - entity: sensor.portable_battery
+      name: Заряд батареи
+      icon: mdi:battery
+    - entity: binary_sensor.portable_powered
+      name: Внешнее питание
+      icon: mdi:power-plug
+    - entity: number.portable_threshold
+      name: Порог разряда
+      icon: mdi:battery-alert-variant-outline
+      type: simple-entity
+      tap_action:
+        action: more-info
+    - entity: binary_sensor.portable_onvif
+      name: Доступ по ONVIF
+      icon: mdi:video-check-outline
+    - entity: sensor.portable_sd_status
+      name: Карта памяти
+      icon: mdi:sd
+    grid_options:
+      columns: full
+      rows: auto
