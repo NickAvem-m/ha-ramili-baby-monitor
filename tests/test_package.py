@@ -44,7 +44,10 @@ class Package(unittest.TestCase):
                     params = parse_qs(urlsplit(url).query)
                     self.assertEqual(params["category"], ["integration"])
                     projects.append(params["owner"][0] + "/" + params["repository"][0])
-                self.assertEqual(projects[:2], expected)
+                self.assertEqual(projects, expected)
+                wizard = "https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk"
+                self.assertIn(wizard, text)
+                self.assertGreater(text.index(wizard), text.index("repository=ha-ramili-baby-monitor"))
                 for project in expected:
                     self.assertIn(f"\nhttps://github.com/{project}\n", text)
 

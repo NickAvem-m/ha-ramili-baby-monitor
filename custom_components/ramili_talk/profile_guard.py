@@ -92,8 +92,7 @@ def restore(config_dir, models, *, preview=False):
 
 
 
-# Marketplace installs only the integration directory. The manual installer has
-# already put the selected files in their final locations and omits bundled/.
+# Marketplace ships these blueprints in the integration directory.
 _BLUEPRINTS = (
     "automation/ramili/event-alert.yaml",
     "automation/ramili/low-battery.yaml",
@@ -173,12 +172,11 @@ def prepare(config_dir, install=False):
 
 
 def _restore_installed(config_dir, linked):
-    """Keep both prepared Marketplace profiles available for a later second camera."""
+    """Restore the packaged profiles for enabled camera installations."""
     if not linked:
         return {}
     bundle = Path(config_dir) / "custom_components" / "ramili_talk" / "bundled"
-    # The file installer can contain a single model. Only its linked profiles
-    # were requested. Marketplace prepares both models in one confirmation.
+    # Without a bundle, only the explicitly linked models are managed.
     managed = bundle.is_dir() and not bundle.is_symlink()
     return restore(config_dir, _DIGEST if managed else linked)
 
@@ -201,7 +199,7 @@ def _linked(hass, entry):
 
 _MESSAGES = {
     "integration": "Проверьте установку Tuya Local и наличие папки devices.",
-    "reference": "Загрузите «Видеоняни Ramili» заново через Marketplace или восстановите папку ramili_talk/profiles из установочного ZIP.",
+    "reference": "Загрузите «Видеоняни Ramili» заново через Marketplace.",
     "access": "Проверьте файл и права на папку tuya_local/devices.",
     "conflict": "Файл отличается от комплекта. Он сохранён без изменений. Сравните обе версии.",
     "setup": "Профиль на месте. Проверьте ошибку подключения камеры в Tuya Local.",

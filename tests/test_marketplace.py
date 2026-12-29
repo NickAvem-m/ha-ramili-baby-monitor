@@ -78,6 +78,12 @@ class Marketplace(unittest.TestCase):
             self.assertEqual((self.talk / "profiles" / profile).read_bytes(),
                              (ROOT / "profiles" / profile).read_bytes())
 
+    def test_pip_license_in_marketplace(self):
+        notice = (ROOT / "LICENSE").read_text(encoding="utf-8")
+        self.assertIn("Copyright (c)", notice)
+        pip = (self.talk / "ramili-pip.js").read_text(encoding="utf-8")
+        self.assertTrue(pip.startswith("/*\n" + notice + "*/\n"))
+
     def test_preview_confirmation_and_repeat(self):
         state, names = guard.prepare(self.root)
         self.assertEqual(state, "prepare")

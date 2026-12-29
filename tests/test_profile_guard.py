@@ -1,14 +1,14 @@
-"""Offline checks with the actual installer payload and disposable directories."""
+"""Check profile recovery in a disposable Marketplace installation."""
 
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
+import shutil
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
-from zipfile import ZipFile
 
-from tools.build_install import ROOT, build_install
+ROOT = Path(__file__).resolve().parents[1]
 
 spec = spec_from_file_location(
     "profile_guard", ROOT / "custom_components/ramili_talk/profile_guard.py"
@@ -43,15 +43,15 @@ class Recovery(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
-        archive = self.root / "install.zip"
-        build_install(archive)
-        with ZipFile(archive) as kit:
-            kit.extractall(self.root)
         components = self.root / "custom_components"
-        self.ref = components / "ramili_talk/profiles"
+        component = components / "ramili_talk"
+        shutil.copytree(ROOT / "custom_components" / "ramili_talk", component)
+        self.ref = component / "profiles"
         self.dest = components / "tuya_local/devices"
+        self.dest.mkdir(parents=True)
         self.manifest = self.dest.parent / "manifest.json"
         self.manifest.write_text('{"domain":"tuya_local"}')
+        self.assertEqual(guard.prepare(self.root, install=True), ("ready", ""))
         self.rv = self.dest / "ramili_rv100.yaml"
         self.vrc = self.dest / "ramili_vrc400.yaml"
 
