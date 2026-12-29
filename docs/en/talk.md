@@ -12,14 +12,14 @@ Talkback sends your microphone audio to the selected camera’s speaker. Use the
 
 ## Link to Smart Life
 
-1. On a computer, sign in to HA as an administrator. Expand **Talk and lullabies** under the video on the [monitor card](dashboard.md) or use the [standalone card](#standalone-card). The microphone over the video cannot display the QR code. If **Talk** is active, skip pairing.
+1. On a computer, sign in to HA as an administrator. Under **[Ramili settings](dashboard.md#ramili-settings) → Talkback**, expand the camera’s controls. Pairing is also available under **Talk and lullabies** below the video and on the [standalone card](#standalone-card). The microphone over the video cannot display the QR code. If **Talk** is active, skip pairing.
 2. Select your account region, **Europe · EU** or **Europe · WE**. Choose **Link to Smart Life** and leave the page open.
 3. On the phone, use **Smart Life → + → Scan**. Scan the code on the computer, check the sign-in request and confirm. Keep the code private and request a new one if it expires.
 4. Wait for **Talk** to become available. Refresh other open HA views.
 
 ![Choose a Smart Life region and link the cameras](../../assets/en/enroll.png)
 
-Open **Settings → Devices & services → Ramili Baby Monitor → Configure → Checks and tests**. A check beside **Smart Life** means HA has saved the talkback settings for that camera. Repeat pairing from the dashboard if needed.
+Open **Ramili settings → Checks and tests**. A check beside **Smart Life** means HA has saved the talkback settings for that camera. Repeat pairing from the dashboard if needed.
 
 ## Talkback volume
 

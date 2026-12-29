@@ -9,6 +9,7 @@ Check each camera separately. Keep another way to monitor your child. Before usi
 | Check | Expected result |
 |---|---|
 | Open **Ramili Baby Monitor → Configure → Checks and tests** | ONVIF, Tuya Local and Profile show checks. Smart Life shows a check if paired. Verify live video and talkback separately |
+| At the bottom of the **Settings** card, open **[Ramili settings](dashboard.md#ramili-settings) → Notifications**, select an event and tap **Preview** | The draft appears without sending anything. **Back** returns to the event list and **All settings** opens the menu |
 | Inspect **⋮ → Reconfigure → Edit assignment** and close without saving | The video and speaker refer to the same camera |
 | [Open and close the video](start.md) twice | Frames update both times |
 | [Open the Settings card](dashboard.md#camera-settings) | Temperature, humidity, night light and music controls appear. VRC400 power status matches its cable |
@@ -26,13 +27,13 @@ Check each camera separately. Keep another way to monitor your child. Before usi
 | Inspect **Alerts and calls** | One entry per phone and an option for all selected phones |
 | Check home-only delivery | HA shows correct presence under **People** and the intended owner is linked to each phone |
 | Open **Checks and tests → Who would receive an alert now?** | Recipients and speech match the selected events. This sends nothing |
-| From **Test notification**, select **← All settings** and press **Continue** | The menu opens without sending |
+| Under **Ramili settings → Checks and tests → Test notification**, tap **All settings** | The menu opens without sending |
 | [Send one agreed test](recipients.md#test-one-phone) | Only the chosen phone receives it, even with automatic delivery off |
 | With permission, [test speech on Android](recipients.md#speech-language) | The phone speaks in the chosen language. Alarm volume may be audible on vibrate. Written messages follow the server language |
 | [Choose one phone](recipients.md) and press the physical call button | One alert names the right camera. If speech is enabled HA sends speech first. Ending the call produces no second alert |
 | On Android or iPhone, tap the call alert | The camera opens over the [selected dashboard](recipients.md#notification-appearance). The microphone stays off. For a test with a link, choose a camera event instead of plain text |
 | As an administrator, open **Event log** at the bottom of **Settings** | The log shows recent events for the displayed cameras, up to 50 since startup. Check actual delivery on the phone |
-| At the next discharge, compare VRC400 warnings with [the thresholds](recipients.md#low-battery-on-vrc400) | One warning per downward crossing while unplugged. Crossing both levels in the same report produces a single warning |
+| At the next discharge, compare VRC400 warnings with [the thresholds](recipients.md#low-battery-on-vrc400) | Each threshold has independent recipients and speech. Crossing both levels in the same reading uses only the critical rule |
 
 Restore your usual delivery mode and [check for duplicates](recipients.md#avoid-duplicates). With [automation blueprints](notifications.md), compare the event, automation trace and message on the phone.
 

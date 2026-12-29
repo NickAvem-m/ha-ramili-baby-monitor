@@ -16,6 +16,14 @@ EVENTS = {
     "cry": ("Плач", "Crying"),
     "sound": ("Звук", "Sound"),
     "battery": ("Низкий заряд VRC400", "Low battery on VRC400"),
+    "critical": ("Критический заряд VRC400 · 10 %", "Critical battery on VRC400 · 10%"),
+}
+BATTERY_KINDS = ("battery", "critical")
+MEDIA_KINDS = ("ring", "cry", "motion", "sound")
+ALERTS = {
+    **EVENTS,
+    "connectivity": ("Связь, видео и питание", "Connection, video and power"),
+    "climate": ("Микроклимат", "Temperature and humidity"),
 }
 OFF, HOME, ALL = "Выключено", "Только дома", "Все"
 NO_OWNER = "none"
@@ -265,11 +273,11 @@ def _event_text(kind, name, message, en):
     if kind == "ring":
         header = "Call" if en else "Вызов"
         return f"{header} · {name}", _MESSAGES[kind][en], f"{header}. {name}."
-    if kind == "battery":
+    if kind in BATTERY_KINDS:
         header = "Low battery" if en else "Низкий заряд"
         match = re.search(r"([0-9]{1,3}) *%", message)
         level = int(match[1]) if match else None
-        if level is not None and level <= 10:
+        if kind == "critical" or (level is not None and level <= 10):
             header = "Battery critical" if en else "Критический заряд"
         if en:
             message = (f"{level}% remaining. " if level is not None else "") + "Connect the charger."
@@ -311,15 +319,16 @@ def default_channel(hass, prefs=None):
 
 def _android_data(kind, model, tag, prefs, channel):
     data = {"priority": "high", "tag": tag, "clickAction": _click_path(prefs, model)}
-    if kind in _ICONS:
-        icon, color = _ICONS[kind]
-        data.update(notification_icon=icon, color=color, icon_url=f"/ramili_talk/icons/{kind}.png")
+    artwork = "battery" if kind == "critical" else kind
+    if artwork in _ICONS:
+        icon, color = _ICONS[artwork]
+        data.update(notification_icon=icon, color=color, icon_url=f"/ramili_talk/icons/{artwork}.png")
     if kind == "ring":
         data.update(channel="alarm_stream", importance="high", ttl=0,
                     vibrationPattern="0, 900", alert_once=True)
     else:
         data.update(channel=channel,
-                    group="ramili", ttl=300 if kind == "battery" else 60)
+                    group="ramili", ttl=300 if kind in BATTERY_KINDS else 60)
     if valid_channel(channel := prefs.get("android_channels", {}).get(kind)):
         data["channel"] = channel
     if (importance := prefs.get("android_importance", {}).get(kind)) in ANDROID_IMPORTANCE:
@@ -366,16 +375,16 @@ def _payload(hass, registry, phone, kind, model, tag, prefs):
 async def test_event(hass, registry, prefs, phone, kind, model):
     """Exercise the saved channel and link on exactly one verified Companion device."""
     target = _destination(phone, ALL, registry, hass.states)
-    if not target or kind not in EVENTS or not valid_slot(model):
+    if not target or kind not in ALERTS or not valid_slot(model):
         return False
     tag = "ramili_test_" + uuid4().hex
-    route, data = _payload(hass, registry, phone, kind, model, tag, prefs)
+    route, data = _payload(hass, registry, phone, kind, model, tag, event_preferences(prefs, kind))
     if not route:
         # A plain notification would misleadingly report a successful route test.
         return False
     en = not russian(hass.config.language)
     label = "Test" if en else "Тест"
-    title = f"{label} · {camera_name(prefs, model)} · {EVENTS[kind][en]}"
+    title = f"{label} · {camera_name(prefs, model)} · {ALERTS[kind][en]}"
     message = "Tap to open the camera." if en else "Нажмите, чтобы открыть камеру."
     return bool(await _notify(hass, target, title, message, route=route, data=data))
 
@@ -409,7 +418,7 @@ def suppressed(prefs, phone, kind, model, sent, *, now=None):
         return "disabled"
     if kind not in QUIET_KINDS:
         return None
-    schedule = prefs.get("quiet_hours")
+    schedule = None if kind in prefs.get("ignore_quiet_hours", ()) else prefs.get("quiet_hours")
     until = rules.get("pause_until", 0)
     if until or schedule:
         now = now or local_now()
@@ -424,24 +433,74 @@ def suppressed(prefs, phone, kind, model, sent, *, now=None):
     return None
 
 
+def event_preferences(prefs, kind):
+    """Expand the old shared battery rule before editing either threshold.
+
+    Never mutate the entry on load. The first save of either rule preserves
+    the old route on the other one, including opt-outs and iOS consent.
+    """
+    if kind not in BATTERY_KINDS or prefs.get("split_battery"):
+        return prefs
+    copy = {**prefs, "split_battery": True}
+    for key in ("kinds", "voice_kinds", "ios_critical", "limited_audiences"):
+        values = prefs.get(key, ())
+        if "battery" in values and "critical" not in values:
+            copy[key] = [*values, "critical"]
+    for key in ("android_channels", "android_importance", "ios_levels", "ios_sounds", "voice_streams"):
+        values = prefs.get(key, {})
+        if "battery" in values and "critical" not in values:
+            copy[key] = {**values, "critical": values["battery"]}
+    if "phone_rules" in prefs:
+        rules = {}
+        for ref, row in prefs["phone_rules"].items():
+            rules[ref] = dict(row)
+            for key in ("muted", "silent"):
+                values = row.get(key, ())
+                if "battery" in values and "critical" not in values:
+                    rules[ref][key] = [*values, "critical"]
+        copy["phone_rules"] = rules
+    return copy
+
+
+def alert_enabled(prefs, kind):
+    if kind in MONITOR_KINDS:
+        return kind not in prefs.get("disabled_monitors", ())
+    return kind in prefs.get("kinds", ())
+
+
+def voice_mode(prefs, kind):
+    if kind not in prefs.get("voice_kinds", ()):
+        return "off"
+    return prefs.get("voice_streams", {}).get(kind, prefs.get("voice_stream", "music_stream"))
+
+
+def attachment_enabled(status, kind, name):
+    return status.get("event_attachments", {}).get(kind, {}).get(name, status.get(name, False))
+
+
 def has_voice(prefs, phone, kind):
     return (kind in prefs.get("voice_kinds", ())
             and kind not in phone_settings(prefs, phone).get("silent", ()))
 
 
-async def push_monitor(hass, registry, prefs, selection, kind, title, message, *, model, tag=None):
-    """Optional monitor notices share the recipient switch. No voice or critical sound."""
-    if kind not in MONITOR_KINDS or not valid_slot(model):
+async def push_monitor(hass, registry, prefs, selection, kind, title, message, *, model, tag=None,
+                       phrases=None):
+    """Monitoring requires camera-side opt-in and its own delivery permission."""
+    if kind not in MONITOR_KINDS or not valid_slot(model) or not alert_enabled(prefs, kind):
         return
-    title = f"{title} · {camera_name(prefs, model)}"
+    name = camera_name(prefs, model)
+    title = f"{title} · {name}"
     tag = tag or f"ramili_{model.lower()}_{kind}"
-    await _dispatch(hass, registry, prefs, selection, kind, title, message, model, tag)
+    speech = tuple(f"{name}. {text}" for text in phrases) if phrases else None
+    await _dispatch(hass, registry, prefs, selection, kind, title, message, model, tag, speech=speech)
 
 
 async def push(hass, registry, prefs, selection, kind, title, message, *, model=None, tag=None,
                sent=None, extras=None):
     """Send at most one visible notification per phone, even after a timeout."""
-    if kind not in EVENTS or kind not in prefs.get("kinds", ()):
+    if kind == "critical":
+        prefs = event_preferences(prefs, kind)
+    if kind not in EVENTS or not alert_enabled(prefs, kind):
         return
     model = model or title.rpartition(" · ")[2]
     speech = (message, message)
@@ -474,7 +533,7 @@ async def _dispatch(hass, registry, prefs, selection, kind, title, message, mode
         voice = speech is not None and has_voice(prefs, phone, kind)
         if voice:
             spoken = speech[_english_speech(hass, prefs, phone)]
-        stream = prefs.get("voice_stream", "music_stream")
+        stream = voice_mode(prefs, kind)
         if voice and kind == "ring":
             # Never delay a call more than three seconds for a slow TTS request.
             loop = asyncio.get_running_loop()

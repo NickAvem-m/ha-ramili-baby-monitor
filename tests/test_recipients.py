@@ -189,7 +189,7 @@ class Push(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_only_enabled_known_events_go_to_the_chosen_phone(self):
-        self.assertEqual(set(recipients.EVENTS), {"ring", "motion", "sound", "cry", "battery"})
+        self.assertEqual(set(recipients.EVENTS), {"ring", "motion", "sound", "cry", "battery", "critical"})
         await self.push("motion")
         self.prefs["kinds"].append("missed")
         await self.push("missed")

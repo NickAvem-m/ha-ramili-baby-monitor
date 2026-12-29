@@ -81,6 +81,7 @@
         "description": "{status}",
         "menu_options": {
           "phones": "Phones and names",
+          "by_event": "By event",
           "events": "Events",
           "phone": "Individual phone settings",
           "appearance": "Notification appearance",
@@ -199,15 +200,17 @@
       },
       "monitor_attachments": {
         "title": "Snapshots and buttons · {camera}",
-        "description": "For calls, motion, crying and sound on Android and iOS.",
+        "description": "Defaults for calls, motion, crying and sound. Individual choices under By event take priority.",
         "data": {
           "snapshots": "Snapshot in notifications",
           "actions": "Notification buttons",
-          "navigation": "Action"
+          "navigation": "Action",
+          "reset": "Apply these two settings to all four events"
         },
         "data_description": {
           "snapshots": "Android and iOS fetch a live frame when the notification arrives. The image may appear on the lock screen.",
-          "actions": "Open the camera, turn on the night light or pause motion and sound alerts on this phone for 15 minutes."
+          "actions": "Open the camera, turn on the night light or pause motion and sound alerts on this phone for 15 minutes.",
+          "reset": "Replaces individual snapshot and button choices for this camera."
         },
         "submit": "Continue"
       },
@@ -251,6 +254,13 @@
             "data": {
               "battery": "Channel",
               "battery_level": "Importance"
+            }
+          },
+          "event_critical": {
+            "name": "Critical battery · 10%",
+            "data": {
+              "critical": "Channel",
+              "critical_level": "Importance"
             }
           }
         },
@@ -297,6 +307,13 @@
               "battery": "Sound",
               "battery_level": "Priority"
             }
+          },
+          "event_critical": {
+            "name": "Critical battery · 10%",
+            "data": {
+              "critical": "Sound",
+              "critical_level": "Priority"
+            }
           }
         },
         "submit": "Continue"
@@ -312,7 +329,7 @@
       },
       "voice": {
         "title": "Voice on Android",
-        "description": "Select events to announce. Clear all events to turn speech off. Alarm volume may be audible in vibrate mode. Choose a language under Individual phone settings.",
+        "description": "Saving applies one volume stream to the selected camera alerts. To choose a separate stream for each alert, use By event. Speech can play even in silent mode.",
         "data": {
           "voice_kinds": "Events to announce",
           "voice_stream": "Phone volume",
@@ -322,7 +339,7 @@
       },
       "quiet": {
         "title": "Quiet hours and repeats",
-        "description": "Quiet hours pause motion and sound alerts on all phones in Home Assistant local time. Repeat limits apply all day per camera and phone. Zero keeps the built-in duplicate protection. Calls, crying and battery alerts are unaffected.",
+        "description": "Quiet hours pause motion and sound alerts using Home Assistant time. Exempt individual events under By event. Repeat intervals apply all day per camera and phone. Zero keeps standard duplicate prevention.",
         "data": {
           "enabled": "Enable quiet hours",
           "start": "Start",
@@ -366,7 +383,7 @@
           "navigation": "Action"
         },
         "data_description": {
-          "battery": "Leave blank to use the camera threshold. Enable low battery in Notifications → Events. The critical alert applies at 10%.",
+          "battery": "Leave blank for the camera threshold. Set recipients separately for low battery and 10% in Notifications → By event.",
           "frozen": "Compare frames and report an unchanging image. This can increase battery use."
         },
         "submit": "Continue"
@@ -456,7 +473,8 @@
           "phones": "Phones and names",
           "notifications": "← Back",
           "readiness": "← Back",
-          "init": "← All settings"
+          "init": "← All settings",
+          "by_event": "← Back"
         }
       },
       "no_target": {
@@ -503,6 +521,223 @@
           "readiness": "← Back",
           "init": "← All settings"
         }
+      },
+      "by_event": {
+        "title": "Notifications by event",
+        "description": "{status}\n\nChoose an event. Only phones selected for that event and allowed by the active Alerts and calls mode can receive notifications.",
+        "menu_options": {
+          "event_ring": "Call button",
+          "event_cry": "Crying",
+          "event_motion": "Motion",
+          "event_sound": "Sound",
+          "event_battery": "Low battery",
+          "event_critical": "Critical battery · 10%",
+          "event_connectivity": "Connection, video and power",
+          "event_climate": "Temperature and humidity",
+          "notifications": "← Back",
+          "init": "← All settings"
+        }
+      },
+      "event_ring": {
+        "title": "Call button",
+        "description": "When someone presses the call button on the camera. The parent monitor can still ring if phone alerts are off.",
+        "data": {
+          "enabled": "Send notifications",
+          "phones": "Recipients",
+          "channel": "Android channel",
+          "importance": "Android importance",
+          "voice": "Speech on Android",
+          "ios_level": "iPhone priority",
+          "ios_sound": "iPhone sound",
+          "snapshots": "Include snapshots from",
+          "actions": "Show buttons for",
+          "navigation": "Action"
+        },
+        "data_description": {
+          "phones": "The active recipient mode and individual phone settings still apply.",
+          "importance": "Applies to new channels. Change existing channels on the phone.",
+          "voice": "Speech is separate from the notification sound. Media and alarm audio may play in silent mode. Choose Off for notification sound only.",
+          "ios_sound": "Use default, none or the name of a .caf, .wav or .aiff file on the iPhone.",
+          "snapshots": "The phone may show the live image on the lock screen.",
+          "actions": "Open the camera, turn on the night light or pause motion and sound alerts on this phone for 15 minutes."
+        },
+        "submit": "Continue"
+      },
+      "event_cry": {
+        "title": "Crying",
+        "description": "When a camera detects crying. Enable crying detection on the camera card.",
+        "data": {
+          "enabled": "Send notifications",
+          "phones": "Recipients",
+          "channel": "Android channel",
+          "importance": "Android importance",
+          "voice": "Speech on Android",
+          "ios_level": "iPhone priority",
+          "ios_sound": "iPhone sound",
+          "snapshots": "Include snapshots from",
+          "actions": "Show buttons for",
+          "navigation": "Action"
+        },
+        "data_description": {
+          "phones": "The active recipient mode and individual phone settings still apply.",
+          "importance": "Applies to new channels. Change existing channels on the phone.",
+          "voice": "Speech is separate from the notification sound. Media and alarm audio may play in silent mode. Choose Off for notification sound only.",
+          "ios_sound": "Use default, none or the name of a .caf, .wav or .aiff file on the iPhone.",
+          "snapshots": "The phone may show the live image on the lock screen.",
+          "actions": "Open the camera, turn on the night light or pause motion and sound alerts on this phone for 15 minutes."
+        },
+        "submit": "Continue"
+      },
+      "event_motion": {
+        "title": "Motion",
+        "description": "When a camera detects motion. Enable motion detection on the camera card.",
+        "data": {
+          "enabled": "Send notifications",
+          "phones": "Recipients",
+          "channel": "Android channel",
+          "importance": "Android importance",
+          "voice": "Speech on Android",
+          "ios_level": "iPhone priority",
+          "ios_sound": "iPhone sound",
+          "night": "Respect quiet hours",
+          "repeat": "Minimum time between alerts",
+          "snapshots": "Include snapshots from",
+          "actions": "Show buttons for",
+          "navigation": "Action"
+        },
+        "data_description": {
+          "phones": "The active recipient mode and individual phone settings still apply.",
+          "importance": "Applies to new channels. Change existing channels on the phone.",
+          "voice": "Speech is separate from the notification sound. Media and alarm audio may play in silent mode. Choose Off for notification sound only.",
+          "ios_sound": "Use default, none or the name of a .caf, .wav or .aiff file on the iPhone.",
+          "night": "Set the schedule under Quiet hours and repeats.",
+          "repeat": "Zero keeps standard duplicate prevention.",
+          "snapshots": "The phone may show the live image on the lock screen.",
+          "actions": "Open the camera, turn on the night light or pause motion and sound alerts on this phone for 15 minutes."
+        },
+        "submit": "Continue"
+      },
+      "event_sound": {
+        "title": "Sound",
+        "description": "When a camera detects sound. Adjust sensitivity on the camera card.",
+        "data": {
+          "enabled": "Send notifications",
+          "phones": "Recipients",
+          "channel": "Android channel",
+          "importance": "Android importance",
+          "voice": "Speech on Android",
+          "ios_level": "iPhone priority",
+          "ios_sound": "iPhone sound",
+          "night": "Respect quiet hours",
+          "repeat": "Minimum time between alerts",
+          "snapshots": "Include snapshots from",
+          "actions": "Show buttons for",
+          "navigation": "Action"
+        },
+        "data_description": {
+          "phones": "The active recipient mode and individual phone settings still apply.",
+          "importance": "Applies to new channels. Change existing channels on the phone.",
+          "voice": "Speech is separate from the notification sound. Media and alarm audio may play in silent mode. Choose Off for notification sound only.",
+          "ios_sound": "Use default, none or the name of a .caf, .wav or .aiff file on the iPhone.",
+          "night": "Set the schedule under Quiet hours and repeats.",
+          "repeat": "Zero keeps standard duplicate prevention.",
+          "snapshots": "The phone may show the live image on the lock screen.",
+          "actions": "Open the camera, turn on the night light or pause motion and sound alerts on this phone for 15 minutes."
+        },
+        "submit": "Continue"
+      },
+      "event_battery": {
+        "title": "Low battery",
+        "description": "When a VRC400 reaches its low battery threshold. Set a custom threshold under Connection and power. The 10% alert has its own settings.",
+        "data": {
+          "enabled": "Send notifications",
+          "phones": "Recipients",
+          "channel": "Android channel",
+          "importance": "Android importance",
+          "voice": "Speech on Android",
+          "ios_level": "iPhone priority",
+          "ios_sound": "iPhone sound",
+          "navigation": "Action"
+        },
+        "data_description": {
+          "phones": "The active recipient mode and individual phone settings still apply.",
+          "importance": "Applies to new channels. Change existing channels on the phone.",
+          "voice": "Speech is separate from the notification sound. Media and alarm audio may play in silent mode. Choose Off for notification sound only.",
+          "ios_sound": "Use default, none or the name of a .caf, .wav or .aiff file on the iPhone."
+        },
+        "submit": "Continue"
+      },
+      "event_critical": {
+        "title": "Critical battery · 10%",
+        "description": "When a VRC400 drops to 10% or less. If both thresholds are crossed at once, only this alert applies.",
+        "data": {
+          "enabled": "Send notifications",
+          "phones": "Recipients",
+          "channel": "Android channel",
+          "importance": "Android importance",
+          "voice": "Speech on Android",
+          "ios_level": "iPhone priority",
+          "ios_sound": "iPhone sound",
+          "navigation": "Action"
+        },
+        "data_description": {
+          "phones": "The active recipient mode and individual phone settings still apply.",
+          "importance": "Applies to new channels. Change existing channels on the phone.",
+          "voice": "Speech is separate from the notification sound. Media and alarm audio may play in silent mode. Choose Off for notification sound only.",
+          "ios_sound": "Use default, none or the name of a .caf, .wav or .aiff file on the iPhone."
+        },
+        "submit": "Continue"
+      },
+      "event_connectivity": {
+        "title": "Connection, video and power",
+        "description": "Covers problems and recovery. Select checks and delays for each camera under Connection and power.",
+        "data": {
+          "enabled": "Send notifications",
+          "phones": "Recipients",
+          "channel": "Android channel",
+          "importance": "Android importance",
+          "voice": "Speech on Android",
+          "ios_level": "iPhone priority",
+          "ios_sound": "iPhone sound",
+          "navigation": "Action"
+        },
+        "data_description": {
+          "phones": "The active recipient mode and individual phone settings still apply.",
+          "importance": "Applies to new channels. Change existing channels on the phone.",
+          "voice": "Speech is separate from the notification sound. Media and alarm audio may play in silent mode. Choose Off for notification sound only.",
+          "ios_sound": "Use default, none or the name of a .caf, .wav or .aiff file on the iPhone."
+        },
+        "submit": "Continue"
+      },
+      "event_climate": {
+        "title": "Temperature and humidity",
+        "description": "When temperature or humidity leaves the selected range or returns to normal. Enable checks and set limits for each camera.",
+        "data": {
+          "enabled": "Send notifications",
+          "phones": "Recipients",
+          "channel": "Android channel",
+          "importance": "Android importance",
+          "voice": "Speech on Android",
+          "ios_level": "iPhone priority",
+          "ios_sound": "iPhone sound",
+          "navigation": "Action"
+        },
+        "data_description": {
+          "phones": "The active recipient mode and individual phone settings still apply.",
+          "importance": "Applies to new channels. Change existing channels on the phone.",
+          "voice": "Speech is separate from the notification sound. Media and alarm audio may play in silent mode. Choose Off for notification sound only.",
+          "ios_sound": "Use default, none or the name of a .caf, .wav or .aiff file on the iPhone."
+        },
+        "submit": "Continue"
+      },
+      "confirm_event_critical": {
+        "title": "Critical alerts on iOS",
+        "description": "**{events}**\n\nThese events can sound in Silent mode or during Focus on all selected iPhones with critical alerts enabled. This includes tests.",
+        "data": {
+          "confirm": "Allow critical alerts for these events",
+          "navigation": "Action"
+        },
+        "submit": "Continue"
       }
     },
     "error": {
@@ -522,7 +757,8 @@
       "confirm_critical": "Confirm before enabling critical alerts.",
       "same_time": "Choose different start and end times.",
       "invalid_time": "Enter a time in HH:MM format.",
-      "invalid_interval": "Enter a whole number from 0 to 3600 seconds."
+      "invalid_interval": "Enter a whole number from 0 to 3600 seconds.",
+      "missing_recipient": "Select at least one recipient or turn off this alert."
     },
     "abort": {
       "no_phones": "No phones found. Sign in to this server in Home Assistant Companion and enable the phone's notification entity.",

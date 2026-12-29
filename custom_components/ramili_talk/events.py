@@ -151,7 +151,9 @@ def setup_events(hass, entry, deliver):
             level = _low_battery(old.state, new.state, value("powered"), threshold)
             if level is None:
                 return
-            title = "Низкий заряд"
+            if level <= 10:
+                kind = "critical"
+            title = "Критический заряд" if kind == "critical" else "Низкий заряд"
             message = f"Осталось {level} %. Подключите камеру к питанию."
         else:
             if kind != "ring" and value(f"enabled_{kind}") != "on":

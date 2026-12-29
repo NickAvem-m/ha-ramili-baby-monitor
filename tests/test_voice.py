@@ -63,6 +63,60 @@ class Voice(unittest.IsolatedAsyncioTestCase):
     async def try_phone(self, phone, kind="voice", stream="music_stream"):
         return await recipients.send_test(self.hass, self.directory, phone, kind, stream)
 
+    async def test_low_and_critical_battery_have_independent_android_routes(self):
+        self.prefs.update(
+            kinds=["battery"], voice_kinds=["battery"], android_channels={"battery": "Old"},
+            phone_rules={"phone_2": {"entry": "entry_2", "muted": ["battery"]}},
+        )
+        await self.push(kind="critical", model="VRC400", message="10%")
+        visible, speech = [call.kwargs for call in self.companion.await_args_list]
+        self.assertEqual(visible["target"], ["route_1"])
+        self.assertEqual(visible["data"]["channel"], "Old")
+        self.assertEqual(speech["data"]["media_stream"], "alarm_stream")
+        self.assertNotIn("split_battery", self.prefs)
+        self.prefs.update(
+            split_battery=True, kinds=["battery", "critical"], voice_kinds=["critical"],
+            voice_streams={"critical": "music_stream"},
+            android_channels={"battery": "Battery", "critical": "Urgent"},
+            android_importance={"battery": "low", "critical": "high"},
+            phone_rules={"phone_1": {"entry": "entry_1", "muted": ["critical"]},
+                         "phone_2": {"entry": "entry_2", "muted": ["battery"]}},
+        )
+        self.companion.reset_mock()
+        await self.push(kind="battery", model="VRC400", message="25%")
+        await self.push(kind="critical", model="VRC400", message="10%")
+        low, high, speech = [call.kwargs for call in self.companion.await_args_list]
+        for message, target, channel, importance in (
+            (low, "route_1", "Battery", "low"), (high, "route_2", "Urgent", "high")
+        ):
+            self.assertEqual(message["target"], [target])
+            data = message["data"]
+            self.assertEqual(data["channel"], channel)
+            self.assertEqual(data["importance"], importance)
+            self.assertEqual(data["ttl"], 300)
+            self.assertEqual(data["icon_url"], "/ramili_talk/icons/battery.png")
+        self.assertNotEqual(low["data"]["tag"], high["data"]["tag"])
+        self.assertEqual(speech["target"], ["route_2"])
+        self.assertNotIn("media_stream", speech["data"])  # Companion defaults to media.
+
+    async def test_monitor_off_and_per_phone_voice_are_respected(self):
+        self.prefs.update(
+            disabled_monitors=["connectivity"], voice_kinds=["climate"],
+            voice_streams={"climate": "music_stream"},
+            phone_rules={"phone_1": {"entry": "entry_1", "voice_language": "en"},
+                         "phone_2": {"entry": "entry_2", "silent": ["climate"]}},
+        )
+        for kind in ("connectivity", "climate"):
+            await recipients.push_monitor(
+                self.hass, self.directory, self.prefs, lambda: recipients.ALL, kind, "Title", "Body",
+                model="RV100", phrases=("Температура", "Temperature"),
+            )
+        self.assertEqual(self.companion.await_count, 3)
+        spoken, = (c.kwargs for c in self.companion.await_args_list if c.kwargs["message"] == "TTS")
+        self.assertEqual(spoken["target"], ["route_1"])
+        self.assertNotIn("media_stream", spoken["data"])  # Companion defaults to media.
+        self.assertEqual(spoken["data"]["tts_text"], "RV100. Temperature")
+
     async def test_only_selected_android_at_home_call_speaks_first(self):
         self.directory.get("person.example_2").state = "not_home"
         self.directory.phones.append(self.one)

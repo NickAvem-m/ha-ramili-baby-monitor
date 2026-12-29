@@ -12,7 +12,7 @@ After adding cameras, choose phones in Ramili Baby Monitor. The recipient select
 
 ## Select devices
 
-End talkback or pairing. As an administrator open **Settings → Devices & services → Ramili Baby Monitor → Configure → Notifications → Phones and names**. Select the devices and choose **Continue**.
+End talkback or pairing. As an administrator, open **[Ramili settings](dashboard.md#ramili-settings) → Notifications → Phones and names** at the bottom of the **Settings** card. Select the devices and tap **Continue**. The screenshots below show the built-in HA forms under **Settings → Devices & services → Ramili Baby Monitor → Configure → Notifications**.
 
 | Notifications | Phones and names |
 |---|---|
@@ -20,20 +20,20 @@ End talkback or pairing. As an administrator open **Settings → Devices & servi
 
 For each phone set **Display name** to a unique short label of 1–32 characters. Under **Person for home-only delivery**, select the owner. Phones with **No presence check** are skipped in home-only mode.
 
-On first setup, **Events** opens after the last phone. Choose at least one event for all cameras. To receive calls alone, select only **Call button**. Leave **Action** at **Save**, press **Continue** and [enable delivery on the dashboard](#delivery-mode).
+On first setup, **Events** opens after the last phone. Choose at least one event for all cameras. To receive calls alone, select only **Call button**. Tap **Save** and [enable delivery](#delivery-mode). In the built-in HA form, leave **Action** at **Save** and press **Continue**.
 
 | Phone and owner | Events |
 |---|---|
 | ![Name and presence](../../assets/en/owner.png) | ![Events for all cameras](../../assets/en/events.png) |
 
-Change events later under **Notifications → Events** without re-entering the phones. Clearing an event also disables speech for that event.
+To change recipients or sound, open **Ramili settings → Notifications** and [choose an event](alerts-settings.md#choose-an-event). For the shared checklist, open **Edit multiple events → Events**.
 
 > [!IMPORTANT]
-> **Motion, Crying and Sound** on the camera card also control detection and alerts on the parent monitor. Changes sync in both directions. To silence one event on phones alone, clear it under **Notifications → Events**.
+> **Motion, Crying and Sound** on the camera card also control detection and alerts on the parent monitor. Changes sync in both directions. To silence one event on phones alone, open that event and turn off **Send notifications**.
 
 ## Notification appearance
 
-Under **Configure → Notifications → Notification appearance**, enter camera names. Use the pencil if **Camera names** appears. Use up to 40 letters, digits, spaces or hyphens. The dashboard, messages and speech use this name or the model if blank.
+Under **Ramili settings → Notifications → Notification appearance**, enter camera names. In the built-in HA form, use the pencil to edit **Camera names**. Use up to 40 letters, digits, spaces or hyphens. The dashboard, messages and speech use this name or the model if blank.
 
 Select **Dashboard and view**. All recipients need access to this view and the camera. The list refreshes when the form opens. The default is `/lovelace/0`.
 
@@ -47,7 +47,7 @@ Tap a camera alert on Android or iPhone to open the standard player above that v
 
 ## Delivery mode
 
-Refresh the dashboard and open **Alerts and calls** above the video.
+Open **Ramili settings → Notifications → Alerts and calls**. Choose a mode and tap **Save**. The same choice is available above the video on the **Monitor** card.
 
 ![Recipient selection](../../assets/en/recipients.png)
 
@@ -58,21 +58,21 @@ Refresh the dashboard and open **Alerts and calls** above the video.
 | All | All selected phones regardless of location |
 | Only … | One named phone regardless of location |
 
-One mode applies across cameras and users. Home-only mode skips unlinked phones and unknown presence. A delayed tracker update may affect delivery.
+One mode applies across cameras and users. **Recipients** can narrow the list for an event. For example, if you select one phone for crying alerts, **All** still sends those alerts only to that phone. Home-only mode skips unlinked phones and unknown presence. A delayed tracker update may affect delivery.
 
 For automations, check the exact mode in **Developer tools → States**. New installations use the server language for these values. The dashboard translates the labels for each user. Existing values stay in their original language.
 
-Open **Configure → Checks and tests → Who would receive an alert now?** for a preview without sending anything. 🔊 marks speech on Android.
+Open **Ramili settings → Checks and tests → Who would receive an alert now?** for a preview without sending anything. 🔊 marks speech on Android.
 
 **Individual phone settings** can exclude events or speech, or pause motion and sound for 15, 30 or 60 minutes. **Quiet hours and repeats** sets a shared schedule and repeat intervals. [How exceptions work](alerts-settings.md#exceptions-and-pauses)
 
 ## Voice on Android
 
-Open **Configure → Notifications → Voice on Android**. Speech starts off.
+1. Open **Ramili settings → Notifications** and choose an event.
+2. Under **Android → Speech**, choose **Off**, **Media** or **Alarm**. Speech starts off. HA uses the phone’s current level for that audio stream without changing it.
+3. Tap **Save**. Repeat for other events. For example, announce calls but use an ordinary notification for battery alerts.
 
-1. Under **Events to announce**, choose from the enabled events. For spoken calls and ordinary motion messages, select only **Call button**.
-2. Set **Phone volume** to **Media** or **Alarm**. HA uses the phone’s current level for that audio stream without changing it.
-3. Save. To turn speech off, clear all events to announce and save again.
+**Edit multiple events → Voice on Android** applies one stream to selected camera alerts and turns off speech for the other camera alerts. Saving that form replaces individual stream choices for camera alerts. Connection and climate speech rules stay separate.
 
 > [!WARNING]
 > **Alarm** may be audible in vibrate mode. Check with recipients before testing. Firmware, Do Not Disturb and text-to-speech settings affect playback.
@@ -81,9 +81,9 @@ Companion receives a separate [text-to-speech command](https://companion.home-as
 
 ### Speech language
 
-Open **Configure → Notifications → Individual phone settings**, choose an Android phone and set **Speech language**. The default **Auto (HA server language)** follows the server. Choose **English** or **Russian** for that phone, even before enabling speech.
+Open **Ramili settings → Notifications → Individual phone settings**, choose an Android phone and set **Speech language**. The default **Auto (HA server language)** follows the server. Choose **English** or **Russian** for that phone, even before enabling speech.
 
-The selection applies to all five spoken event types and **Test voice**. Camera names remain as entered. The phone’s text-to-speech engine controls the voice and pronunciation. Check that the selected language is installed.
+The selection applies to all spoken events and **Test voice**. Camera names remain as entered. The phone’s text-to-speech engine controls the voice and pronunciation. Check that the selected language is installed.
 
 ![Speech language and settings for one phone](../../assets/en/phone-settings.png)
 
@@ -93,9 +93,9 @@ Written notifications use the HA server language. Cards follow each user’s int
 
 Leave **Alerts and calls** off if you wish. Tests bypass delivery mode, presence, event selection, exclusions and pauses. They leave settings unchanged and do not call the parent monitor.
 
-1. Open **Configure → Checks and tests**. Select **Test notification** for a message or **Test voice** for one spoken phrase on Android. The latter uses the selected audio stream and speech language even with spoken events off.
+1. Open **Ramili settings → Checks and tests**. Select **Test notification** for a message or **Test voice** for one spoken phrase on Android. The voice test uses the shared stream shown on the test screen, which may differ from an event’s stream. The notification test sends no speech command.
 2. Choose **one** saved phone. Under **Test case**, select a camera event to verify its link or **Plain text** to check delivery alone.
-3. Check that a signal will not disturb anyone. Tests may sound in Silent mode. Tick the confirmation box, choose **Action → Send test** and press **Continue**.
+3. Check that a signal will not disturb anyone. Tests may sound in Silent mode. Tick the confirmation box and tap **Send test**.
 4. Check the selected phone. HA can confirm it accepted the command. Verify sound and delivery on the phone and tap the event alert to test the camera link.
 
 ![Test a camera event on one phone](../../assets/en/test.png)
@@ -106,13 +106,18 @@ Select only your phone on the monitor card and enable **Call button**. When safe
 
 ## Low battery on VRC400
 
-Enable **Low battery on VRC400**. While unplugged, a drop through the camera’s 10–50% threshold triggers one alert. [Connection and power](monitoring.md#connection-and-power) lets you override the threshold in HA. The fallback is 20% if both values are missing or invalid. A second warning applies at 10%.
+In **Ramili settings → Notifications**, open and save each of these alerts to choose [separate recipients, channels and speech](alerts-settings.md#choose-an-event).
 
-For a 20% threshold, a drop from 21% to 20% triggers a warning and 11% to 10% triggers another. A drop from 21% to 9% produces one message. Equal thresholds also produce one. Startup or unplugging at an already low charge does not trigger a message.
+- **Low battery** uses the camera’s 10–50% threshold. Set an HA override under [Cameras and timers → Connection and power](monitoring.md#connection-and-power). The fallback is 20% if both values are missing or invalid.
+- **Critical battery · 10%** applies when the level drops to 10% or less. If both thresholds are crossed in one reading or set to 10%, only the critical rule applies. Disabling the critical alert suppresses the message in this case.
+
+For an unplugged camera with a 20% threshold, a drop from 21% to 20% triggers the first event and 11% to 10% triggers the second. A drop from 21% to 9% triggers only the second event. Startup or unplugging at an already low charge does not trigger a message.
+
+![Low battery on VRC400 in Ramili settings](../../assets/en/battery-alert.png)
 
 ## Avoid duplicates
 
-[Custom automations](notifications.md) run independently of built-in delivery. Under **Settings → Automations & scenes**, check for messages or speech to the same phones. Use one delivery method per event. Clear that event under **Notifications → Events** if an automation handles it. Select **Off** on the dashboard if automations handle every event.
+[Custom automations](notifications.md) run independently of built-in delivery. Under **Settings → Automations & scenes**, check for messages or speech to the same phones. Use one delivery method per event. If an automation handles the event, open it in **Notifications** and turn off **Send notifications**. Select **Off** on the dashboard if automations handle every event.
 
 ## Change the phone list
 
@@ -120,6 +125,6 @@ Reopen **Notifications → Phones and names**. Clear all phones and confirm to r
 
 - Adding, removing or renaming phones or changing owners switches **delivery and speech off**. Check recipients and enable your delivery mode and spoken events again.
 - Changing camera assignments requires selecting a delivery mode again.
-- Reordering phones or changing events keeps delivery mode. Select new spoken events in **Voice on Android**.
+- Reordering phones or changing events keeps delivery mode. Review **Recipients** and **Android → Speech** for each event. A new phone may still be excluded from events that have a limited recipient list.
 
 If a phone is missing from voice tests, check Android Companion registration and unique device names. Compare the [event log](alerts-settings.md#event-log) with [phone delivery checks](help.md#missing-notifications).

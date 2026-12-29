@@ -132,6 +132,20 @@ class Actions(unittest.IsolatedAsyncioTestCase):
     def tap(self, token, owner="user_1"):
         return self.receive(Stub(data={"action": token}, context=Stub(user_id=owner)))
 
+    async def test_event_override_applies_to_delivery_and_outstanding_buttons(self):
+        light, pause = await self.tokens()
+        self.status["event_attachments"] = {"cry": {"actions": False, "snapshots": False}}
+        await self.tap(light)
+        await self.tap(pause)
+        self.services.assert_not_awaited()
+        self.update.assert_not_called()
+        for data in (await self.push()).values():
+            self.assertNotIn("image", data)
+            self.assertNotIn("actions", data)
+        for data in (await self.push("motion")).values():
+            self.assertIn("image", data)
+            self.assertIn("actions", data)
+
     async def test_platform_payloads_respect_shared_settings_and_are_unique(self):
         self.registry.phones.append(self.one)
         payload = await self.push()

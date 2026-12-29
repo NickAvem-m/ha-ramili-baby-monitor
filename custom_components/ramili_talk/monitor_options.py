@@ -200,11 +200,15 @@ class MonitorOptionsMixin:
         # Save only the displayed fields so either page can be edited independently.
         stored = "status" if group == "attachments" else group
         current = previous.get(stored, {})
+        if group == "attachments" and current.get("event_attachments"):
+            fields = {**fields, "reset": False}
         errors = {}
         if user_input is not None:
             page, errors = _validate(fields, user_input, registry, self.hass.states)
             if not errors:
                 previous[stored] = {k: v for k, v in current.items() if k not in fields} | page
+                if group == "attachments" and previous[stored].pop("reset", False):
+                    previous[stored].pop("event_attachments", None)
                 options[slot] = previous
                 return self._update(monitor=options)
         schema, values = _schema(fields, current, registry)

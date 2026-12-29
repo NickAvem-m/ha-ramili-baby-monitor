@@ -41,12 +41,28 @@ Choose the melody, volume, night light color, night vision and detection sensiti
 
 ![Camera settings and diagnostics](../../assets/en/settings.png)
 
-Administrators also see two controls.
+Administrators can set [Talkback volume](talk.md#talkback-volume) below each camera’s volume slider. Enable **Temperature and humidity graphs** in the editor for [24 hours of sensor history](monitoring.md#temperature-and-humidity).
 
-- Under each camera’s volume slider, [Talkback volume](talk.md#talkback-volume) sets the minimum level used during a call.
-- [Event log](alerts-settings.md#event-log) at the bottom displays events for the cameras on the card.
+## Ramili settings
 
-Enable **Temperature and humidity graphs** in the editor for [24 hours of sensor history](monitoring.md#temperature-and-humidity).
+Sign in as an administrator. Finish talkback and Smart Life pairing and wait for the motor to stop. Tap **Ramili settings** at the bottom of the **Settings** card. The window covers all cameras even on a single-camera card.
+
+![Ramili settings menu](../../assets/en/settings-window.png)
+
+| Task | Section |
+|---|---|
+| Check connection, power, temperature or humidity and set the night light and lullaby timers | [Cameras and timers](monitoring.md) → choose a camera |
+| Link Smart Life, check audio or set a minimum speaker level | [Talkback](talk.md) → expand the camera’s controls |
+| Add phones, name cameras, configure an event or pause alerts | [Notifications](alerts-settings.md) |
+| Check camera connections, preview recipients or test a single phone | [Checks and tests](recipients.md#test-one-phone) |
+| See which camera reported an event and when | [Event log](alerts-settings.md#event-log) |
+| Add, replace or remove a camera | [Camera assignments](extra-cameras.md) |
+
+Use **Back** for the previous step or **All settings** for this menu. Tap **Save** to apply a form. Talkback volume saves immediately. Camera assignments take effect when you choose **Save list**.
+
+The **Event log** button next to **Ramili settings** shows events for the cameras on the card. The log inside the settings window covers all cameras.
+
+The standard menu is available under **Settings → Devices & services → Ramili Baby Monitor → Configure**. To review a single alert, open **Notifications → By event**. Both interfaces share the same settings. After saving in one, reopen the section in the other.
 
 ## Edit a card
 
@@ -93,7 +109,7 @@ model: RV100
 camera: camera.nursery
 ```
 
-Add one log at the bottom for all cameras.
+Add this card once to show **Ramili settings** and **Event log** for all cameras.
 
 ```yaml
 type: custom:ramili-event-log

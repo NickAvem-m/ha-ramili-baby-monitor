@@ -14,6 +14,7 @@ else:
 
 VOLUME = {"type": "ramili_talk/talk_volume", "model": "RV100_13", "camera": "camera.cam5"}
 LOG = {"type": "ramili_talk/event_log"}
+EDITOR = {"type": "ramili_talk/settings"}
 
 
 class CardSettings(slots.CameraRegistry):
@@ -107,11 +108,36 @@ class CardSettings(slots.CameraRegistry):
         self.assertEqual(self.entry.options["phone_rules"]["private"]["pause_until"], 42)
         self.assertEqual(self.update.call_count, 2)
 
+    async def test_admin_settings_summary_is_read_only_and_respects_mode(self):
+        self.manager.notification_mode = None
+        self.assertEqual(await self.request(EDITOR), {
+            "entry_id": "main", "mode": None, "eligible": [],
+        })
+        self.entry.options = {**self.prefs, "phones": [
+            {"phone": "p1", "entry": "m1", "owner": None, "label": "Phone 1"},
+            {"phone": "p2", "entry": "m2", "owner": None, "label": "Phone 2"},
+        ]}
+        self.hass.registry.async_get = lambda ref: Stub(
+            id=ref, config_entry_id="m1", platform="mobile_app", disabled_by=None,
+            entity_id="notify.phone",
+        )
+        self.hass.states.get = lambda entity: Stub(state="unknown")
+        self.manager.notification_mode = Stub(_active=lambda: "Все", current_option="All")
+        self.assertEqual(await self.request(EDITOR), {
+            "entry_id": "main", "mode": "All", "eligible": ["p1"],
+        })
+        self.manager.notification_mode._active = lambda: "Выключено"
+        self.assertEqual((await self.request(EDITOR))["eligible"], [])
+        self.update.assert_not_called()
+        self.entry.disabled_by = "user"
+        with self.assertRaisesRegex(RuntimeError, "unavailable"):
+            await self.request(EDITOR)
+
     async def test_permissions_for_every_read_and_write(self):
         state = await self.request(VOLUME)
         change = VOLUME | dict(level=2, expected=7, revision=state["revision"])
         self.conn.user.is_admin = False
-        for request in (VOLUME, change, LOG):
+        for request in (VOLUME, change, LOG, EDITOR):
             with self.assertRaisesRegex(RuntimeError, "admin_required"):
                 await self.request(request)
         self.conn.user.is_admin = True

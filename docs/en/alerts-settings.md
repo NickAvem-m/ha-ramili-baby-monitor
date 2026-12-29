@@ -2,21 +2,36 @@
 
 **English** · [Русский](../alerts-settings.md) · [All guides](../../README.md) · [Install](install.md) · [Recipients](recipients.md)
 
-Open **Settings → Devices & services → Ramili Baby Monitor → Configure → Notifications**.
+On the **Settings** card, open **[Ramili settings](dashboard.md#ramili-settings) → Notifications**. First [add phones](recipients.md) and choose a delivery mode under **Alerts and calls**. Without a card, open **Settings → Devices & services → Ramili Baby Monitor → Configure → Notifications → By event**.
 
-## Quick start
+## Choose an event
 
-1. Open **Phones and names**. Select Companion phones and give each a name. For home-only delivery, link each phone to a person.
-2. On first setup, choose your events after naming the last phone. To change the selection later, open **Notifications → Events**.
-3. In **Notification appearance**, select a dashboard and view each recipient can access. Enter camera names if needed.
-4. On the [monitor card](dashboard.md#video-and-controls), select everyone, people at home or one recipient. Changing phones, names or owners switches delivery and voice off. Select a mode and any spoken events again.
-5. Under **Configure → Checks and tests**, open **Who would receive an alert now?** to preview recipients. 🔊 indicates Android speech. [Test one phone](recipients.md#test-one-phone) to verify delivery.
+| Event | Trigger |
+|---|---|
+| Call button | Someone presses the button on the camera |
+| Crying, Motion or Sound | The camera detects the event. Check its detection switch under the video |
+| Low battery, Critical battery · 10% | An unplugged VRC400 reaches its [warning threshold](recipients.md#low-battery-on-vrc400) or 10% |
+| Connection, video and power | Connectivity or frame checks report a problem or recovery, or VRC400 external power changes |
+| Temperature and humidity | Temperature or humidity leaves the selected range or returns to normal |
 
-To leave a form without saving, choose **← Back** or **← All settings** under **Action**, then **Continue**.
+For connection and climate alerts, enable the relevant [checks](monitoring.md) under **Cameras and timers** for each camera. Set limits and delays there. Choose recipients and sounds separately for these two groups in **Notifications**. Speech starts off for both.
+
+| Event list | Alert settings |
+|---|---|
+| ![Choose an event](../../assets/en/alert-events.png) | ![Low battery options](../../assets/en/battery-alert.png) |
+
+1. Open an event. Enable **Send notifications** and choose **Recipients**. Only phones selected here and allowed by the shared mode can receive this alert. For example, **Home only** skips phones without a linked person.
+2. Expand **Android** for the channel, importance and speech or **iPhone** for sound and priority. Motion and sound also offer **Quiet hours and repeats**.
+3. Tap **Preview** to check the draft without sending anything. Tap **Save**. Critical iPhone alerts require another confirmation.
+4. Open **All settings → Checks and tests → Who would receive an alert now?** to check saved rules against current presence, exclusions and pauses. 🔊 marks speech on Android. [Test one phone](recipients.md#test-one-phone) to verify delivery.
+
+**VRC400 example.** For **Low battery**, enter “Ramili · Battery” as the channel, select normal importance and set **Speech → Off**. For **Critical battery · 10%**, choose a separate channel and enable **Speech → Alarm** if needed. Leave speech off for both events if you want sound to follow the phone and channel settings alone.
 
 ## Snapshots and actions
 
-Open **Notifications → Snapshots and buttons**. If prompted, choose a camera. Enable **Snapshot in notifications**, **Notification buttons** or both. These settings start off and apply to regular call, motion, crying and sound alerts on Android and iOS. HA checks the Companion registration, user permissions, camera privacy and current recipients.
+In **Notifications**, choose calls, crying, motion or sound. Expand **Snapshots and actions**. Select cameras separately under **Include snapshots from** and **Show buttons for**. Save. Both options start off and work on Android and iOS. HA checks the Companion registration, user permissions, camera privacy and current recipients.
+
+For camera defaults, open **Edit multiple events → Snapshots and buttons**. Individual event settings take priority. If there are exceptions, check **Apply these two settings to all four events** to replace them with the camera defaults.
 
 ![Camera snapshots and notification actions](../../assets/en/attachments.png)
 
@@ -38,19 +53,19 @@ As an administrator, click **Event log** at the bottom of the dashboard’s **Se
 
 ## Android channels
 
-Choose a separate channel and importance for calls, motion, crying, sound and battery alerts. By default calls use `alarm_stream`. Other events use the default baby monitor channel in the HA server language. Clear a channel field to restore its default.
+Open an event and expand **Android**. To set up several alerts together, open **Edit multiple events → Android channels**. By default calls use `alarm_stream`. Other events use the default baby monitor channel in the HA server language. Clear a channel field to restore its default.
 
 For example, enter **Ramili · Crying** for crying, choose high importance and send a crying test. Open Home Assistant notification settings on that phone and pick a sound for the new channel. Repeat on each Android phone.
 
 The list offers suggestions and previously saved names. Companion does not expose a list of channels to the server. Enter an existing name exactly as it appears on the phone to reuse that channel. Events assigned to the same channel share its settings. Android sets importance when it first creates a channel. Adjust existing channels on the phone. Changing the name leaves the old channel in place.
 
-[Voice on Android](recipients.md#voice-on-android) selects events to announce and uses the media or alarm volume. Speech is independent of the channel melody. A phone in vibrate mode may play the voice and suppress the melody. The integration leaves phone volume unchanged.
+Under [Speech](recipients.md#voice-on-android), choose **Off**, **Media** or **Alarm**. Speech is independent of the channel melody. A phone in vibrate mode may play the voice and suppress the melody. The integration leaves phone volume unchanged.
 
 ![Android channels and importance](../../assets/en/channels.png)
 
 ## iPhone and iPad
 
-Use **iPhone sounds and priorities** for each event. Leave sound blank to use phone settings, choose `default` for the default tone or `none` for silence, or enter a sound filename ending in `.caf`, `.wav` or `.aiff`. The file must already be available to Companion on each phone. The integration does not upload it.
+Open an event and expand **iPhone**. Leave sound blank to use phone settings, choose `default` for the default tone or `none` for silence, or enter a sound filename ending in `.caf`, `.wav` or `.aiff`. The file must already be available to Companion on each phone. The integration does not upload it.
 
 | Priority | What iOS does |
 | --- | --- |
@@ -66,11 +81,11 @@ Critical alerts require a separate confirmation in the integration and permissio
 
 ## Exceptions and pauses
 
-- Under **Individual phone settings**, pick a phone and check only the exceptions. Disable notifications and voice together or turn off speech alone on Android. Leave all boxes clear to use the shared settings. On Android you can also [choose the speech language](recipients.md#speech-language).
+- Under **Individual phone settings**, pick a phone and check only the exceptions. Disable notifications and voice together or turn off speech alone on Android. Excluding a phone here clears it in the event’s recipient list and vice versa. On Android you can also [choose the speech language](recipients.md#speech-language).
 - Pause motion and sound alerts including speech for 15, 30 or 60 minutes. Choose **End pause** to resume early. Pauses survive HA restarts.
-- **Quiet hours and repeats** can pause motion and sound for every phone daily in HA local time. Overnight schedules such as 22:00 to 07:00 are supported.
+- **Quiet hours and repeats** can pause motion and sound for every phone daily in HA local time. Overnight schedules such as 22:00 to 07:00 are supported. To keep motion alerts overnight, go to **Motion → Quiet hours and repeats** and clear **Respect quiet hours**. A manual pause on an individual phone still applies.
 - Motion and sound intervals apply all day per camera, event and phone. Enter 0–3600 seconds. Zero keeps the built-in five-second deduplication. Reloading the integration resets the additional cooldown counters.
-- Pauses, schedules and cooldowns leave calls, crying and battery alerts alone. Recipient selection and explicit exclusions still apply. Connection, power and climate alerts use the shared recipient mode without speech.
+- Pauses, schedules and cooldowns leave calls, crying and battery alerts alone. Recipient selection and explicit exclusions still apply. Connection, power and climate alerts have their own recipients and speech settings.
 
 ![Quiet hours and intervals](../../assets/en/quiet.png)
 

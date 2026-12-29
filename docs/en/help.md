@@ -38,13 +38,15 @@ Open **Settings → Devices & services → Ramili Baby Monitor → Configure →
 
 ## Missing notifications
 
-1. Under **Ramili Baby Monitor → Configure → Notifications**, check **Phones and names** and **Events**. If the phone is missing, sign in through Companion on this server and enable the device’s `notify` entity.
+1. Check **[Ramili settings](dashboard.md#ramili-settings) → Notifications → Phones and names**. Open the [event](alerts-settings.md#choose-an-event) and check **Send notifications** and **Recipients**. If the phone is missing, sign in through Companion on this server and enable the device’s `notify` entity.
 2. On the [monitor card](dashboard.md) choose your phone under **Alerts and calls**. Check delivery mode after changes to phones, owners or camera assignments. For home-only delivery link a person whose current state is `home`.
 3. Open **Configure → Checks and tests → Who would receive an alert now?**. Compare recipients. [Test one phone](recipients.md#test-one-phone) if appropriate.
 4. To check a physical call, end talkback and press the camera button once when safe. Under **Developer tools → States**, find the [call event](profiles.md#verify-the-call-button). Inspect the timestamp and `event_type`. Look for `ring`. A later `missed` event does not send another alert.
 5. For a recent `ring`, compare camera and server clocks, phone permissions and Companion connectivity. HA filters old and repeated events. [Review delivery settings](recipients.md).
 
-**Message without speech.** Check [Voice on Android](recipients.md#voice-on-android), the event, per-phone exclusions, text-to-speech support and the selected audio stream volume. With the recipient’s permission run **Checks and tests → Test voice**. Alarm volume can be audible in vibrate mode.
+**Battery alerts audible in vibrate mode.** Open [Low battery and Critical battery · 10%](recipients.md#low-battery-on-vrc400) separately. For each, set **Android → Speech → Off** and choose a regular channel. Check the channel in the phone’s Home Assistant notification settings.
+
+**Message without speech.** Open the event under **Ramili settings → Notifications**. Check [Android → Speech](recipients.md#voice-on-android), per-phone exclusions, text-to-speech support and the selected audio stream volume. With the recipient’s permission run **Checks and tests → Test voice**. Alarm volume can be audible in vibrate mode.
 
 **Wrong language.** Check [Speech language](recipients.md#speech-language) for this phone, its installed voice and language support. **Auto** uses the server language. Existing Tuya Local entities may retain their original names.
 

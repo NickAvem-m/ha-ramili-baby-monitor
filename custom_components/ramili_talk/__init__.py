@@ -484,11 +484,26 @@ class RamiliCoordinator:
         if not self.available:
             raise LanError("unavailable")
         action = msg["type"].split("/")[1]
-        if action in ("talk_volume", "event_log"):
+        if action in ("talk_volume", "event_log", "settings"):
             if not conn.user.is_admin:
                 raise LanError("admin_required")
             if (entry := self._current_entry()) is None:
                 raise LanError("unavailable")
+            if action == "settings":
+                # A summary for the admin editor. Reuse the delivery filter without
+                # returning device registrations, account data or camera credentials.
+                from .recipients import OFF, _selected
+
+                selector = self.notification_mode
+                selected = selector._active() if selector else OFF
+                eligible = [row["phone"] for row, _ in _selected(
+                    entry.options.get("phones", []), selected, er.async_get(self.hass), self.hass.states,
+                )]
+                return {
+                    "entry_id": entry.entry_id,
+                    "mode": selector.current_option if selector else None,
+                    "eligible": eligible,
+                }
             if action == "talk_volume":
                 return self._talk_volume(entry, conn, msg)
             return self._event_log(entry, conn, msg.get("language"))
@@ -646,9 +661,11 @@ async def dispatch(hass, conn, msg):
         message = ({
             "ptz": "Pan and tilt unavailable", "lullaby_timer": "Timer unavailable",
             "talk_volume": "Volume control unavailable", "event_log": "Event log unavailable",
+            "settings": "Settings unavailable",
         } if en else {
             "ptz": "Поворот недоступен", "lullaby_timer": "Таймер недоступен",
             "talk_volume": "Настройка громкости недоступна", "event_log": "Журнал недоступен",
+            "settings": "Настройки недоступны",
         }).get(msg["type"].split("/")[-1], "Talkback unavailable" if en else "Рация недоступна")
         conn.send_error(msg["id"], str(exc), message + " · " + str(exc))
     except PairingError as exc:
@@ -684,6 +701,7 @@ async def async_setup(hass, config):
     register(hass, "targets", {})
     register(hass, "panel", {})
     locale = {vol.Optional("language"): vol.In(("en", "ru"))}
+    register(hass, "settings", {})
     register(hass, "event_log", locale)
     register(hass, "talk_volume", {
         **model, vol.Required("camera"): cv.entity_id,

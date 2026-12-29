@@ -94,7 +94,7 @@ def _navigable(*, back="notifications", action="save", saved="notifications"):
                 "choose_phones", "no_target", "no_android", "no_phones", "no_cameras"
             ):
                 options = [] if reason in ("no_phones", "no_cameras") else ["phones"]
-                if back in ("notifications", "readiness"):
+                if back in ("notifications", "readiness", "by_event"):
                     options.append(back)
                 return self.async_show_menu(step_id=reason, menu_options=[*options, "init"])
             elif choice == "send" and reason in ("test_accepted", "test_failed"):
@@ -126,6 +126,19 @@ class AlertOptionsMixin:
     async def async_step_ios(self, user_input=None):
         return await self._platform_form("ios", user_input)
 
+    def _levels(self, android):
+        if android:
+            levels = {"low": "Низкая", "default": "Обычная", "high": "Высокая", "max": "Максимальная"} if self._ru else {
+                "low": "Low", "default": "Normal", "high": "High", "max": "Maximum",
+            }
+        else:
+            levels = {"passive": "Тихое", "active": "Обычное", "time-sensitive": "Срочное",
+                      "critical": "Критическое"} if self._ru else {
+                "passive": "Passive", "active": "Active", "time-sensitive": "Time sensitive",
+                "critical": "Critical",
+            }
+        return {"auto": "Автоматически" if self._ru else "Automatic", **levels}
+
     async def _platform_form(self, platform, user_input):
         prefs = self.config_entry.options
         android = platform == "android"
@@ -134,21 +147,13 @@ class AlertOptionsMixin:
             # A channel name is an Android identifier, independent of the admin's UI locale.
             choices = ["alarm_stream", recipients.default_channel(self.hass, prefs)]
             validate = recipients.valid_channel
-            levels = {"low": "Низкая", "default": "Обычная", "high": "Высокая", "max": "Максимальная"} if self._ru else {
-                "low": "Low", "default": "Normal", "high": "High", "max": "Maximum",
-            }
         else:
             text_key, level_key = "ios_sounds", "ios_levels"
             choices = ["default", "none"]
             validate = recipients.valid_sound
-            levels = {"passive": "Тихое", "active": "Обычное", "time-sensitive": "Срочное",
-                      "critical": "Критическое"} if self._ru else {
-                "passive": "Passive", "active": "Active", "time-sensitive": "Time sensitive",
-                "critical": "Critical",
-            }
         texts = dict(prefs.get(text_key, {}))
         priorities = dict(prefs.get(level_key, {}))
-        levels = {"auto": "Автоматически" if self._ru else "Automatic", **levels}
+        levels = self._levels(android)
         fields, values, errors = {}, {}, {}
         for kind, label in self._events().items():
             options = [*choices, *prefs.get(text_key, {}).values()]
@@ -187,7 +192,9 @@ class AlertOptionsMixin:
             changes = {text_key: texts, level_key: priorities}
             if not android:
                 critical = [k for k in recipients.EVENTS if priorities.get(k) == "critical"]
-                changes["ios_critical"] = critical
+                changes["ios_critical"] = critical + [
+                    k for k in prefs.get("ios_critical", ()) if k in recipients.MONITOR_KINDS
+                ]
                 if critical:
                     self._pending_ios = changes
                     return await self.async_step_confirm_critical()
@@ -208,7 +215,8 @@ class AlertOptionsMixin:
         )
 
     def _critical_form(self, errors):
-        labels = [recipients.EVENTS[k][not self._ru] for k in self._pending_ios["ios_critical"]]
+        labels = [recipients.EVENTS[k][not self._ru] for k in self._pending_ios["ios_critical"]
+                  if k in recipients.EVENTS]
         return self.async_show_form(
             step_id="confirm_critical", errors=errors, last_step=True,
             description_placeholders={"events": ", ".join(labels)},
@@ -250,6 +258,8 @@ class AlertOptionsMixin:
         prefs = self.config_entry.options
         rules = dict(recipients.phone_settings(prefs, phone))
         events = {k: v for k, v in self._events().items() if k in prefs.get("kinds", ())}
+        events.update({k: recipients.ALERTS[k][not self._ru] for k in recipients.MONITOR_KINDS
+                       if recipients.alert_enabled(prefs, k)})
         speech = {}
         can_speak = ref in self._targets("voice")
         if can_speak:
@@ -354,12 +364,12 @@ class AlertOptionsMixin:
             name = recipients.camera_name(prefs, model)
             slot = slot_label(model)
             prefix = slot if name == slot else f"{name} ({slot})"
-            for kind, label in self._events().items():
-                if kind != "battery" or model_for(model) == "VRC400":
-                    choices[f"{model}:{kind}"] = f"{prefix} · {label}"
+            for kind in self._alert_kinds():
+                if kind not in recipients.BATTERY_KINDS or model_for(model) == "VRC400":
+                    choices[f"{model}:{kind}"] = f"{prefix} · {recipients.ALERTS[kind][not self._ru]}"
         return choices
 
-    def _monitor_alerts(self, model, binding):
+    def _monitor_alerts(self, model, binding, kind):
         """Show opt-in monitor alerts only for their original camera pair."""
         monitor = self.config_entry.options.get("monitor", {}).get(model, {})
         if not valid_slot(model) or binding is None or monitor.get("binding") != binding:
@@ -368,10 +378,12 @@ class AlertOptionsMixin:
             ("status", "onvif", "Связь ONVIF" if self._ru else "ONVIF connection"),
             ("status", "tuya", "Связь Tuya Local" if self._ru else "Tuya Local connection"),
             ("status", "power", "Внешнее питание" if self._ru else "External power"),
+            ("status", "frozen", "Проверка видео" if self._ru else "Video checks"),
             ("climate", "temperature", "Температура" if self._ru else "Temperature"),
             ("climate", "humidity", "Влажность" if self._ru else "Humidity"),
         )
-        return [label for group, key, label in checks if monitor.get(group, {}).get(key)]
+        wanted = "status" if kind == "connectivity" else "climate"
+        return [label for group, key, label in checks if group == wanted and monitor.get(group, {}).get(key)]
 
     async def async_step_routing(self, user_input=None):
         if blocked := self._guard():
@@ -388,7 +400,7 @@ class AlertOptionsMixin:
         lines = []
         available = self._targets("notification")
         speakers = self._targets("voice")
-        events = self._events()
+        prefs = recipients.event_preferences(prefs, "critical")
         causes = {
             "pause": "пауза" if self._ru else "paused",
             "night": "по расписанию" if self._ru else "quiet hours",
@@ -413,19 +425,19 @@ class AlertOptionsMixin:
                 continue
             for model in cameras:
                 allowed, skipped = [], []
-                for key, event in events.items():
-                    if key not in prefs.get("kinds", ()):
+                for key in self._alert_kinds():
+                    if not recipients.alert_enabled(prefs, key):
                         continue
-                    if key == "battery" and model_for(model) != "VRC400":
+                    if key in recipients.BATTERY_KINDS and model_for(model) != "VRC400":
                         continue
+                    labels = (self._monitor_alerts(model, cameras[model], key)
+                              if key in recipients.MONITOR_KINDS else [recipients.ALERTS[key][not self._ru]])
                     why = recipients.suppressed(prefs, phone, key, model, sent, now=now)
                     if why:
-                        skipped.append(f"{event} ({causes[why]})")
+                        skipped.extend(f"{label} ({causes[why]})" for label in labels)
                     else:
                         voice = ref in speakers and recipients.has_voice(prefs, phone, key)
-                        allowed.append(event + (" 🔊" if voice else ""))
-                # Health alerts follow the recipient mode without voice or quiet hours.
-                allowed.extend(self._monitor_alerts(model, cameras[model]))
+                        allowed.extend(label + (" 🔊" if voice else "") for label in labels)
                 summary = ", ".join(allowed) or "—"
                 if skipped:
                     summary += "  \n" + ("Пропуск · " if self._ru else "Skipped · ") + ", ".join(skipped)

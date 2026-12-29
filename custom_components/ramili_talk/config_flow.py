@@ -19,6 +19,7 @@ import voluptuous as vol
 from . import recipients
 from .alert_options import AlertOptionsMixin, _navigable, _select
 from .monitor_options import MonitorOptionsMixin
+from .event_options import EventOptionsMixin
 from .dashboard_views import dashboard_choices
 from .recipients import EVENTS, NO_OWNER, check_label, mobile, person
 from .profile_guard import prepare, _ready
@@ -27,10 +28,13 @@ from .settings import DOMAIN, form_values, integration_title, make_config, sugge
 
 
 async def _form_language(hass):
-    """Use only the current HA user's saved UI language for dynamic form text."""
+    """Use the editor locale or the current HA user’s saved UI language."""
     request = current_request.get()
     if request is None or not (user := request.get(KEY_HASS_USER)):
         return None
+    # Each browser may have its own language, even under the same HA user.
+    if (language := getattr(request, "query", {}).get("ramili_language")) in ("ru", "en"):
+        return language
     try:
         store = await async_user_store(hass, user.id)
         locale = store.data.get("language")
@@ -154,6 +158,7 @@ class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_menu(
             step_id="camera_list", menu_options=actions,
             description_placeholders={"cameras": "  \n".join(self._labels().values()),
+                                      "pending": "1" if self._pairs != self._snapshot.get("cameras", {}) else "0",
                                       "notice": error or ""},
         )
 
@@ -307,7 +312,7 @@ class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_update_reload_and_abort(entry, data=data, options=options)
 
 
-class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.OptionsFlowWithReload):
+class MonitorOptions(AlertOptionsMixin, EventOptionsMixin, MonitorOptionsMixin, config_entries.OptionsFlowWithReload):
     """Keep edits separate from one-shot tests, which never save or reload."""
 
     _snapshot = None
@@ -351,7 +356,7 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
         return self.async_show_menu(
             step_id="notifications", description_placeholders={"status": status},
             menu_options=[
-                "phones", "events", "phone", "appearance", "attachments",
+                "phones", "by_event", "events", "phone", "appearance", "attachments",
                 "android", "ios", "voice", "quiet", "init",
             ],
         )
@@ -369,6 +374,8 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
             self._snapshot = (entry.data, entry.options)
             self.hass.config_entries.async_schedule_reload(entry.entry_id)
         status = "✓ Сохранено" if self._ru else "✓ Saved"
+        if destination == "by_event":
+            return self._event_menu(status)
         if destination == "monitor_setup":
             return self._monitor_menu(status)
         if recipients_changed and options.get("phones"):
@@ -395,8 +402,12 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
     def _events(self):
         language = int(not self._ru)
         cameras = self.config_entry.data.get("cameras", {})
+        portable = any(model_for(slot) == "VRC400" for slot in cameras)
+        options = self.config_entry.options
+        split = options.get("split_battery") or not options.get("phones")
         return {key: pair[language] for key, pair in EVENTS.items()
-                if key != "battery" or any(model_for(slot) == "VRC400" for slot in cameras)}
+                if (key not in recipients.BATTERY_KINDS or portable)
+                and (key != "critical" or split)}
 
     def _streams(self):
         if not self._ru:
@@ -500,7 +511,14 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
                 return self.async_abort(reason="changed")
             if kinds and not self._targets("voice"):
                 return self.async_abort(reason="no_android")
-            return self._update(voice_kinds=kinds, voice_stream=stream)
+            # A global voice edit applies to camera alerts only. Keep the
+            # independent monitoring rules, including their chosen streams.
+            kinds.extend(k for k in prev.get("voice_kinds", ()) if k in recipients.MONITOR_KINDS)
+            changes = {}
+            if "voice_streams" in prev:
+                changes["voice_streams"] = {k: v for k, v in prev["voice_streams"].items()
+                                            if k in recipients.MONITOR_KINDS}
+            return self._update(voice_kinds=kinds, voice_stream=stream, **changes)
         schema = vol.Schema({
             vol.Optional("voice_kinds"): _select(events, multiple=True),
             vol.Required("voice_stream", default=prev.get("voice_stream", "music_stream")):
@@ -605,19 +623,27 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
             prev.get("phones", []), key=by_phone
         ):
             retained = {}
+            if not prev.get("phones") and self._rows:
+                # The initial events page offers both thresholds independently.
+                retained["split_battery"] = True
             # Pin the native entity's option strings on first setup. An existing
             # selection or automation must survive language and account changes.
             if not revision and (self.hass.config.language or "en").lower().split("-")[0] != "ru":
                 retained["recipient_language"] = "en"
-            if "phone_rules" in prev:
-                retained["phone_rules"] = {
-                    p["phone"]: rules for p in self._rows
-                    if p in prev.get("phones", []) and (rules := recipients.phone_settings(prev, p))
-                }
+            if "phone_rules" in prev or prev.get("limited_audiences"):
+                rules = {}
+                existing = {(p["phone"], p["entry"]) for p in prev.get("phones", ())}
+                for p in self._rows:
+                    if (p["phone"], p["entry"]) in existing:
+                        if saved := recipients.phone_settings(prev, p):
+                            rules[p["phone"]] = saved
+                    elif prev.get("limited_audiences"):
+                        rules[p["phone"]] = {"entry": p["entry"], "muted": prev["limited_audiences"]}
+                retained["phone_rules"] = rules
             return self._update(
                 phones=self._rows, kinds=kinds, voice_kinds=[], revision=uuid4().hex[:12], **retained
             )
-        voice = [k for k in prev.get("voice_kinds", ()) if k in kinds]
+        voice = [k for k in prev.get("voice_kinds", ()) if k in kinds or k in recipients.MONITOR_KINDS]
         return self._update(
             phones=self._rows, kinds=kinds, voice_kinds=voice, revision=revision
         )
@@ -675,7 +701,7 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
                 self._kinds = selected
                 return self._save()
             else:
-                spoken = [k for k in prev.get("voice_kinds", ()) if k in selected]
+                spoken = [k for k in prev.get("voice_kinds", ()) if k in selected or k in recipients.MONITOR_KINDS]
                 return self._update(kinds=selected, voice_kinds=spoken)
         schema = vol.Schema({vol.Optional("kinds"): _select(events, multiple=True)})
         return self.async_show_form(
@@ -732,5 +758,6 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
             data_schema=self.add_suggested_values_to_schema(schema, values),
             description_placeholders={"phone": row.entity_id, "index": str(index + 1),
                                       "total": str(len(self._ids))},
-            last_step=index + 1 == len(self._ids),
+            last_step=(index + 1 == len(self._ids)
+                       and bool(self._previous and self._events().keys() & set(self._kinds))),
         )

@@ -1900,7 +1900,9 @@
           button:disabled{opacity:.55;cursor:default}
           button:hover{background:var(--secondary-background-color)}
           ha-icon{color:var(--primary-color);--mdc-icon-size:22px}
-          #open{width:100%;min-height:54px;font-size:14px;font-weight:500;gap:10px}
+          .actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr))}
+          .actions button{min-height:54px;font-size:14px;font-weight:500;gap:10px}
+          #problem{margin:0;padding:0 12px 12px}
           dialog{box-sizing:border-box;width:min(460px,94vw);max-width:94vw;max-height:80dvh;
             border:0;border-radius:18px;padding:0;color:var(--primary-text-color);
             background:var(--card-background-color,#fff);box-shadow:0 12px 40px #0003}
@@ -1914,9 +1916,17 @@
           small,p{font-size:13px;color:var(--secondary-text-color);font-variant-numeric:tabular-nums}
           p{margin:18px}
         </style>
-        <ha-card><button type="button" id="open" aria-haspopup="dialog">
-          <ha-icon icon="mdi:history"></ha-icon><span></span>
-        </button></ha-card>
+        <ha-card>
+          <div class="actions">
+            <button type="button" id="settings" aria-haspopup="dialog">
+              <ha-icon icon="mdi:cog-outline"></ha-icon><bdi></bdi>
+            </button>
+            <button type="button" id="open" aria-haspopup="dialog">
+              <ha-icon icon="mdi:history"></ha-icon><span></span>
+            </button>
+          </div>
+          <div id="problem" role="status" hidden></div>
+        </ha-card>
         <dialog aria-labelledby="heading">
           <header>
             <h2 id="heading"></h2>
@@ -1926,6 +1936,24 @@
           <p role="status"></p><ul></ul>
         </dialog>`;
       this.dialog = this.$("dialog");
+      this.$("#settings").onclick = async () => {
+        if (!this.ready() || this.dialog.open) return;
+        const id = this.generation;
+        const button = this.$("#settings");
+        button.disabled = true;
+        this.$("#problem").hidden = true;
+        try {
+          const editor = await import("/ramili_talk/settings.js?v=0.10.0");
+          if (id === this.generation && this.ready()) await editor.openSettings(this.ha);
+        } catch {
+          this.$("#problem").textContent = english(this.ha)
+            ? "Could not load settings. Refresh Home Assistant."
+            : "Настройки не загрузились. Обновите страницу Home Assistant.";
+          this.$("#problem").hidden = false;
+        } finally {
+          button.disabled = !this.ready();
+        }
+      };
       this.$("#open").onclick = () => {
         if (!this.ready() || this.dialog.open) return;
         this.dialog.showModal();
@@ -1949,7 +1977,8 @@
       this.clear();
       const en = english(this.ha);
       this.$("span").textContent = this.$("h2").textContent = en ? "Event log" : "Журнал событий";
-      this.$("#open").disabled = !this.ready();
+      this.$("bdi").textContent = en ? "Ramili settings" : "Настройки Ramili";
+      this.$("#open").disabled = this.$("#settings").disabled = !this.ready();
       for (const [id, name] of [["#close", en ? "Close" : "Закрыть"], ["#refresh", en ? "Refresh" : "Обновить"]]) {
         this.$(id).title = name;
         this.$(id).setAttribute("aria-label", name);
@@ -2180,6 +2209,8 @@
         this.ha?.user?.id !== value?.user?.id || this.ha?.user?.is_admin !== value?.user?.is_admin ||
         english(this.ha) !== english(value);
       this.ha = value;
+      // The dialog lives outside the cards to survive an options reload.
+      document.querySelector("ramili-settings")?.updateHass?.(value);
       if (changed) {
         this.watch();
         this.load();
@@ -2252,7 +2283,10 @@
         const available = slots(mapping);
         const chosen = available.filter(m => !cfg.model || m === cfg.model);
         const multiplePads = available.filter(m => m.startsWith("RV100")).length > 1;
-        if (!chosen.length) return this.clear(en ? "Choose an available camera in Ramili Baby Monitor settings." : "Выберите доступную камеру в настройках «Видеоняни Ramili».");
+        const adminSettings = cfg.view === "settings" && this.ha.user?.is_admin === true;
+        const unavailable = en ? "Choose an available camera in Ramili Baby Monitor settings." :
+          "Выберите доступную камеру в настройках «Видеоняни Ramili».";
+        if (!chosen.length && !adminSettings) return this.clear(unavailable);
         const style = document.createElement("style");
         style.textContent = ":host{display:block;min-width:0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,324px),1fr));gap:12px;align-items:start}.grid>*{min-width:0}.wide{grid-column:1/-1}";
         const grid = document.createElement("div");
@@ -2260,7 +2294,8 @@
         let waiting;
         if (!chosen.some(m => this.ha.states[mapping[m].camera])) {
           waiting = document.createElement("p");
-          waiting.textContent = en ? "Waiting for camera data from Home Assistant…" : "Ожидаем данные камер от Home Assistant…";
+          waiting.textContent = !chosen.length ? unavailable :
+            en ? "Waiting for camera data from Home Assistant…" : "Ожидаем данные камер от Home Assistant…";
           grid.append(waiting);
         }
         const append = (spec,wide=false,entity) => {
@@ -2334,9 +2369,9 @@
             append({type:"vertical-stack",cards},false,ids.camera);
           }
         }
-        if (cfg.view === "settings" && this.ha.user?.is_admin === true) {
+        if (adminSettings) {
           append({type:"custom:ramili-event-log",
-            ...(cfg.model && {model:cfg.model, camera:mapping[cfg.model].camera})}, true);
+            ...(cfg.model && chosen.length && {model:cfg.model, camera:mapping[cfg.model].camera})}, true);
         }
         this.shadowRoot.append(style,grid);
       } catch {

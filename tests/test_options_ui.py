@@ -81,7 +81,7 @@ def load_options():
         "voluptuous": Stub(Schema=Schema, Optional=Marker, Required=Required),
     }
     with patch.dict(sys.modules, deps):
-        for module in ("camera_slots", "recipients", "dashboard_views", "alert_options", "monitor_options",
+        for module in ("camera_slots", "recipients", "dashboard_views", "alert_options", "monitor_options", "event_options",
                        "readiness", "config_flow"):
             spec = spec_from_file_location(f"{name}.{module}", ROOT / f"{module}.py")
             loaded = module_from_spec(spec)
@@ -157,13 +157,188 @@ class Options(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([r["camera"] for r in flow._pairs.values()], [r["camera"] for r in cameras])
         self.assertNotIn("pair", (await flow.async_step_add_camera())["data_schema"])
 
+    @staticmethod
+    def _event_request(**overrides):
+        return {
+            "enabled": True, "phones": ["first", "second"], "channel": "Nursery",
+            "importance": "auto", "voice": "off", "ios_level": "auto",
+            "navigation": "save", **overrides,
+        }
+
+    async def test_event_menu_requires_phones_and_lists_only_supported_alerts(self):
+        f = self.flow
+        f.config_entry.options = {}
+        menu = await f.async_step_by_event()
+        self.assertNotIn("event_battery", menu["menu_options"])
+        self.assertNotIn("event_critical", menu["menu_options"])
+        event = await f.async_step_event_ring()
+        self.assertEqual(event["menu_options"], ["phones", "by_event", "init"])
+        self.assertEqual((await f.async_step_event_critical())["reason"], "changed")
+        self.module.recipients.send_test.assert_not_awaited()
+
+    async def test_all_event_forms_are_flat_translated_and_safe_to_cancel(self):
+        self.install_entries()
+        f = self.flow
+        f.config_entry.data["cameras"]["VRC400_4"] = {"entry": "portable"}
+        pages = json.loads((ROOT / "translations/en.json").read_text())["options"]["step"]
+        before = json.dumps(self.prefs)
+        menu = await f.async_step_by_event()
+        self.assertEqual(list(pages["by_event"]["menu_options"]), menu["menu_options"])
+        for name in menu["menu_options"][:-2]:
+            with self.subTest(page=name):
+                self.assertIn("summary_" + name[6:], menu["description_placeholders"])
+                step = getattr(f, "async_step_" + name)
+                form = await step()
+                self.assertEqual(form["step_id"], name)
+                self.assertEqual(list(form["data_schema"]), list(pages[name]["data"]))
+                self.assertEqual((await step({"navigation": "back"}))["step_id"], "by_event")
+                self.assertEqual((await step({"navigation": "home"}))["step_id"], "init")
+        self.assertEqual(self.reloads, [])
+        self.assertEqual(json.dumps(f.config_entry.options), before)
+
+    async def test_separating_battery_preserves_other_route_consent_and_exclusions(self):
+        self.install_entries()
+        f = self.flow
+        f.config_entry.data["cameras"]["VRC400"] = {"entry": "portable"}
+        self.prefs.update(
+            kinds=["ring", "battery"], voice_kinds=["battery"], voice_stream="alarm_stream",
+            android_channels={"battery": "Old"}, android_importance={"battery": "max"},
+            ios_levels={"battery": "critical"}, ios_sounds={"battery": "old.wav"},
+            ios_critical=["battery"], phone_rules={
+                "first": {"entry": "first", "silent": ["battery"], "voice_language": "en"},
+                "second": {"entry": "second", "muted": ["battery", "motion"]},
+            },
+        )
+        before = json.dumps(self.prefs)
+        menu = await f.async_step_by_event()
+        self.assertEqual(menu["description_placeholders"]["summary_critical"], "Phones · 1 · Alarm")
+        self.assertEqual(menu["description_placeholders"]["summary_battery"], "Phones · 1 · Alarm")
+        await f.async_step_event_battery()
+        await f.async_step_event_critical()
+        self.assertEqual(json.dumps(self.prefs), before)
+        result = await f.async_step_event_battery(self._event_request(importance="default"))
+        self.assertEqual(result["step_id"], "by_event")
+        self.assertEqual(result["description_placeholders"]["summary_battery"], "Phones · 2 · No speech")
+        self.assertEqual(result["description_placeholders"]["summary_critical"], "Phones · 1 · Alarm")
+        self.assertEqual(json.dumps(self.prefs), before)
+        prefs = f.config_entry.options
+        self.assertTrue(prefs["split_battery"])
+        self.assertEqual(prefs["kinds"], ["ring", "battery", "critical"])
+        self.assertEqual(prefs["voice_kinds"], ["critical"])
+        self.assertEqual(prefs["android_channels"], {"battery": "Nursery", "critical": "Old"})
+        self.assertEqual(prefs["android_importance"], {"battery": "default", "critical": "max"})
+        self.assertEqual(prefs["ios_levels"], {"critical": "critical"})
+        self.assertEqual(prefs["ios_critical"], ["critical"])
+        self.assertEqual(prefs["ios_sounds"], {"critical": "old.wav"})
+        self.assertEqual(prefs["phone_rules"]["first"]["silent"], ["battery", "critical"])
+        self.assertEqual(prefs["phone_rules"]["second"]["muted"], ["motion", "critical"])
+        self.assertEqual(prefs["revision"], "original")
+        self.assertEqual(self.reloads, ["demo"])
+        # Saving the same page twice must never re-link critical settings.
+        await f.async_step_event_battery(self._event_request(importance="default"))
+        self.assertEqual(self.reloads, ["demo"])
+
+    async def test_critical_first_does_not_enable_a_disabled_low_battery_rule(self):
+        self.install_entries()
+        f = self.flow
+        f.config_entry.data["cameras"]["VRC400"] = {"entry": "portable"}
+        request = self._event_request(phones=["first"], voice="music_stream", ios_level="critical")
+        self.assertEqual((await f.async_step_event_critical(request))["step_id"], "confirm_event_critical")
+        confirm = f.async_step_confirm_event_critical
+        self.assertIn("confirm", (await confirm({"confirm": False, "navigation": "save"}))["errors"])
+        self.assertEqual((await confirm({"navigation": "back"}))["step_id"], "event_critical")
+        self.assertIs(f.config_entry.options, self.prefs)
+        await f.async_step_event_critical(request)
+        self.assertEqual((await confirm({"confirm": True, "navigation": "save"}))["step_id"], "by_event")
+        prefs = f.config_entry.options
+        self.assertEqual(prefs["kinds"], ["ring", "critical"])
+        self.assertEqual(prefs["voice_streams"], {"critical": "music_stream"})
+        self.assertEqual(prefs["voice_stream"], "alarm_stream")
+        self.assertEqual(prefs["ios_critical"], ["critical"])
+        self.assertEqual(prefs["limited_audiences"], ["critical"])
+        self.assertEqual(prefs["phone_rules"]["second"], {"entry": "second", "muted": ["critical"]})
+        # A newly registered phone cannot join the restricted audience by accident.
+        self.rows["third"] = Stub(id="third", config_entry_id="three", entity_id="notify.third",
+                                  platform="mobile_app", disabled_by=None)
+        f._kinds = prefs["kinds"]
+        f._rows = [*self.phones, dict(phone="third", entry="three", owner=None, label="third")]
+        added = f._save()["data"]
+        self.assertEqual(added["phone_rules"]["third"], {"entry": "three", "muted": ["critical"]})
+
+    async def test_event_validation_and_stale_confirmations_do_not_commit(self):
+        self.install_entries()
+        f = self.flow
+        edit = f.async_step_event_ring
+        for changes, key, error in (
+            ({"phones": []}, "phones", "missing_recipient"),
+            ({"channel": "   "}, "channel", "invalid_channel"),
+            ({"ios_sound": "../bad.wav"}, "ios_sound", "invalid_sound"),
+            ({"ios_level": "critical", "ios_sound": "none"}, "ios_sound", "critical_sound"),
+        ):
+            result = await edit(self._event_request(**changes))
+            self.assertEqual(result["errors"][key], error)
+        for changes in ({"phones": ["third"]}, {"voice": "loud"}, {"actions": ["RV100_9"]}):
+            self.assertEqual((await edit(self._event_request(**changes)))["reason"], "changed")
+        await edit(self._event_request(ios_level="critical"))
+        f.config_entry.options = {**self.prefs, "revision": "new"}
+        self.assertEqual((await f.async_step_confirm_event_critical(
+            {"confirm": True, "navigation": "save"}))["reason"], "changed")
+        self.assertEqual(self.reloads, [])
+
+    async def test_monitor_alerts_keep_independent_voice_and_critical_opt_in(self):
+        self.install_entries()
+        f = self.flow
+        self.prefs.update(monitor={"RV100": {"binding": {}, "climate": {"temperature": True}}})
+        await f.async_step_event_connectivity(self._event_request(enabled=False))
+        await f.async_step_event_climate(self._event_request(voice="music_stream", ios_level="critical"))
+        result = await f.async_step_confirm_event_critical({"confirm": True, "navigation": "save"})
+        self.assertEqual(result["description_placeholders"]["summary_climate"], "Phones · 2 · Media")
+        await f.async_step_ios({"navigation": "save"})
+        await f.async_step_voice({"voice_kinds": ["ring"], "voice_stream": "alarm_stream", "navigation": "save"})
+        prefs = f.config_entry.options
+        self.assertEqual(prefs["disabled_monitors"], ["connectivity"])
+        self.assertEqual(prefs["voice_kinds"], ["ring", "climate"])
+        self.assertEqual(prefs["voice_streams"], {"climate": "music_stream"})
+        self.assertEqual(prefs["ios_critical"], ["climate"])
+
+    async def test_event_quiet_hours_and_attachments_remain_camera_specific(self):
+        self.install_entries()
+        f = self.flow
+        f.config_entry.data["cameras"]["RV100_2"] = {"entry": "other"}
+        self.prefs.update(
+            monitor={"RV100": {"binding": {}, "status": {"actions": True, "tuya": True}},
+                     "RV100_2": {"binding": {"entry": "old"}, "status": {"actions": True}}},
+            repeat_seconds={"sound": 5}, quiet_hours={"start": "22:00:00", "end": "07:00:00"},
+        )
+        edit = f.async_step_event_motion
+        bad = await edit(self._event_request(repeat=3601, night=False))
+        self.assertEqual(bad["errors"], {"repeat": "invalid_interval"})
+        await edit(self._event_request(repeat=120, night=False, snapshots=["RV100_2"]))
+        prefs = f.config_entry.options
+        self.assertEqual(prefs["repeat_seconds"], {"motion": 120, "sound": 5})
+        self.assertEqual(prefs["ignore_quiet_hours"], ["motion"])
+        first = prefs["monitor"]["RV100"]["status"]
+        second = prefs["monitor"]["RV100_2"]
+        self.assertEqual(first["event_attachments"], {"motion": {"actions": False}})
+        self.assertEqual(second["binding"], {"entry": "other"})
+        self.assertEqual(second["status"], {"event_attachments": {"motion": {"snapshots": True}}})
+        self.assertIsNone(self.module.recipients.suppressed(prefs, self.phones[0], "motion", "RV100", {}))
+        self.assertEqual(self.module.recipients.suppressed(prefs, self.phones[0], "sound", "RV100", {}), "night")
+        f._monitor_slot = "RV100"
+        form = await f.async_step_monitor_attachments()
+        self.assertIn("reset", form["data_schema"])
+        await f.async_step_monitor_attachments({"reset": True, "snapshots": False, "actions": False,
+                                               "navigation": "save"})
+        self.assertEqual(f.config_entry.options["monitor"]["RV100"]["status"],
+                         {"actions": False, "snapshots": False, "tuya": True})
+
     async def test_three_sections_and_platforms_are_visible_without_phones(self):
         self.flow.config_entry.options = {}
         menu = (await self.flow.async_step_init())["menu_options"]
         self.assertEqual(menu, ["monitor", "notifications", "readiness"])
         notifications = (await self.flow.async_step_notifications())["menu_options"]
         self.assertEqual(notifications, [
-            "phones", "events", "phone", "appearance", "attachments",
+            "phones", "by_event", "events", "phone", "appearance", "attachments",
             "android", "ios", "voice", "quiet", "init",
         ])
         for file in ("strings.json", "translations/ru.json", "translations/en.json"):
@@ -725,6 +900,22 @@ class Options(unittest.IsolatedAsyncioTestCase):
             Stub(name=entity, entity_id=entity) for entity in by_entity if entity.startswith(domain + ".")
         ]
 
+    async def test_first_setup_shows_both_thresholds_and_respects_the_choice(self):
+        self.install_entries()
+        self.register_devices()
+        f = self.flow
+        f.config_entry.options = {}
+        f.config_entry.data = {"cameras": {"VRC400": {}}}
+        await f.async_step_phones({"navigation": "next", "phones": ["first"]})
+        step = await f.async_step_recipient({"navigation": "next", "label": "A", "owner": "none"})
+        choices = [v["value"] for v in step["data_schema"]["kinds"]["options"]]
+        self.assertIn("battery", choices)
+        self.assertIn("critical", choices)
+        await f.async_step_initial_events({"navigation": "save", "kinds": ["battery"]})
+        prefs = self.module.recipients.event_preferences(f.config_entry.options, "critical")
+        self.assertEqual(prefs["kinds"], ["battery"])
+        self.assertTrue(prefs["split_battery"])
+
     async def test_first_recipients_require_events_and_explicit_delivery_selection(self):
         self.install_entries()
         self.register_devices()
@@ -739,6 +930,7 @@ class Options(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(one["description_placeholders"]["index"], "1")
         two = await f.async_step_recipient({"navigation":"next", "label":"A", "owner":"owner"})
         self.assertEqual(two["description_placeholders"]["index"], "2")
+        self.assertFalse(two["last_step"])
         last = {"navigation":"next", "label":"B", "owner":"none"}
         pick = await f.async_step_recipient(last)
         self.assertEqual(pick["step_id"], "initial_events")

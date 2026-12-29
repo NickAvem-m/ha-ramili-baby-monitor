@@ -316,13 +316,15 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
                 if alarm.update(target, now, delay):
                     notices.setdefault(target, []).append(phone)
             for change, targets in notices.items():
-                title, body = _messages(key, value, change, (hass.config.language or "en").lower().split("-")[0] != "ru")
+                notices_by_locale = [_messages(key, value, change, en) for en in (False, True)]
+                title, body = notices_by_locale[(hass.config.language or "en").lower().split("-")[0] != "ru"]
+                phrases = tuple(f"{name}. {text}" for name, text in notices_by_locale)
                 tag = f"ramili_{slot.lower()}_{key}"
                 if len(targets) == len(phones):
-                    spawn(mode.async_deliver_monitor(slot, kind, title, body, tag))
+                    spawn(mode.async_deliver_monitor(slot, kind, title, body, tag, phrases=phrases))
                 else:
                     spawn(push_monitor(hass, registry, {**entry.options, "phones": targets},
-                                       mode._active, kind, title, body, model=slot, tag=tag))
+                                       mode._active, kind, title, body, model=slot, tag=tag, phrases=phrases))
 
     async def command(key, timer, level):
         """Recheck the pair and device identity immediately before any write."""

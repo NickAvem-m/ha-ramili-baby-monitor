@@ -44,7 +44,7 @@ Go to **Ramili Baby Monitor → Configure → Notifications → Phones and names
 
 ## 7. Names and events
 
-Name each phone and link the owner for home-only delivery. On first setup, choose events after naming the phones. Change them later under **Notifications → Events**.
+Name each phone and link the owner for home-only delivery. On first setup, choose events after naming the phones. To edit one event, open **Ramili settings → Notifications** and select [the event](#24-phone-notifications).
 
 | Owner and display name | Events |
 |---|---|
@@ -146,6 +146,10 @@ Choose the account region and select [Link to Smart Life](talk.md#link-to-smart-
 
 ## 23. Checks and tests
 
+At the bottom of the **Settings** card, tap **[Ramili settings](dashboard.md#ramili-settings) → Checks and tests**. Use **Back** for the previous step and **All settings** for the menu.
+
+![Camera, talkback, alert and test settings](../../assets/en/settings-window.png)
+
 Open **Ramili Baby Monitor → Configure → Checks and tests** to inspect ONVIF, Tuya Local, camera profiles and Smart Life pairing. Opening the page leaves video and phone tests idle.
 
 | Integration settings | Checks and tests |
@@ -153,6 +157,12 @@ Open **Ramili Baby Monitor → Configure → Checks and tests** to inspect ONVIF
 | ![Settings menu](../../assets/en/options.png) | ![Connection checks](../../assets/en/setup-check.png) |
 
 ## 24. Phone notifications
+
+Under **Ramili settings → Notifications**, [select an event](alerts-settings.md#choose-an-event) and its recipients. Tap **Preview** to check the draft without sending anything.
+
+| Events | VRC400 low battery |
+|---|---|
+| ![Select an event](../../assets/en/alert-events.png) | ![Low battery options](../../assets/en/battery-alert.png) |
 
 Set [sounds and priorities per event](alerts-settings.md), [snapshots and buttons per camera](alerts-settings.md#snapshots-and-actions) and [speech language per Android phone](recipients.md#speech-language).
 

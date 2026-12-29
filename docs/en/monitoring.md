@@ -2,7 +2,9 @@
 
 **English** · [Русский](../monitoring.md) · [All guides](../../README.md) · [Install](install.md) · [Dashboard](dashboard.md) · [Phone alerts](recipients.md)
 
-Open **Settings → Devices & services → Ramili Baby Monitor → Configure → Cameras and timers**. Choose a camera if prompted, then open a section and save. Each camera has independent settings. Checks and timers are off by default. Set up phones and choose recipients for alerts. Connection, power and climate alerts have no voice announcement. Timers also work without phones.
+Open **[Ramili settings](dashboard.md#ramili-settings) → Cameras and timers**. Choose a camera if prompted, then open a section and save. Each camera has independent settings. Checks and timers are off by default.
+
+For alerts, [add phones and select a delivery mode](recipients.md). In **Notifications**, open **Connection, video and power** or **Temperature and humidity**. Each group has separate [recipients, channel and speech settings](alerts-settings.md#choose-an-event). Speech starts off for both. Only cameras with the relevant checks enabled generate events. Timers also work without phones.
 
 ## Connection and power
 
@@ -10,7 +12,7 @@ Open **Connection and power**. HA monitors the ONVIF camera entity and Tuya Loca
 
 On the VRC400, turn on **Monitor external power** to report a sustained disconnection and recovery with the same delay. Monitoring starts once HA sees the camera on external power. An unplugged start or missing Tuya data alone does not trigger an alert.
 
-For battery alerts, enable low battery in **Notifications → Events**. Set a threshold of 10–50% or leave the field blank for the camera threshold. HA only alerts on a downward crossing while unplugged. The critical battery alert triggers at 10%. Crossing both levels in a single update produces one alert. The device setting stays unchanged.
+For battery alerts, enable **Notifications → Low battery** and configure the [10% alert](recipients.md#low-battery-on-vrc400) separately. Set a threshold of 10–50% or leave the field blank for the camera threshold. HA only alerts on a downward crossing while unplugged. If a reading crosses both levels, only the critical rule applies. The device setting stays unchanged.
 
 ![Connection and power settings](../../assets/en/power.png)
 

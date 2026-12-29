@@ -79,6 +79,12 @@ Refresh HA. Choose **Edit → Add card → Ramili · Baby monitors**. Select **V
 
 ![Camera settings and diagnostics](assets/en/settings.png)
 
+### Ramili settings
+
+As an administrator, tap **Ramili settings** next to **Event log** at the bottom of the **Settings** card. [Manage cameras](docs/en/dashboard.md#ramili-settings), link Smart Life, set timers, configure [phone alerts](#phone-alerts) and check delivery. Use **Back** for the previous step or **All settings** for the main menu.
+
+![Ramili settings on the dashboard](assets/en/settings-window.png)
+
 ### Night light and lullabies
 
 Choose a night light color and effect, a melody, repeat mode and speaker volume. Available effects depend on firmware.
@@ -147,7 +153,17 @@ During a call, HA pauses Tuya Local communication with that camera. Some events 
 
 ## Phone alerts
 
-Open **Settings → Devices & services → Ramili Baby Monitor → Configure → Notifications → Phones and names**. [Select Companion phones](docs/en/recipients.md), name each one and choose events. Link each phone to a person for home-only delivery. On the monitor card, choose all phones, people at home, one phone or off.
+1. On the **Settings** card, tap **Ramili settings → Notifications → [Phones and names](docs/en/recipients.md)**. Select Companion phones, name each one and choose events. Link each phone to a person if you use **Home only**.
+2. Open **Alerts and calls**. Choose **All**, **Home only** or a single phone and tap **Save**. The selector above the video controls the same setting. Delivery is off by default.
+3. Open an event and select recipients. Expand **Android** to set the channel, importance and speech or **iPhone** to set the sound and priority. **Preview** shows the draft without sending it. Tap **Save**.
+
+| [Notifications by event](docs/en/alerts-settings.md#choose-an-event) | [VRC400 low battery](docs/en/recipients.md#low-battery-on-vrc400) |
+|---|---|
+| ![Event list and shared settings](assets/en/alert-events.png) | ![Recipients and sound settings for low battery](assets/en/battery-alert.png) |
+
+For spoken calls on Android, set **Call button → Android → Speech** to **Alarm**. Speech may play even on vibrate. Set **Speech** to **Off** for **Low battery** and **Critical battery · 10%**. Use a regular Android notification channel for both. The phone controls its sound.
+
+**Home Assistant forms** under **Settings → Devices & services → Ramili Baby Monitor → Configure → Notifications** edit the same settings. Choose **By event** for individual alerts.
 
 | Phones and names | Person linked to a phone | Events |
 |---|---|---|
@@ -157,7 +173,7 @@ Open **Settings → Devices & services → Ramili Baby Monitor → Configure →
 |---|---|---|
 | ![Notification settings](assets/en/notifications.png) | ![Optional snapshot and actions for a camera](assets/en/attachments.png) | ![Delivery options](assets/en/recipients.png) |
 
-- In **Notifications**, set [camera names and the destination view](docs/en/recipients.md#notification-appearance), [snapshots and buttons](docs/en/alerts-settings.md#snapshots-and-actions), [Android and iPhone alerts](docs/en/alerts-settings.md#mobile-alerts) and quiet hours.
+- In **Notifications**, choose [camera names and the destination view](docs/en/recipients.md#notification-appearance), [snapshots and buttons](docs/en/alerts-settings.md#snapshots-and-actions), [Android and iPhone alerts](docs/en/alerts-settings.md#mobile-alerts) and quiet hours.
 - For Android, [choose a speech language](docs/en/recipients.md#speech-language) for each phone. Written alerts follow the HA server language.
 - In **Cameras and timers**, set up [connection, video, battery and climate checks](docs/en/monitoring.md#monitoring-and-timers).
 - In **Checks and tests**, preview recipients or [send a test to one phone](docs/en/recipients.md#test-one-phone).
@@ -168,7 +184,7 @@ Administrators can open the [Event log](docs/en/alerts-settings.md#event-log) at
 
 ## Check the setup
 
-Open **Ramili Baby Monitor → Configure → Checks and tests**. Check ONVIF, Tuya Local and the Smart Life link. **Who would receive an alert now?** previews recipients and speech without sending a message. Use **Test notification** or **Test voice** to [test one phone](docs/en/recipients.md#test-one-phone).
+Open **Ramili settings → Checks and tests**. Check ONVIF, Tuya Local and the Smart Life link. **Who would receive an alert now?** previews recipients and speech without sending a message. Use **Test notification** or **Test voice** to [test one phone](docs/en/recipients.md#test-one-phone).
 
 | Camera status | Recipient preview |
 |---|---|

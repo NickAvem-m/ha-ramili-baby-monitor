@@ -2,6 +2,12 @@
 
 [Русский](CHANGELOG.md) · [Installation](docs/en/install.md) · [GitHub releases](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases)
 
+## [0.10.0](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.10.0) · Dashboard settings
+
+Admins can add or replace a camera, set up talkback, timers, monitoring and alerts, open the event log and test delivery from the Settings card. Each section has Back and All settings buttons.
+
+Choose recipients, Android channel, importance, speech and iPhone options for each event. The VRC400 low battery warning and the critical alert at 10% have separate rules. Preview a notification without sending it.
+
 ## [0.9.0](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.9.0) · English and Russian
 
 Localized camera controls, talkback, pan and tilt, event log and settings. Select the language of spoken text per Android phone. English Tuya Local profiles and blueprints for new installations.
