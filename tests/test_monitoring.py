@@ -108,6 +108,17 @@ class Options(unittest.IsolatedAsyncioTestCase):
 class Runtime(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.now = 0
+        self.epoch = 1700000000
+        self.clock = patch.object(monitoring, "time", Stub(time=lambda: self.epoch + self.now))
+        self.clock.start()
+        self.addCleanup(self.clock.stop)
+        self.storage = {}
+
+        async def save(data):
+            self.storage = data
+
+        self.store = Stub(async_load=AsyncMock(side_effect=lambda: self.storage),
+                          async_save=AsyncMock(side_effect=save), async_delay_save=Mock())
         self.talking = False
         self.roles = dict(nightlight="light.n", lullaby="switch.l", privacy="switch.p",
                           onvif="binary_sensor.video", powered="binary_sensor.power",
@@ -120,7 +131,10 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
         }
         self.rows = {key: Stub(id=key, entity_id=eid, disabled_by=None) for key, eid in
                      (("video", "camera.video"), ("speaker", "number.speaker"), ("external", "sensor.bed"))}
-        self.recipients = load_options().recipients
+        for key in ("nightlight", "lullaby", "privacy"):
+            self.rows[self.roles[key]] = Stub(id=key, entity_id=self.roles[key], disabled_by=None)
+        with patch.dict(sys.modules, {"_watch_test.camera_slots": load("camera_slots")}):
+            self.recipients = load("recipients")
         self.recipients.push_monitor = AsyncMock()
         self.selection = self.recipients.ALL
         self.phones = [{"phone": "a", "label": "A", "entry": "a", "owner": None}]
@@ -159,10 +173,12 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
         callback(hass)
         return self.stop_listeners[3]
 
-    def setup(self, **prefs):
-        self.entry = Stub(data={"cameras": {SLOT: RECORD}}, options={"phones": self.phones, "monitor": {
+    async def setup(self, *, automatic=True, **prefs):
+        self.entry = Stub(entry_id="monitor", data={"cameras": {SLOT: RECORD}}, options={"phones": self.phones, "monitor": {
             SLOT: {"binding": dict(RECORD), **prefs},
         }})
+        if not automatic:
+            self.entry.options.pop("monitor")
         registry = Stub(async_get=lambda _: Stub(async_get=self.rows.get),
                         EVENT_ENTITY_REGISTRY_UPDATED="update")
         deps = {
@@ -171,13 +187,15 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
             "homeassistant.helpers.start": Stub(async_at_started=self.start),
             "homeassistant.helpers.event": Stub(async_track_state_change_event=self.track,
                                                  async_track_time_interval=self.track_tick),
+            "homeassistant.helpers.storage": Stub(Store=lambda *a, **k: self.store),
+            "_watch_test.settings": Stub(DOMAIN="ramili_talk"),
             "_watch_test.camera_slots": load("camera_slots"),
             "_watch_test.recipients": self.recipients,
             "_watch_test.roles": Stub(dashboard_entities=lambda *args: self.roles),
             "_watch_test.transport": Stub(LanError=ValueError),
         }
         with patch.dict(sys.modules, deps):
-            self.stop = monitoring.setup_monitoring(self.hass, self.entry, self.manager)
+            self.stop = await monitoring.setup_monitoring(self.hass, self.entry, self.manager)
         self.addCleanup(self.stop)
 
     def set(self, eid, new):
@@ -191,9 +209,182 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
         self.tick()
         await asyncio.sleep(0)
 
+    async def restart(self, elapsed, **prefs):
+        await self.manager.flush_timers()
+        self.stop()
+        self.epoch += self.now + elapsed
+        self.now = 0  # HA restart resets the loop clock but not the wall clock.
+        await self.setup(**prefs)
+        await asyncio.sleep(0)
+
+    async def test_one_off_requires_playback_and_does_not_change_the_defaults(self):
+        await self.setup(automatic=False)
+        timer = self.manager.lullaby_timers[SLOT]
+        self.assertEqual(timer(None), {"remaining": 0, "default_minutes": 0})
+        with self.assertRaisesRegex(ValueError, "timer_unavailable"):
+            timer(5)
+        self.set("switch.l", state("on"))
+        for value in (True, False, -1, 0.1, 181, "5"):
+            with self.assertRaisesRegex(ValueError, "timer_unavailable"):
+                timer(value)
+        self.assertEqual(timer(180)["remaining"], 10800)
+        self.store.async_delay_save.assert_called_once()
+        await self.advance(20)
+        self.assertEqual(timer(None)["remaining"], 10780)
+        self.assertEqual(timer(1)["remaining"], 60)
+        self.assertEqual(timer(0)["remaining"], 0)
+        self.assertEqual(self.states["switch.l"].state, "on")
+        await self.advance(100)
+        self.command.assert_not_awaited()
+        timer(1)
+        await self.advance(160)
+        self.command.assert_awaited_once_with(
+            "switch", "turn_off", {}, target={"entity_id": "switch.l"}, blocking=True)
+        self.assertNotIn("monitor", self.entry.options)
+        self.assertEqual(timer(None)["remaining"], 0)
+
+    async def test_unbounded_slot_numbers_are_independent(self):
+        with patch.dict(globals(), SLOT="VRC400_17"):
+            await self.setup(automatic=False)
+            self.set("switch.l", state("on"))
+            self.manager.lullaby_timers[SLOT](1)
+            await self.manager.flush_timers()
+            self.assertEqual(list(self.storage), [SLOT])
+        await self.restart(10, automatic=False)
+        await self.manager.flush_timers()
+        self.assertEqual(self.storage, {})
+        self.assertEqual(self.manager.lullaby_timers[SLOT](None)["remaining"], 0)
+        self.command.assert_not_awaited()
+
+    async def test_manual_cancellation_for_this_playback_only(self):
+        await self.setup(timers={"lullaby": 720})
+        timer = self.manager.lullaby_timers[SLOT]
+        self.set("switch.l", state("on"))
+        self.assertEqual(timer(None), {"remaining": 43200, "default_minutes": 720})
+        timer(0)
+        await self.restart(1000, timers={"lullaby": 720})
+        timer = self.manager.lullaby_timers[SLOT]
+        self.assertEqual(timer(None)["remaining"], 0)
+        self.set("switch.l", state("off"))
+        self.set("switch.l", state("on"))
+        self.assertEqual(timer(None)["remaining"], 43200)
+        self.assertEqual(timer(5)["remaining"], 300)
+        self.set("switch.l", state("off"))
+        await self.advance(301)
+        self.command.assert_not_awaited()
+        self.assertEqual(self.store.async_delay_save.call_args.args[0](), {})
+
+    async def test_privacy_and_talkback_do_not_allow_arming(self):
+        await self.setup(automatic=False)
+        timer = self.manager.lullaby_timers[SLOT]
+        self.set("switch.l", state("on"))
+        self.talking = True
+        with self.assertRaises(ValueError):
+            timer(2)
+        self.talking = False
+        timer(1)
+        self.set("switch.p", state("on"))
+        with self.assertRaises(ValueError):
+            timer(2)
+        self.set("switch.p", state("off"))
+        self.assertEqual(timer(None)["remaining"], 0)
+        self.command.assert_not_awaited()
+
+    async def test_manual_timer_survives_reload_across_defaults_and_is_consumed_once(self):
+        await self.setup(automatic=False)
+        self.set("switch.l", state("on"))
+        self.manager.lullaby_timers[SLOT](2)
+        await self.advance(20)
+        await self.restart(30, timers={"lullaby": 25})
+        self.assertEqual(self.manager.lullaby_timers[SLOT](None),
+                         {"remaining": 70, "default_minutes": 25})
+        await self.advance(69)
+        self.command.assert_not_awaited()
+        await self.advance(70)
+        self.command.assert_awaited_once()
+        self.assertEqual(self.storage, {})
+        await self.restart(20, timers={"lullaby": 25})
+        await self.advance(1501)
+        self.command.assert_awaited_once()
+
+    async def test_restart_recovers_deadlines_without_turning_anything_on(self):
+        timers = dict(lullaby=2, nightlight=4, fade=3)
+        await self.setup(timers=timers)
+        self.set("switch.l", state("on"))
+        self.set("light.n", state("on", brightness=200))
+        await self.advance(15)
+        await self.restart(60, timers=timers)
+        await self.advance(44)
+        self.command.assert_not_awaited()
+        await self.advance(45)
+        self.assertEqual(self.command.await_args.args[:2], ("switch", "turn_off"))
+        await self.restart(30, timers=timers)
+        await self.advance(89)
+        self.command.assert_awaited_once()
+        await self.advance(90)
+        self.assertEqual(self.command.await_args.args[:2], ("light", "turn_off"))
+        self.assertEqual(self.command.await_count, 2)
+
+    async def test_wait_for_live_state_and_privacy_before_expired_turn_off(self):
+        await self.setup(timers={"lullaby": 1})
+        self.set("switch.l", state("on"))
+        self.states["switch.l"] = state("on", restored=True)
+        self.states["switch.p"] = state("unavailable")
+        await self.restart(80, timers={"lullaby": 1})
+        await self.advance(30)
+        self.set("switch.l", state("on"))
+        await self.advance(35)
+        self.command.assert_not_awaited()
+        self.set("switch.p", state("off"))
+        await self.advance(36)
+        self.command.assert_awaited_once()
+
+    async def test_startup_wait_has_a_deadline(self):
+        await self.setup(timers={"lullaby": 1})
+        self.set("switch.l", state("on"))
+        self.states["switch.l"] = state("unknown")
+        await self.restart(40, timers={"lullaby": 1})
+        await self.advance(121)
+        self.set("switch.l", state("on"))
+        await self.advance(122)
+        self.command.assert_not_awaited()
+
+    async def test_stale_disabled_or_replaced_timer_does_not_act(self):
+        await self.setup(timers={"lullaby": 1})
+        self.set("switch.l", state("on"))
+        await self.restart(361, timers={"lullaby": 1})
+        self.command.assert_not_awaited()
+        self.set("switch.l", state("off"))
+        self.set("switch.l", state("on"))
+        await self.restart(30, timers={"lullaby": 0})
+        await self.advance(40)
+        self.command.assert_not_awaited()
+        self.manager.lullaby_timers[SLOT](1)
+        self.rows["switch.l"].id = "replacement"
+        await self.restart(30, timers={"lullaby": 0})
+        await self.advance(40)
+        self.command.assert_not_awaited()
+        self.manager.lullaby_timers[SLOT](1)
+        await self.manager.flush_timers()
+        self.storage[SLOT]["binding"] = {"entry": "another"}
+        await self.restart(30, timers={"lullaby": 0})
+        await self.advance(40)
+        self.command.assert_not_awaited()
+
+    async def test_restart_cannot_repeat_unacknowledged_stop(self):
+        await self.setup(timers={"lullaby": 1})
+        self.set("switch.l", state("on"))
+        self.command.side_effect = TimeoutError
+        with self.assertLogs(monitoring._LOGGER, "WARNING"):
+            await self.advance(60)
+        self.assertEqual(self.storage, {})
+        await self.restart(2, timers={"lullaby": 1})
+        await self.advance(65)
+        self.command.assert_awaited_once()
+
     async def test_startup_privacy_talkback_and_distinct_links(self):
         self.states["camera.video"] = state("unavailable")
-        self.setup(status=dict(onvif=True, tuya=True, seconds=15))
+        await self.setup(status=dict(onvif=True, tuya=True, seconds=15))
         await self.advance(59)
         self.set("camera.video", state("idle"))
         await self.advance(60)
@@ -231,7 +422,7 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
 
     async def test_off_or_absent_recipients_do_not_consume_the_alert(self):
         self.selection = self.recipients.OFF
-        self.setup(status=dict(onvif=True, seconds=15))
+        await self.setup(status=dict(onvif=True, seconds=15))
         self.set("camera.video", state("unavailable"))
         await self.advance(60)
         await self.advance(90)
@@ -250,7 +441,7 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
     async def test_no_recovery_to_a_new_recipient(self):
         self.phones.append({"phone": "b", "label": "B", "entry": "b", "owner": None})
         self.selection = "Только A"
-        self.setup(status=dict(onvif=True, seconds=15))
+        await self.setup(status=dict(onvif=True, seconds=15))
         self.set("camera.video", state("unavailable"))
         await self.advance(60)
         await self.advance(80)
@@ -265,7 +456,7 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
         self.assertIn("restored", calls[-1].args[6])
 
     async def test_missing_privacy_prevents_start_and_cancels_pending_commands(self):
-        self.setup(timers=dict(nightlight=1, fade=1, lullaby=1))
+        await self.setup(timers=dict(nightlight=1, fade=1, lullaby=1))
         self.set("switch.p", state("unknown"))
         self.set("switch.l", state("on"))
         self.set("switch.p", state("off"))
@@ -290,7 +481,7 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
     async def test_power_needs_known_supply_and_a_sustained_real_change(self):
         eid = "binary_sensor.power"
         self.states[eid] = state("off")
-        self.setup(status=dict(power=True, seconds=15))
+        await self.setup(status=dict(power=True, seconds=15))
         await self.advance(60)
         await self.advance(100)
         self.set(eid, state("on"))
@@ -318,7 +509,7 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
     async def test_external_sensor_hysteresis_changes_and_no_fallback(self):
         self.states["sensor.bed"] = temperature(86, "°F")
         self.states["sensor.t"] = temperature(-9)
-        self.setup(climate=dict(CLIMATE, temperature_source="external"))
+        await self.setup(climate=dict(CLIMATE, temperature_source="external"))
         await self.advance(60)
         await self.advance(120)
         self.assertIn("30.0 °C", self.push.await_args.args[3])
@@ -350,7 +541,7 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
     async def test_timers_need_real_turn_on_no_phone_required(self):
         self.states["switch.l"] = state("on")
         self.manager.notification_mode = None
-        self.setup(timers=dict(nightlight=2, fade=1, lullaby=1))
+        await self.setup(timers=dict(nightlight=2, fade=1, lullaby=1))
         await self.advance(100)
         self.set("switch.l", state("unavailable"))
         self.set("switch.l", state("on"))
@@ -372,7 +563,7 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.command.await_count, 3)
 
     async def test_cancel_before_write_unload_and_replaced_pair(self):
-        self.setup(timers=dict(nightlight=1, fade=1, lullaby=1))
+        await self.setup(timers=dict(nightlight=1, fade=1, lullaby=1))
         self.set("light.n", state("on", brightness=220))
         self.now = 30
         self.tick()
@@ -389,9 +580,9 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
         self.command.assert_not_awaited()
 
     async def test_deleted_timer_and_stale_bindings_do_nothing(self):
-        self.setup(binding={"entry": "another"}, timers={"nightlight": 10})
+        await self.setup(binding={"entry": "another"}, timers={"nightlight": 10})
         self.assertFalse(hasattr(self, "tick"))
-        self.setup(timers={"nightlight": 0, "lullaby": 0})
+        await self.setup(timers={"nightlight": 0, "lullaby": 0})
         self.assertFalse(hasattr(self, "tick"))
 
 

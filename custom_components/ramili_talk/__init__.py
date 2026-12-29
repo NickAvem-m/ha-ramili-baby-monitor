@@ -16,7 +16,7 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.storage import Store
 
-from .camera_slots import SLOTS
+from .camera_slots import valid_slot
 from .settings import DOMAIN, integration_title, resolve
 from .pairing import Pairing, PairingError
 from .transport import LanError, LanTalk
@@ -40,6 +40,8 @@ class RamiliCoordinator:
         self.pair_lock = asyncio.Lock()
         self.call = None
         self.ptz = {}
+        self.lullaby_timers = {}
+        self.climate_graphs = {}
         self.times = {}
         self.notification_mode = None
         self.available = True
@@ -375,6 +377,22 @@ class RamiliCoordinator:
         if not self.available:
             raise LanError("unavailable")
         action = msg["type"].split("/")[1]
+        if action == "lullaby_timer":
+            from homeassistant.auth.permissions.const import POLICY_READ
+            slot = msg["model"]
+            targets = self.targets(slot)
+            if targets["camera"] != msg["camera"] or targets.get("play") != msg["entity"]:
+                raise LanError("camera_changed")
+            if not all(conn.user.permissions.check_entity(eid, policy)
+                       for eid in (targets["camera"], targets["play"])
+                       for policy in (POLICY_READ, POLICY_CONTROL)):
+                raise LanError("forbidden")
+            minutes = msg.get("minutes")
+            if minutes is not None and (type(minutes) is not int or not 0 <= minutes <= 180):
+                raise LanError("timer_unavailable")
+            if slot not in self.lullaby_timers:
+                raise LanError("timer_unavailable")
+            return self.lullaby_timers[slot](minutes)
         if action == "ptz":
             from .ptz import async_ptz
 
@@ -393,7 +411,9 @@ class RamiliCoordinator:
             check = conn.user.permissions.check_entity
             positions = {}
             pads = []
-            for slot in ("RV100", "RV100_2"):
+            for slot in self.cameras:
+                if not slot.startswith("RV100"):
+                    continue
                 row = panel.get(slot)
                 if not row:
                     continue
@@ -403,7 +423,7 @@ class RamiliCoordinator:
                     pads.append(slot)
                 # A script chosen for the other RV100 must never move this one.
                 # Preserve custom scripts on existing single-RV100 installs.
-                if "RV100_2" in self.cameras:
+                if any(key.startswith("RV100_") for key in self.cameras):
                     row["ptz_scripts"] = matching_ptz_scripts(self.hass, row.get("ptz_stop"), check)
                 # dashboard_entities and visible_targets already checked
                 # read/control on both entities. Unknown privacy fails closed.
@@ -417,6 +437,20 @@ class RamiliCoordinator:
             if (panel and mode and mode.entity_id and check(mode.entity_id, POLICY_READ)
                     and check(mode.entity_id, POLICY_CONTROL)):
                 panel["notifications"] = mode.entity_id
+            graphs = {}
+            for slot, sources in self.climate_graphs.items():
+                if slot not in panel:
+                    continue
+                for field in ("temperature", "humidity"):
+                    if not (ref := sources.get(field + "_source")):
+                        continue
+                    item = er.async_get(self.hass).async_get(ref)
+                    if (item and item.id == ref and not item.disabled_by
+                            and item.entity_id.startswith("sensor.")
+                            and check(item.entity_id, POLICY_READ)):
+                        graphs.setdefault(slot, {})[field] = item.entity_id
+            if graphs:
+                panel["climate_graphs"] = graphs
             panel["ptz"] = pads
             return panel
         if action == "targets":
@@ -469,13 +503,16 @@ class RamiliCoordinator:
                 await self.worker
         async with self.pair_lock:
             await self.forget_login()
+        if flush := getattr(self, "flush_timers", None):
+            await flush()
 
 
 async def dispatch(hass, conn, msg):
     try:
         result = await hass.data[DOMAIN].handle(conn, msg)
     except LanError as exc:
-        message = "Поворот недоступен" if msg["type"] == DOMAIN + "/ptz" else "Рация недоступна"
+        message = {"ptz": "Поворот недоступен", "lullaby_timer": "Таймер недоступен"}.get(
+            msg["type"].split("/")[-1], "Рация недоступна")
         conn.send_error(msg["id"], str(exc), message + " · " + str(exc))
     except PairingError as exc:
         conn.send_error(msg["id"], "pairing_failed", str(exc))
@@ -497,15 +534,24 @@ def register(hass, name, fields):
 
 async def async_setup(hass, config):
     from .frontend import register_file
-    from .ptz import DIRECTIONS, PTZ_MODELS
+    from .ptz import DIRECTIONS
 
     await register_file(hass)
-    model = {vol.Required("model"): vol.In(SLOTS)}
+    def slot_key(value):
+        if not valid_slot(value):
+            raise vol.Invalid("Invalid Ramili camera")
+        return value
+
+    model = {vol.Required("model"): slot_key}
     session = {vol.Required("session"): vol.All(str, vol.Length(min=32,max=32))}
     register(hass, "targets", {})
     register(hass, "panel", {})
+    register(hass, "lullaby_timer", {
+        **model, vol.Required("camera"): cv.entity_id, vol.Required("entity"): cv.entity_id,
+        vol.Optional("minutes"): vol.All(int, vol.Range(min=0, max=180)),
+    })
     register(hass, "ptz", {
-        vol.Required("model"): vol.In(PTZ_MODELS),
+        **model,
         vol.Required("camera"): cv.entity_id,
         vol.Required("direction"): vol.In(DIRECTIONS),
         vol.Required("continuous"): bool,
@@ -527,7 +573,7 @@ async def async_setup_entry(hass, entry):
     from .frontend import attach
     from .profile_guard import watch
 
-    if not entry.data.get("cameras") or not set(entry.data["cameras"]).issubset(SLOTS):
+    if not entry.data.get("cameras") or not all(map(valid_slot, entry.data["cameras"])):
         raise ConfigEntryError("Ramili Baby Monitor requires configuration. Reconfigure the camera pairs.")
     # Do not overwrite names chosen by the user or modify any device IDs.
     if entry.title == "Ramili Talk":
@@ -547,12 +593,33 @@ async def async_setup_entry(hass, entry):
     except BaseException:
         hass.data.pop(DOMAIN, None)
         raise
+    from .mobile_actions import MobileActions, record
+    from .video_watch import setup_video_watch
+
+    def record_event(slot, kind):
+        if manager.available:
+            record(hass, entry, slot, kind)
+
+    manager.record_event = record_event
+    manager.mobile_actions = MobileActions(hass, entry, manager)
+    entry.async_on_unload(manager.mobile_actions.close)
+    entry.async_on_unload(setup_video_watch(hass, entry, manager, record_event))
+    if not manager.has_recipients:
+        from .events import setup_events
+
+        async def local_event(slot, kind, *_):
+            record_event(slot, kind)
+
+        entry.async_on_unload(setup_events(hass, entry, local_event))
     attach(hass, entry)
     watch(hass, entry)
-    if entry.options.get("monitor"):
-        from .monitoring import setup_monitoring
+    from .monitoring import setup_monitoring
 
-        entry.async_on_unload(setup_monitoring(hass, entry, manager))
+    manager.climate_graphs = {
+        key: prefs["climate"] for key, prefs in entry.options.get("monitor", {}).items()
+        if "climate" in prefs and prefs.get("binding") == manager.cameras.get(key)
+    }
+    entry.async_on_unload(await setup_monitoring(hass, entry, manager))
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, manager.shutdown))
     return True
 
@@ -567,4 +634,6 @@ async def async_unload_entry(hass, entry):
 
 
 async def async_remove_entry(hass, entry):
+    hass.data.pop(f"{DOMAIN}.events.{entry.entry_id}", None)
     await Store(hass, 1, DOMAIN, private=True).async_remove()
+    await Store(hass, 1, f"{DOMAIN}.timers.{entry.entry_id}", private=True, atomic_writes=True).async_remove()

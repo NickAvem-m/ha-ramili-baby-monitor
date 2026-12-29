@@ -6,12 +6,12 @@ import logging
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import entity_registry as er
 
+from .camera_slots import valid_slot
 from .roles import PTZ_ROLES, ptz_entities
 from .transport import LanError
 
 _LOGGER = logging.getLogger(__name__)
 
-PTZ_MODELS = ("RV100", "RV100_2")
 DIRECTIONS = ("LEFT", "RIGHT", "UP", "DOWN", "STOP")
 
 # Keep the timing of the optional ptz_pad blueprint, in seconds.
@@ -25,7 +25,7 @@ _SERVICE_TIMEOUT = 0.900
 def _resolve(manager, conn, msg):
     """Check the displayed stream, permissions and live states before a press."""
     model = msg["model"]
-    if (model not in PTZ_MODELS or msg["direction"] not in DIRECTIONS
+    if (not valid_slot(model) or not model.startswith("RV100") or msg["direction"] not in DIRECTIONS
             or type(msg["continuous"]) is not bool or type(msg["large"]) is not bool
             or (msg["continuous"] and msg["large"])):
         raise LanError("ptz_unavailable")

@@ -2,7 +2,7 @@
 
 from homeassistant.helpers import entity_registry as er
 
-from .camera_slots import SLOTS
+from .camera_slots import slot_label
 from .recipients import OFF, mobile
 from .settings import DOMAIN, form_values
 
@@ -23,9 +23,7 @@ def readiness(hass, entry):
         state = hass.states.get(eid) if eid else None
         return state is not None and state.state not in ("unknown", "unavailable")
 
-    for slot in SLOTS:
-        if slot not in entry.data.get("cameras", {}):
-            continue
+    for slot in entry.data.get("cameras", {}):
         pair = manager.pairing_status(slot) if manager else None
         checks = (
             ("ONVIF", available(slot.lower() + "_camera"),
@@ -48,7 +46,7 @@ def readiness(hass, entry):
             if not pair:
                 hints.append(translate("Для рации откройте «Рация и колыбельные» и отсканируйте QR-код в Smart Life.",
                                        "For talkback, open Talkback and lullabies and scan the QR code in Smart Life."))
-        rows.append(f"**{slot.replace('_2', ' №2')}**  \n" + " · ".join(line))
+        rows.append(f"**{slot_label(slot)}**  \n" + " · ".join(line))
 
     phones = entry.options.get("phones", [])
     mode = getattr(getattr(manager, "notification_mode", None), "current_option", None)

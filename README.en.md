@@ -27,7 +27,10 @@ Confirm each installation in Marketplace. Start the setup wizard once both integ
 - Temperature and humidity
 - Pan, tilt, swipe controls and automatic tracking on RV100
 - Battery level and external power status on VRC400
-- Up to four cameras, with two slots for each model
+- Add RV100 and VRC400 cameras one at a time in a single entry, including more than two of the same model
+- Optional [notification snapshots and actions](docs/alerts-settings.md#snapshots-and-actions), a recent event log and checks for a frozen picture
+- One-off lullaby countdowns and automatic timers that keep the original deadline across restarts
+- Optional temperature and humidity graphs covering the last 24 hours
 - [Connection and climate alerts, night light and lullaby timers](docs/monitoring.md#monitoring-and-timers)
 - [Channel, sound, priority, per-phone and quiet hour settings](docs/alerts-settings.md#mobile-alerts)
 
@@ -59,10 +62,18 @@ If Marketplace asks you to connect GitHub, confirm the code on GitHub and **open
 
 1. Sign in as an HA administrator and make a backup. Set up ONVIF with at least one **H.264** profile. [Open Tuya Local by make-all in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration). Confirm the repository and select **Install**.
 2. [Open Ramili Baby Monitor in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration), confirm the repository and select **Install**. Refresh the page. If prompted to restart, wait for both installations to finish, check the configuration and restart HA once.
-3. After installation, [start setup](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk) or go to **Settings → Devices & services → Add integration → Ramili Baby Monitor**. Confirm profile and blueprint installation. If **Profiles ready** appears, close it and [add the cameras in Tuya Local](docs/english.md#3-connect-the-controls) with protocol **3.5**. In **Choose the type of device**, match the profile to the model printed on the camera. Reopen Ramili Baby Monitor, verify each ONVIF camera and Tuya Local speaker pair, then save.
+3. After installation, [start setup](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk) or go to **Settings → Devices & services → Add integration → Ramili Baby Monitor**. Confirm profile and blueprint installation. If **Profiles ready** appears, close it and [add the cameras in Tuya Local](docs/english.md#3-connect-the-controls) with protocol **3.5**. In **Choose the type of device**, match the profile to the model printed on the camera. Reopen Ramili Baby Monitor, select the model, then choose the ONVIF camera and Tuya Local speaker volume for that device. Select **Add another camera** for each additional camera, then **Save list**.
 4. Refresh HA. Open an editable dashboard or [create a blank one](docs/english.md#5-add-the-dashboard-and-check-delivery). Select **Add card → Ramili · Видеоняни**. Choose **Вид → Монитор** (monitor). Under **Камера**, select one camera or **Все подключённые** (all connected cameras). Save the card. For a second card with camera settings, choose **Вид → Настройки**.
 
 ![View and camera selection in the Ramili card editor](assets/editor.png)
+
+Use **⋮ → Reconfigure** on the existing integration entry to [add cameras later](docs/english.md#3-connect-the-controls). To see graphs, enable **Temperature and humidity graphs** in the settings card editor.
+
+![Adding a camera to the integration](assets/add-camera.png)
+
+**Stop music in half an hour.** While a lullaby is playing, select **30 min** in the timer card. **Cancel** clears the countdown and keeps the music playing. [Automatic timers](docs/monitoring.md#sleep-timers) apply to future playback.
+
+![One-off lullaby timer](assets/timer.png)
 
 Each RV100 gets a directional pad and swipe controls automatically. [Check that the motor stops](docs/english.md#rv100-pan-and-tilt) before using the joystick. If a card already specifies a script, it keeps using that script with a single set of controls. Clear the script field to switch to built-in control.
 
@@ -78,7 +89,9 @@ https://github.com/make-all/tuya-local
 https://github.com/NickAvem-m/ha-ramili-baby-monitor
 ```
 
-Open **Configure → [Connections](docs/english.md#3-connect-the-controls)** to check the ONVIF camera, Tuya Local speaker volume and saved Smart Life pairing for each model. Follow the links there to manage ONVIF and Tuya Local. To [link Smart Life for talkback](docs/english.md#talkback), open the talkback controls under the video.
+Open **Configure → [Connections](docs/english.md#3-connect-the-controls)** to check the ONVIF camera, Tuya Local speaker volume and saved Smart Life pairing for each camera. Follow the links there to manage ONVIF and Tuya Local. To [link Smart Life for talkback](docs/english.md#talkback), open the talkback controls under the video.
+
+After saving a page, you can continue in the same window. To leave a form without saving, choose **← All settings** under **Action**, then **Continue**.
 
 ![Fullscreen controls](assets/large-player.jpg)
 
@@ -95,6 +108,8 @@ Open **Settings → Devices & services → Ramili Baby Monitor → Configure →
 Under **Configure → [Notification appearance](docs/english.md#notification-appearance)**, set camera names and select an entry from **Dashboard and view**. On a recognized Android phone, iPhone or iPad, tap an event notification to open the camera with talkback controls over the selected view. The microphone stays off until you start talking. On Android, the default channels are `alarm_stream` for calls and **Baby monitors** for other events on English HA servers. On iOS you can set a sound and priority per event. Critical alerts require explicit confirmation and iOS permission.
 
 Under **Configure → Voice on Android**, choose which events to read aloud. Voice starts off. **Media** uses media volume. **Alarm** uses the phone’s current alarm volume and may be audible on vibrate.
+
+Under **Configure → [Monitoring and timers](docs/monitoring.md#monitoring-and-timers)**, choose a camera and open **Connection, power and alerts** to enable [snapshots and notification buttons](docs/alerts-settings.md#snapshots-and-actions). Keep frame checks off when using battery power. **Configure → [Event log](docs/alerts-settings.md#event-log)** shows up to 50 recent events since HA started. Verify delivery on the phone itself.
 
 Choose **Test notification** or **Test voice**, select one saved phone and confirm. These [tests](docs/english.md#test-one-phone) work even with delivery turned off. Choose a camera and event to test its link. The plain text option checks delivery only. Use **Setup check** and **Who would receive an alert now?** to review your settings without sending anything.
 

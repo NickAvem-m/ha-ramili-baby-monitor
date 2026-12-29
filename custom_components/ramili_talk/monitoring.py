@@ -3,9 +3,13 @@
 import asyncio
 from datetime import timedelta
 import logging
-from math import isfinite
+from math import ceil, isfinite
+import time
 
 _LOGGER = logging.getLogger(__name__)
+
+_RESTORE_WAIT = 120
+_MAX_OVERDUE = 300
 
 
 def _value(state):
@@ -64,13 +68,39 @@ class _Alarm:
 class _Timer:
     """Dim in bounded steps. A manual brightness change ends the fade."""
 
-    def __init__(self, now, duration, fade):
+    def __init__(self, now, duration, fade, *, entity, manual=False):
         self.end = now + duration * 60
+        self.deadline = time.time() + duration * 60
+        self.entity = entity
+        self.manual = manual
+        self.restoring = False
+        self.consumed = False
         self.fade = fade * 60
         self.last = None
         self.initial = None
         self.next_step = now
         self.task = None
+
+    @classmethod
+    def restore(cls, saved, now, key, prefs):
+        """Recover only a bounded switch-off, never a turn-on or a dimming step."""
+        if not isinstance(saved, dict):
+            return None
+        end = saved.get("deadline")
+        entity = saved.get("entity")
+        manual = saved.get("manual")
+        if (type(end) not in (int, float) or not isinstance(entity, str) or not entity
+                or type(manual) is not bool or (manual and key != "lullaby")
+                or (not manual and (not prefs.get(key) or saved.get("minutes") != prefs[key]))):
+            return None
+        stamp = time.time()
+        if not stamp - _MAX_OVERDUE <= end <= stamp + 60 * (180 if manual else prefs[key]):
+            return None
+        timer = cls(now, 0, 0, entity=entity, manual=manual)
+        timer.end = now + (end - stamp)
+        timer.deadline = end
+        timer.restoring = True
+        return timer
 
     def brightness(self, state, now):
         left = self.end - now
@@ -111,7 +141,7 @@ def _messages(key, value, active, en):
     return title, f"{value:.1f} {unit}, {(english if en else russian)[active]}."
 
 
-def _watch(hass, entry, manager, slot, prefs):
+def _watch(hass, entry, manager, slot, saved, save, flush):
     from homeassistant.core import async_noop, callback
     from homeassistant.helpers import entity_registry as er
     from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
@@ -121,6 +151,9 @@ def _watch(hass, entry, manager, slot, prefs):
     from .roles import dashboard_entities
     from .transport import LanError
 
+    record = entry.data["cameras"][slot]
+    original = entry.options.get("monitor", {}).get(slot)
+    prefs = original if original and original.get("binding") == record else {}
     status = prefs.get("status", {})
     climate = prefs.get("climate", {})
     timers = prefs.get("timers", {})
@@ -128,25 +161,40 @@ def _watch(hass, entry, manager, slot, prefs):
     alarms = {key: {phone["phone"]: _Alarm() for phone in phones}
               for key in ("onvif", "tuya", "power", "temperature", "humidity")
               if phones and (status.get(key) or climate.get(key))}
-    if not alarms and not (timers.get("nightlight") or timers.get("lullaby")):
-        return async_noop
-
-    record = prefs["binding"]
+    automatic = alarms or timers.get("nightlight") or timers.get("lullaby")
     registry = er.async_get(hass)
     entities = {}
     countdowns = {}
     tasks = set()
     stop_states = stop_registry = stop_tick = async_noop
-    ready = resume = 0
+    ready = resume = restore_until = 0
     private = closed = power_seen = False
 
     def current():
         return (not closed and not hass.is_stopping and manager.available
                 and entry.data["cameras"].get(slot) == record
-                and entry.options.get("monitor", {}).get(slot) == prefs)
+                and entry.options.get("monitor", {}).get(slot) == original)
 
     def state(key):
         return hass.states.get(entities[key]) if key in entities else None
+
+    def identity(key):
+        row = registry.async_get(entities[key]) if key in entities else None
+        return row.id if row and not row.disabled_by else None
+
+    def persist():
+        active = {
+            key: {"deadline": t.deadline, "entity": t.entity, "manual": t.manual,
+                  "minutes": 0 if t.manual else timers[key]}
+            for key, t in countdowns.items() if not t.consumed
+        }
+        save(slot, {"binding": dict(record), **active} if active else None)
+
+    if isinstance(saved, dict) and saved.get("binding") == record:
+        for key in ("nightlight", "lullaby"):
+            if timer := _Timer.restore(saved.get(key), hass.loop.time(), key, timers):
+                countdowns[key] = timer
+    persist()
 
     def spawn(coroutine):
         task = hass.async_create_task(coroutine)
@@ -158,6 +206,53 @@ def _watch(hass, entry, manager, slot, prefs):
         timer = countdowns.pop(key, None)
         if timer and timer.task and not timer.task.done():
             timer.task.cancel()
+        if timer:
+            persist()
+            schedule()
+
+    def schedule():
+        nonlocal stop_tick
+        if automatic or countdowns:
+            if stop_tick is async_noop:
+                stop_tick = async_track_time_interval(hass, tick, timedelta(seconds=5))
+        elif stop_tick is not async_noop:
+            stop_tick()
+            stop_tick = async_noop
+
+    def arm(key, minutes, *, manual=False):
+        target = identity(key)
+        if not target:
+            raise LanError("timer_unavailable")
+        cancel(key)
+        fade = timers.get("fade", 0) if key == "nightlight" else 0
+        countdowns[key] = _Timer(hass.loop.time(), minutes, fade, entity=target, manual=manual)
+        persist()
+        schedule()
+
+    @callback
+    def lullaby_timer(minutes=None):
+        """A one-off countdown never starts playback or changes the auto timer."""
+        if not current() or (minutes is not None and
+                             (type(minutes) is not int or not 0 <= minutes <= 180)):
+            raise LanError("timer_unavailable")
+        if minutes == 0:
+            cancel("lullaby")
+        elif minutes is not None:
+            if (manager.is_talking(slot) or hass.loop.time() < resume
+                    or _value(state("privacy")) != "off" or _value(state("lullaby")) != "on"):
+                raise LanError("timer_unavailable")
+            manager.targets(slot)
+            roles = dashboard_entities(hass, record, lambda *_: True)
+            if any(roles.get(key) != entities.get(key) for key in ("privacy", "lullaby")):
+                raise LanError("timer_unavailable")
+            arm("lullaby", minutes, manual=True)
+        timer = countdowns.get("lullaby")
+        return {
+            "remaining": max(0, ceil(timer.end - hass.loop.time())) if timer else 0,
+            "default_minutes": timers.get("lullaby", 0),
+        }
+
+    manager.lullaby_timers[slot] = lullaby_timer
 
     def check(now):
         nonlocal power_seen
@@ -212,10 +307,19 @@ def _watch(hass, entry, manager, slot, prefs):
                 or _value(state("privacy")) != "off" or _value(state(key)) != "on"):
             return
         try:
+            if level is None:
+                # Consume the stored deadline before dispatch, including on an
+                # interrupted or unacknowledged turn-off. Never replay a command.
+                timer.consumed = True
+                persist()
+                await flush()
+                if (not current() or countdowns.get(key) is not timer or manager.is_talking(slot)
+                        or _value(state("privacy")) != "off" or _value(state(key)) != "on"):
+                    return
             manager.targets(slot)
             roles = dashboard_entities(hass, record, lambda *_: True)
             if (not roles.get(key) or roles[key] != entities.get(key)
-                    or roles.get("privacy") != entities.get("privacy")):
+                    or roles.get("privacy") != entities.get("privacy") or identity(key) != timer.entity):
                 return
             domain = "light" if key == "nightlight" else "switch"
             action = "turn_off" if level is None else "turn_on"
@@ -227,6 +331,8 @@ def _watch(hass, entry, manager, slot, prefs):
         except LanError:
             if countdowns.get(key) is timer:
                 countdowns.pop(key)
+                persist()
+                schedule()
             _LOGGER.warning("Ramili timer stopped because the camera pair changed")
         except Exception:
             _LOGGER.warning("Ramili %s timer command failed on %s", key, slot)
@@ -234,6 +340,8 @@ def _watch(hass, entry, manager, slot, prefs):
         finally:
             if level is None and countdowns.get(key) is timer:
                 countdowns.pop(key)
+                persist()
+                schedule()
 
     @callback
     def tick(_event=None):
@@ -258,7 +366,16 @@ def _watch(hass, entry, manager, slot, prefs):
         check(now)
         for key, timer in list(countdowns.items()):
             item = state(key)
-            if privacy != "off" or _value(item) != "on":
+            ref = identity(key)
+            if timer.restoring:
+                if (now > timer.end + _MAX_OVERDUE or now > restore_until
+                        or _value(item) == "off" or (ref is not None and ref != timer.entity)):
+                    cancel(key)
+                    continue
+                if privacy != "off" or _value(item) != "on" or not ref:
+                    continue
+                timer.restoring = False
+            if privacy != "off" or _value(item) != "on" or ref != timer.entity:
                 cancel(key)
             elif not timer.task or timer.task.done():
                 level = timer.brightness(item, now)
@@ -270,17 +387,15 @@ def _watch(hass, entry, manager, slot, prefs):
         if not current():
             return
         data = event.data
-        now = hass.loop.time()
         for key in ("nightlight", "lullaby"):
-            if not timers.get(key) or data["entity_id"] != entities.get(key):
+            if data["entity_id"] != entities.get(key):
                 continue
             old, new = _value(data["old_state"]), _value(data["new_state"])
             if new == "off" or (old == "off" and new == "on"):
                 cancel(key)
-            if (old == "off" and new == "on" and not manager.is_talking(slot)
-                    and _value(state("privacy")) == "off"):
-                fade = timers.get("fade", 0) if key == "nightlight" else 0
-                countdowns[key] = _Timer(now, timers[key], fade)
+            if (timers.get(key) and old == "off" and new == "on" and not manager.is_talking(slot)
+                    and identity(key) and _value(state("privacy")) == "off"):
+                arm(key, timers[key])
         tick()
 
     @callback
@@ -309,12 +424,13 @@ def _watch(hass, entry, manager, slot, prefs):
 
     @callback
     def start(_hass):
-        nonlocal stop_tick, stop_registry, ready
+        nonlocal stop_registry, ready, restore_until
         if not current():
             return
         ready = hass.loop.time() + 60
+        restore_until = hass.loop.time() + _RESTORE_WAIT
         stop_registry = hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, refresh)
-        stop_tick = async_track_time_interval(hass, tick, timedelta(seconds=5))
+        schedule()
         refresh()
 
     stop_start = async_at_started(hass, start)
@@ -336,18 +452,52 @@ def _watch(hass, entry, manager, slot, prefs):
     return stop
 
 
-def setup_monitoring(hass, entry, manager):
-    """Activate only configured slots still bound to the same camera pair."""
-    from .camera_slots import SLOTS
+async def setup_monitoring(hass, entry, manager):
+    """Keep local deadlines separate from settings, credentials and pairing data."""
+    from homeassistant.helpers.storage import Store
 
+    from .camera_slots import valid_slot
+    from .settings import DOMAIN
+
+    store = Store(hass, 1, f"{DOMAIN}.timers.{entry.entry_id}", private=True, atomic_writes=True)
+    loaded = await store.async_load()
+    saved = dict(loaded) if isinstance(loaded, dict) else {}
+    dirty = False
+    flushing = asyncio.Lock()
+
+    def save(slot, row):
+        nonlocal dirty
+        if row is None:
+            if slot not in saved:
+                return
+            del saved[slot]
+        elif saved.get(slot) == row:
+            return
+        else:
+            saved[slot] = row
+        dirty = True
+        # Coalesce simultaneous changes and register HA's final-write listener.
+        store.async_delay_save(saved.copy, 0)
+
+    async def flush():
+        nonlocal dirty
+        async with flushing:
+            if dirty:
+                dirty = False
+                await store.async_save(saved.copy())
+
+    manager.flush_timers = flush
+    manager.lullaby_timers = {}
     stops = []
-    for slot, prefs in entry.options.get("monitor", {}).items():
-        record = entry.data["cameras"].get(slot)
-        if slot in SLOTS and record is not None and prefs.get("binding") == record:
-            stops.append(_watch(hass, entry, manager, slot, prefs))
+    for slot in entry.data["cameras"]:
+        if valid_slot(slot):
+            stops.append(_watch(hass, entry, manager, slot, saved.get(slot), save, flush))
+    for slot in saved.keys() - manager.lullaby_timers.keys():
+        save(slot, None)
 
     def stop():
         for remove in stops:
             remove()
+        manager.lullaby_timers.clear()
 
     return stop

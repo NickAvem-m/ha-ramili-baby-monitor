@@ -1,8 +1,10 @@
 """HA options for mobile alert routing, schedules and per-platform settings."""
 
 from datetime import time
+from functools import wraps
 import re
 
+from homeassistant import data_entry_flow as flow
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
     NumberSelector, NumberSelectorConfig, SelectSelector, SelectSelectorConfig,
@@ -11,7 +13,7 @@ from homeassistant.helpers.selector import (
 import voluptuous as vol
 
 from . import recipients
-from .camera_slots import SLOTS, model_for
+from .camera_slots import model_for, slot_label, valid_slot
 from .settings import DOMAIN
 
 
@@ -41,6 +43,71 @@ def _safe_label(label):
     return re.sub(r"[^\w .+()\-]", " ", label).strip() or "—"
 
 
+def _with_navigation(schema, action, back):
+    """HA validates forms before the step runs. Hide required fields on return."""
+    choices = [action, "back", "home"] if back else [action, "home"]
+    # A suggestion is sent by the HA form. Existing API submissions without an
+    # action still complete the flow via OptionsFlowWithReload.
+    fields = {
+        vol.Optional("navigation", description={"suggested_value": action}):
+            SelectSelector(SelectSelectorConfig(
+                options=choices, mode=SelectSelectorMode.LIST, translation_key="navigation"
+            ))
+    }
+    for key, selector in schema.schema.items():
+        marker = flow.Required if isinstance(key, vol.Required) else flow.Optional
+        fields[marker(
+            key.schema, default=key.default, description=key.description,
+            visible={"field": "navigation", "operator": "not_in", "value": ["back", "home"]},
+        )] = selector
+    return vol.Schema(fields)
+
+
+def _navigable(*, back=None, action="save", saved="init"):
+    """Handle movement before validation or any one-shot action."""
+    def decorate(method):
+        step_id = method.__name__.removeprefix("async_step_")
+
+        @wraps(method)
+        async def step(self, user_input=None):
+            if blocked := self._guard():
+                return blocked
+            choice = None
+            if user_input is not None:
+                user_input = dict(user_input)
+                choice = user_input.pop("navigation", None)
+            if choice == "home":
+                return await self.async_step_init()
+            if choice == "back" and back:
+                return await getattr(self, "async_step_" + back)()
+            if choice is not None and choice != action:
+                return self.async_abort(reason="changed")
+            result = await method(self, user_input)
+            if (result.get("step_id") == step_id and "data_schema" in result
+                    and "navigation" not in result["data_schema"].schema):
+                result["data_schema"] = _with_navigation(result["data_schema"], action, back)
+            elif choice == action and "data" in result:
+                return self._commit_page(result["data"], saved)
+            elif (reason := result.get("reason")) in (
+                "choose_phones", "no_target", "no_android", "no_phones", "no_cameras"
+            ):
+                return self.async_show_menu(
+                    step_id=reason,
+                    menu_options=["init"] if reason in ("no_phones", "no_cameras")
+                    else ["phones", "init"],
+                )
+            elif choice == "send" and reason in ("test_accepted", "test_failed"):
+                self._offered = None
+                self._test_started = False
+                return self.async_show_menu(
+                    step_id=reason, menu_options=["test_notification", "test_voice", "init"]
+                )
+            return result
+
+        return step
+    return decorate
+
+
 class AlertOptionsMixin:
     """Only save explicit user edits. Opening these screens never sends anything."""
 
@@ -48,15 +115,15 @@ class AlertOptionsMixin:
     def _ru(self):
         return self.hass.config.language == "ru"
 
+    @_navigable()
     async def async_step_android(self, user_input=None):
-        return self._platform_form("android", user_input)
+        return await self._platform_form("android", user_input)
 
+    @_navigable()
     async def async_step_ios(self, user_input=None):
-        return self._platform_form("ios", user_input)
+        return await self._platform_form("ios", user_input)
 
-    def _platform_form(self, platform, user_input):
-        if blocked := self._guard():
-            return blocked
+    async def _platform_form(self, platform, user_input):
         prefs = self.config_entry.options
         android = platform == "android"
         if android:
@@ -84,14 +151,20 @@ class AlertOptionsMixin:
             if android:
                 options.append(f"Ramili · {label}")
             key = f"{kind}_level"
-            fields[vol.Optional(kind)] = _custom(options)
-            fields[vol.Required(key, default=priorities.get(kind, "auto"))] = _select(levels)
+            group = "event_" + kind
+            fields[vol.Required(group)] = flow.section(
+                vol.Schema({
+                    vol.Optional(kind): _custom(options),
+                    vol.Required(key, default=priorities.get(kind, "auto")): _select(levels),
+                }), {"collapsed": True},
+            )
             if kind in texts:
                 values[kind] = texts[kind]
             if user_input is None:
                 continue
-            text = user_input.get(kind, "")
-            level = user_input.get(key, "auto")
+            section = user_input.get(group, user_input)
+            text = section.get(kind, "")
+            level = section.get(key, "auto")
             if text == "":
                 texts.pop(kind, None)
             elif validate(text):
@@ -113,11 +186,21 @@ class AlertOptionsMixin:
                 changes["ios_critical"] = critical
                 if critical:
                     self._pending_ios = changes
-                    return self._critical_form({})
+                    return await self.async_step_confirm_critical()
             return self._update(**changes)
+        if user_input:
+            for name in fields:
+                if user_input.get(str(name)):
+                    values.update(user_input[str(name)])
+        suggested = {}
+        for marker, section in fields.items():
+            section.options["collapsed"] = not any(k in errors for k in section.schema.schema)
+            suggested[str(marker)] = {
+                str(key): values[str(key)] for key in section.schema.schema if str(key) in values
+            }
         return self.async_show_form(
             step_id=platform, errors=errors,
-            data_schema=self.add_suggested_values_to_schema(vol.Schema(fields), user_input or values),
+            data_schema=self.add_suggested_values_to_schema(vol.Schema(fields), suggested),
         )
 
     def _critical_form(self, errors):
@@ -128,18 +211,18 @@ class AlertOptionsMixin:
             data_schema=vol.Schema({vol.Required("confirm", default=False): bool}),
         )
 
+    @_navigable(back="ios")
     async def async_step_confirm_critical(self, user_input=None):
-        if blocked := self._guard():
-            return blocked
         if not getattr(self, "_pending_ios", None):
             return self.async_abort(reason="changed")
-        if user_input is None or user_input.get("confirm") is not True:
+        if user_input is None:
+            return self._critical_form({})
+        if user_input.get("confirm") is not True:
             return self._critical_form({"confirm": "confirm_critical"})
         return self._update(**self._pending_ios)
 
+    @_navigable(action="next")
     async def async_step_phone(self, user_input=None):
-        if blocked := self._guard():
-            return blocked
         targets = self._targets("notification")
         if not targets:
             return self.async_abort(reason="no_target")
@@ -153,9 +236,8 @@ class AlertOptionsMixin:
             step_id="phone", data_schema=vol.Schema({vol.Required("phone"): _select(labels)}),
         )
 
+    @_navigable(back="phone", saved="phone_saved")
     async def async_step_phone_rules(self, user_input=None):
-        if blocked := self._guard():
-            return blocked
         ref = getattr(self, "_phone_id", None)
         targets = self._targets("notification")
         if ref not in targets:
@@ -206,9 +288,8 @@ class AlertOptionsMixin:
             data_schema=self.add_suggested_values_to_schema(vol.Schema(fields), values),
         )
 
+    @_navigable()
     async def async_step_quiet(self, user_input=None):
-        if blocked := self._guard():
-            return blocked
         prefs = self.config_entry.options
         schedule = prefs.get("quiet_hours", {})
         intervals = prefs.get("repeat_seconds", {})
@@ -247,11 +328,11 @@ class AlertOptionsMixin:
     def _test_events(self):
         prefs = self.config_entry.options
         choices = {"plain": "Обычный текст" if self._ru else "Plain text"}
-        for model in SLOTS:
-            if model not in self.config_entry.data.get("cameras", {}):
+        for model in self.config_entry.data.get("cameras", {}):
+            if not valid_slot(model):
                 continue
             name = recipients.camera_name(prefs, model)
-            slot = model.replace("_2", " 2")
+            slot = slot_label(model)
             prefix = slot if name == slot else f"{name} ({slot})"
             for kind, label in self._events().items():
                 if kind != "battery" or model_for(model) == "VRC400":
@@ -261,7 +342,7 @@ class AlertOptionsMixin:
     def _monitor_alerts(self, model, binding):
         """Show opt-in monitor alerts only for their original camera pair."""
         monitor = self.config_entry.options.get("monitor", {}).get(model, {})
-        if model not in SLOTS or binding is None or monitor.get("binding") != binding:
+        if not valid_slot(model) or binding is None or monitor.get("binding") != binding:
             return []
         checks = (
             ("status", "onvif", "Связь ONVIF" if self._ru else "ONVIF connection"),
@@ -277,7 +358,7 @@ class AlertOptionsMixin:
             return blocked
         prefs = self.config_entry.options
         if not prefs.get("phones"):
-            return self.async_abort(reason="choose_phones")
+            return self.async_show_menu(step_id="choose_phones", menu_options=["phones", "init"])
         registry = er.async_get(self.hass)
         manager = self.hass.data.get(DOMAIN)
         mode = getattr(manager, "notification_mode", None)
@@ -330,6 +411,6 @@ class AlertOptionsMixin:
                     summary += "  \n" + ("Пропуск · " if self._ru else "Skipped · ") + ", ".join(skipped)
                 lines.append(f"**{label} · {recipients.camera_name(prefs, model)}**  \n{summary}")
         return self.async_show_menu(
-            step_id="routing", menu_options=["init"],
+            step_id="routing", menu_options=["readiness", "init"],
             description_placeholders={"report": "\n\n".join(lines)},
         )

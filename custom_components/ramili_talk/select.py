@@ -59,8 +59,10 @@ class RecipientMode(SelectEntity, RestoreEntity):
 
     async def _deliver(self, model, kind, title, message, tag):
         if model in self._entry.data["cameras"]:
+            manager = self.hass.data[DOMAIN]
+            manager.record_event(model, kind)
             await push(self.hass, er.async_get(self.hass), self._prefs, self._active,
-                       kind, title, message, model=model, tag=tag, sent=self.last_sent)
+                       kind, title, message, model=model, tag=tag, sent=self.last_sent, extras=manager.mobile_actions)
 
     async def async_deliver_monitor(self, model, kind, title, message, tag):
         if model in self._entry.data["cameras"]:

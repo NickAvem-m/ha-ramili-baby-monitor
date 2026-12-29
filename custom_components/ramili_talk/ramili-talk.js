@@ -1,8 +1,9 @@
 (() => {
   const TAG = "ramili-talk";
   if (customElements.get(TAG)) return;
-  const models = ["RV100", "VRC400", "RV100_2", "VRC400_2"];
-  const modelLabel = slot => slot.replace("_2", " №2");
+  const validSlot = slot => typeof slot === "string" &&
+    /^(RV100|VRC400)(?:_(?:[2-9]|[1-9][0-9]+))?$/.test(slot);
+  const modelLabel = slot => slot.replace("_", " №");
   const domains = { play: "switch", melody: "select", mode: "select", volume: "number" };
 
   // Only HA knows which models and controls the current user can access.
@@ -13,7 +14,7 @@
     const entries = await hass.callWS({ type: "ramili_talk/targets" });
     const valid = (id, domain) => typeof id === "string" && id.startsWith(domain + ".") &&
       /^[a-z]+\.[a-z0-9_]+$/.test(id);
-    for (const model of models) {
+    for (const model of Object.keys(entries || {}).filter(validSlot)) {
       const row = entries?.[model];
       if (!valid(row?.camera, "camera")) continue;
       const ids = result[model] = { camera: row.camera };
@@ -490,6 +491,8 @@
         this.updateMusic();
         this.refresh();
       } else {
+        this.timerCard?.remove();
+        this.timerCard = this.timerKey = null;
         this.details.open = false;
         if (this.call || this.pairing) this.stop();
       }
@@ -514,6 +517,21 @@
       this.musicLabel.textContent = lullaby ? "Колыбельная" : "Динамик";
       this.music.hidden = !(lullaby || this.ids.volume);
       this.play.hidden = !this.ids.play;
+      if (!this.panel.hidden && !this.hasAttribute("compact") && this.ids.play &&
+          this.ids.camera && this.allowed(this.ids) && customElements.get("ramili-lullaby-timer")) {
+        const key = [this.model, this.ids.camera, this.ids.play].join("/");
+        if (this.timerKey !== key) {
+          this.timerCard?.remove();
+          this.timerCard = document.createElement("ramili-lullaby-timer");
+          this.timerCard.setConfig({model:this.model, camera:this.ids.camera, entity:this.ids.play});
+          this.timerKey = key;
+          this.music.append(this.timerCard);
+        }
+        this.timerCard.hass = this._hass;
+      } else {
+        this.timerCard?.remove();
+        this.timerCard = this.timerKey = null;
+      }
       for (const field of ["melody", "mode", "volume"]) {
         this[field].parentElement.hidden = !this.ids[field];
       }
@@ -612,7 +630,7 @@
     }
 
     setConfig(config) {
-      if (!models.includes(config.model)) throw Error("Выберите VRC400 или RV100.");
+      if (!validSlot(config.model)) throw Error("Выберите VRC400 или RV100.");
       if (this.model === config.model && this.configPacket === config.packet_ms && this.expectedCamera === config.camera) return;
       this.reset();
       this.model = config.model;
@@ -1098,17 +1116,37 @@
   }
 
   class RamiliEditor extends HTMLElement {
+    paint() {
+      if (!this.select) return;
+      const keys = new Set(this.keys || []);
+      if (validSlot(this.config?.model)) keys.add(this.config.model);
+      this.select.replaceChildren(...[...keys].map(slot => new Option(modelLabel(slot), slot)));
+      this.select.value = this.config.model;
+    }
+    set hass(ha) {
+      if (this.conn === ha?.connection && this.user === ha?.user?.id) return;
+      this.conn = ha?.connection;
+      this.user = ha?.user?.id;
+      this.keys = [];
+      this.paint();
+      const seq = this.seq = (this.seq || 0) + 1;
+      targets(ha).then(rows => {
+        if (seq !== this.seq) return;
+        this.keys = Object.keys(rows);
+        this.paint();
+      }).catch(() => {});
+    }
     setConfig(config) {
       this.config = config;
       if (!this.select) {
         this.innerHTML = '<label>Камера <select></select></label>';
         this.select = this.querySelector("select");
-        for (const slot of models) this.select.add(new Option(modelLabel(slot), slot));
+        this.paint();
         this.select.onchange = () => this.dispatchEvent(new CustomEvent("config-changed", {
           detail: { config: { ...this.config, model: this.select.value } }, bubbles: true, composed: true
         }));
       }
-      this.select.value = config.model;
+      this.paint();
     }
   }
 
@@ -1127,7 +1165,7 @@
   function openFromNotification() {
     const url = new URL(location.href);
     const values = url.searchParams.getAll("ramili-view");
-    if (values.length !== 1 || !models.includes(values[0])) {
+    if (values.length !== 1 || !validSlot(values[0])) {
       opening = undefined;
       return;
     }
@@ -1307,7 +1345,7 @@
         // Lit updates often. Resolve once per dialog, account, camera or reconnect.
         targets(hass).then(entries => {
           if (request !== view || !sameView(camera)) return;
-          request.model = models.find(key => entries[key]?.camera === camera);
+          request.model = Object.keys(entries).find(key => validSlot(key) && entries[key]?.camera === camera);
           if (request.model) render();
         }).catch(() => { /* An unknown camera gets no overlay. */ });
         return;

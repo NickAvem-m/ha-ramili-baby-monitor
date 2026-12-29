@@ -67,7 +67,7 @@ Make a backup under **Settings → System → Backups**.
 
    If the button does not open the wizard, go to **Settings → Devices & services → Add integration → Ramili Baby Monitor**.
 
-On **Prepare cameras**, confirm installation of both camera profiles and four blueprints. Existing files are preserved. If **Profiles ready** appears, close that window and [connect the controls](#3-connect-the-controls). The files will stay in place. If **Choose cameras** opens directly, verify the existing pairs as described in step 3.
+On **Prepare cameras**, confirm installation of both camera profiles and four blueprints. Existing files are preserved. If **Profiles ready** appears, close that window and [connect the controls](#3-connect-the-controls). The files will stay in place. If **New camera** opens directly, verify the existing pairs as described in step 3.
 
 ![Camera preparation in Home Assistant](../assets/prepare.png)
 
@@ -78,10 +78,14 @@ On **Prepare cameras**, confirm installation of both camera profiles and four bl
 1. In **Settings → Devices & services → Add integration**, select **Tuya Local**. Use one entry per camera. Skip cameras already set up with the right profile. Choose cloud-assisted setup. If prompted, find your user code under **Profile → Settings → Account and Security** in Smart Life. Open HA on a second screen. Enter the code in the Tuya Local setup form, scan the QR code in Smart Life on your phone and confirm. If you have the device ID and local key, enter them only in Tuya Local’s manual setup form. The dashboard requests a separate Smart Life QR code for talkback.
 2. Select your camera. If asked to select a hub, choose **None**. Both models connect directly over Wi-Fi. Close Smart Life before testing the local connection. Confirm the IP address search if prompted. Check the result or enter **the same IPv4 address as ONVIF** manually. A hostname and a numeric address count as different values. Select protocol **3.5** explicitly. Ramili Baby Monitor rejects entries that still show `auto` after setup. Leave **Poll only** off.
 3. Once Tuya Local connects, open the **Device type** field on **Choose the type of device**. Check the suggested profile against the camera label. Select `Ramili RV100 (ramili_rv100)` or `Ramili VRC400 (ramili_vrc400)` as shown in the [two setup screenshots](profiles.md#выберите-тип-устройства). On **Device details**, name the camera and save. Existing installations can keep their profiles when updating Ramili Baby Monitor. Check temperature and humidity. Look for the **PTZ стоп** button on RV100, or battery level and external power on VRC400.
-4. Reopen **Settings → Devices & services → Add integration → Ramili Baby Monitor**. If you connected the devices in a second tab, you can continue in **Profiles ready** instead. When there is only one matching pair, HA can fill in the fields. Always check both selections. Match **ONVIF camera** and **Speaker volume in Tuya Local** for each physical camera. Speaker volume ranges from 1 to 10. VRC400 also has a separate battery threshold control. Use the **#2** fields for a second camera of the same model. Leave all unused pairs empty.
-5. Save the entry. One entry supports up to two RV100s and two VRC400s. To add another camera later, connect the new camera to ONVIF and Tuya Local, then use **⋮ → Reconfigure** on the existing Ramili Baby Monitor entry.
+4. Reopen **Settings → Devices & services → Add integration → Ramili Baby Monitor**. If you connected the devices in a second tab, continue from **Profiles ready**. On **New camera**, select the model, **ONVIF camera** and **Tuya Local speaker volume** for the same physical camera. Check the suggested values. On VRC400, choose the volume control with a range of 1–10. A separate control sets the battery threshold. Apply the selection.
+5. On **Cameras**, choose **Add another camera** to repeat the process or **Save list** to finish. Save the list even if you have only one camera.
 
-Use `RV100_2` and `VRC400_2` for the second cameras in the card editor or YAML. Removing the first pair leaves the second in place. Old notifications can open a replacement camera if you reuse a position. Dismiss old alerts, verify the video, check the Smart Life pairing and select recipients again after changing the cameras. [Card examples](extra-cameras.md#отдельная-карточка)
+![Adding a camera](../assets/add-camera.png)
+
+You can add any number of RV100 and VRC400 cameras to one entry. To add another one later, connect it to ONVIF and Tuya Local first. On the existing Ramili Baby Monitor entry, open **⋮ → Reconfigure → Add another camera**. Use **Edit assignment** to correct a pair or **Remove from list** to unlink it. At least one pair must remain. Closing the wizard before **Save list** discards your changes.
+
+Choose the assigned camera in the card editor. In YAML, use `RV100`, `RV100_2`, `RV100_3` and so on. VRC400 cameras follow their own numbering. Removing the first pair leaves the second in place. Old notifications can open a replacement camera if you reuse a position. Dismiss old alerts, verify the video, check the Smart Life pairing and select recipients again after changing the cameras. [Card examples](extra-cameras.md#отдельная-карточка)
 
 Open **Settings → Devices & services → Ramili Baby Monitor → Configure → Connections**. Check whether HA sees the ONVIF camera and Tuya Local volume control, and whether it has a saved Smart Life pairing for talkback. An unpaired status is expected before you set up talkback.
 
@@ -91,7 +95,11 @@ Open **Settings → Devices & services → Ramili Baby Monitor → Configure →
 
 This read-only screen shows the last known states in HA. It does not start video or contact Smart Life.
 
-- If ONVIF or Tuya Local shows **check**, follow its link and check the camera or volume entity. To change which entities belong together, open **⋮ → Reconfigure** on the Ramili Baby Monitor entry.
+**Moving between settings.** On a form, choose **Save** under **Action**, then select **Continue** to apply that page. You can keep working in the same window. Under **Monitoring and timers**, saving takes you back to the same camera. To leave a form without saving or sending a test, select **← All settings** or **← Back** where available, then **Continue**. Closing the window keeps previously saved pages.
+
+In **Configure**, open **Monitoring and timers**, select a camera, then choose **Connection, power and alerts** for [snapshots and notification buttons](alerts-settings.md#snapshots-and-actions) or [frame checks](monitoring.md#frame-checks). All three switches start off. Open [Event log](alerts-settings.md#event-log) in the main settings menu to see what the integration recorded.
+
+- If ONVIF or Tuya Local shows **check**, follow its link and check the camera or volume entity. To change the pairing, open **⋮ → Reconfigure → Edit assignment** on the Ramili Baby Monitor entry.
 - If Smart Life shows **check camera pair**, verify the ONVIF and Tuya Local assignments first. **Not linked** means you can [link talkback](#talkback) from the dashboard. **Linked** confirms a saved pairing for that camera. You can use phone alerts in either case without scanning the talkback QR code.
 
 ## 4. Select phones and events
@@ -109,7 +117,7 @@ Turning off motion, crying or sound detection on the camera suppresses the match
 
 Open **Ramili Baby Monitor → Configure → Notification appearance**.
 
-- **RV100 name** and **VRC400 name** appear for connected models. Enter a short label such as “Nursery” for the message and spoken alert. Use up to 40 characters, including at least one letter or digit. Spaces and hyphens are allowed. An empty field uses the camera model.
+- Each connected camera has a name field. For camera number 3 or higher, look under **Camera names**. Enter a short label such as “Nursery” for the message and spoken alert. Use up to 40 characters, including at least one letter or digit. Spaces and hyphens are allowed. An empty field uses the camera model.
 - In **Dashboard and view**, select where Android and iOS open the camera. The dashboard name appears first, followed by its view. Save your selection. All connected cameras and phones use the same view.
 
 The default is `/lovelace/0`. Updates keep your saved path. The list refreshes each time you open the form.
@@ -144,7 +152,7 @@ Tests bypass delivery mode, presence, pauses and exclusions. They may sound in S
 
 Open an editable dashboard. If the current dashboard is generated automatically, go to **Settings → Dashboards → Add dashboard** and create a blank dashboard. Give it a name and, if prompted, an unused path such as `dashboard-ramili`. Enable the sidebar entry, save and open the new dashboard.
 
-Enter edit mode. In a Sections view, add a section if needed. Select **Add card**, search for **Ramili** in the **Cards** tab and choose **Ramili · Видеоняни**. The separate **Ramili · Рация** card is for talkback only. Keep **Вид → Монитор** (monitor). Under **Камера**, select one camera or **Все подключённые** (all connected cameras). Save and exit edit mode.
+Enter edit mode. In a Sections view, add a section if needed. Select **Add card**, search for **Ramili** in the **Cards** tab and choose **Ramili · Видеоняни**. The separate **Ramili · Рация** card has talkback and music controls without video. Keep **Вид → Монитор** (monitor). Under **Камера**, select one camera or **Все подключённые** (all connected cameras). Save and exit edit mode.
 
 ![View and camera selection in the Ramili card editor](../assets/editor.png)
 
@@ -172,7 +180,22 @@ Saving the same recipients, reordering phones or editing events keeps the delive
 
 Adding, removing or replacing a phone, changing a phone label or linking a different person turns delivery and voice off. Check the recipients, choose a delivery mode and reselect any events to announce. Changing camera assignments also turns delivery off. Saving notification appearance, voice or talkback volume settings keeps your delivery mode.
 
-To add a settings page, add a second card and choose **Вид → Настройки**. To show one model, select it under **Камера**. Turn off **Показывать живое видео** to allow snapshots in the monitor view.
+To add a settings page, add a second card and choose **Вид → Настройки**. To show one camera, select it under **Камера**. Turn off **Показывать живое видео** to allow snapshots in the monitor view.
+
+On the settings card, turn on **Temperature and humidity graphs** for [24 hours of sensor history](monitoring.md#temperature-and-humidity). In YAML, add `climate_graphs: true` alongside `view: settings`. Leave this option off for a more compact layout.
+
+To stop the music automatically, expand **Рация и колыбельные** below the video or open the settings card. Start playback and choose a duration in **Sleep timer**. **Cancel** clears the countdown and keeps the music playing. [Choose a one-off or automatic timer](monitoring.md#sleep-timers).
+
+![One-off timer](../assets/timer.png)
+
+The full `custom:ramili-talk` card also includes the timer. To show a timer on its own, add a manual card and replace the example values with the assigned camera number, its ONVIF entity and its Tuya Local lullaby switch.
+
+```yaml
+type: custom:ramili-lullaby-timer
+model: RV100
+camera: camera.nursery
+entity: switch.nursery_lullaby
+```
 
 ### Low battery on VRC400
 
@@ -188,7 +211,7 @@ To switch back, turn off built-in delivery before restoring the old actions.
 
 ## Talkback
 
-In **Settings → Devices & services → Ramili Baby Monitor → Configure → Talkback volume**, select a minimum of **1–10** per camera. **0** leaves the speaker level unchanged. The default is **7**. With permission to adjust the speaker, talkback raises a lower level temporarily and tries to restore it after the call. A level already at or above the minimum stays unchanged.
+In **Settings → Devices & services → Ramili Baby Monitor → Configure → Talkback volume**, select a minimum of **1–10** per camera. If you have camera number 3 or higher, look under **Per-camera volume**. **0** leaves the speaker level unchanged. The default is **7**. With permission to adjust the speaker, talkback raises a lower level temporarily and tries to restore it after the call. A level already at or above the minimum stays unchanged.
 
 1. Sign in to HA as an administrator on a computer. Expand **Рация и колыбельные** or **Рация** under the video. If **Говорить** is already available, continue to step 2. Otherwise, choose your Smart Life account region **EU** or **WE** and click **Связать со Smart Life**. Only those regions are supported. Open **+ → Scan** in Smart Life on your phone and approve the QR login. This step requires internet access and one account containing all selected cameras.
 2. Open HA over **HTTPS** on a phone connected to the home network. Talkback uses a direct IPv4 WebRTC connection to the camera. Remote access to HA alone does not provide this connection.
@@ -197,7 +220,7 @@ In **Settings → Devices & services → Ramili Baby Monitor → Configure → T
 
 ## RV100 pan and tilt
 
-Starting with 0.6.0, pan and tilt are built into the [monitor card](#5-add-the-dashboard-and-check-delivery). The integration finds the controls on the Tuya Local device you paired with the ONVIF video. If you have two RV100 cameras, check each one separately.
+Starting with 0.6.0, pan and tilt are built into the [monitor card](#5-add-the-dashboard-and-check-delivery). The integration finds the controls on the Tuya Local device you paired with the ONVIF video. Check each RV100 separately.
 
 1. Check that the video matches the camera, the cable can move freely and power is accessible. Keep the Tuya Local device page with **PTZ стоп** (motor stop) open in another tab. Avoid pressing direction buttons on that page. They can leave the motor running.
 2. End any call. With privacy and tracking off, press **Стоп** on the monitor card first, then tap one arrow briefly. Watch the camera stop. If it keeps moving, press **Стоп**, try **PTZ стоп** on the Tuya Local device page and safely disconnect power if necessary. A lost connection or HA restart can prevent the motor from stopping. If both stop attempts fail, HA shows a warning. Check the motor immediately. Releasing an arrow ends only your own hold. Anyone with control access can press **Стоп** to stop a turn.
@@ -205,7 +228,7 @@ Starting with 0.6.0, pan and tilt are built into the [monitor card](#5-add-the-d
 
 **Missing controls.** Check the selected camera, privacy state and HA permissions to view and control the camera and its Tuya Local entities. Keep the default icons on **PTZ вверх** (up), **PTZ влево** (left), **PTZ вниз** (down), **PTZ вправо** (right), **PTZ стоп** (stop) and **Приватный режим** (privacy). Refresh HA after changes.
 
-**Existing cards.** An explicitly selected script still handles that camera. The card shows one set of controls and never repeats a failed command through the built-in controls. To switch, wait for the motor to stop, clear **Сценарий поворота RV100** or **Сценарий поворота RV100 №2** in the monitor editor and save. In YAML, remove `ptz_script` or `ptz_script_2` for that camera. New cards have no script field. [Example with two RV100 cameras](extra-cameras.md#поворот-двух-rv100)
+**Existing cards.** An explicitly selected script still handles that camera. The card shows one set of controls and never repeats a failed command through the built-in controls. To switch, wait for the motor to stop, clear **Сценарий поворота RV100** or **Сценарий поворота RV100 №2** in the monitor editor and save. In YAML, remove `ptz_script` or `ptz_script_2` for that camera. New cards have no script field. RV100 number 3 and above always use built-in controls. [Example with two RV100 cameras](extra-cameras.md#поворот-двух-rv100)
 
 **Standalone cards.** Without Ramili Baby Monitor, use the [short step blueprint](../blueprints/script/ramili/ptz_step.yaml) for basic buttons or the [joystick blueprint](../blueprints/script/ramili/ptz_pad.yaml) for [a separate card with swipes](ptz.md#своя-карточка-с-джойстиком). Under **Settings → Automations & scenes → Scripts**, create a script from the chosen blueprint and select the six entities listed above from one RV100.
 

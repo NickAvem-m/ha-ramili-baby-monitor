@@ -18,7 +18,7 @@ def module(name, registry):
     deps = {
         pkg: Stub(),
         pkg + ".settings": Stub(DOMAIN="ramili_talk", form_values=lambda h, d: d["values"]),
-        pkg + ".camera_slots": Stub(SLOTS=("RV100", "VRC400", "RV100_2", "VRC400_2")),
+        pkg + ".camera_slots": Stub(slot_label=lambda slot: slot.replace("_", " №")),
         pkg + ".recipients": Stub(OFF="Выключено", mobile=lambda *args: None),
         "homeassistant.helpers": Stub(entity_registry=Stub(async_get=lambda h: registry)),
     }

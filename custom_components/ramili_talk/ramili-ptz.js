@@ -190,8 +190,8 @@ class Surface extends HTMLElement {
     this.attachShadow({mode:"open"});
   }
   setConfig(config) {
-    if (config.script === undefined && !["RV100","RV100_2"].includes(config.model))
-      throw new Error("Выберите камеру RV100 или RV100_2");
+    if (config.script === undefined && !(typeof config.model === "string" && /^RV100(?:_(?:[2-9]|[1-9][0-9]+))?$/.test(config.model)))
+      throw new Error("Выберите подключённую RV100");
     for (const [k,domain] of Object.entries(domains)) {
       const id=config[k];
       if (k === "script" && id === undefined) continue;

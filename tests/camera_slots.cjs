@@ -12,6 +12,9 @@ class Element {
   replaceWith() {}
   listeners = {};
   addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
+  removeEventListener(type, fn) {
+    this.listeners[type] = (this.listeners[type] || []).filter(f => f !== fn);
+  }
   fire(type, data = {}) {
     const event = {type, isTrusted:true, button:0, pointerId:1, target:this,
       stopPropagation() {}, preventDefault() {}, ...data};
@@ -63,6 +66,119 @@ async function render(config) {
 function ptzCards({cards}) {
   const video = cards.find(card => card.type === "picture-elements");
   return [...cards, ...video.elements].filter(card => card.type.startsWith("custom:ramili-ptz-"));
+}
+async function testTimer(spec) {
+  const timer = new (tags.get("ramili-lullaby-timer"))();
+  const calls = [];
+  let seconds = 0;
+  const conn = new Element();
+  const ha = {
+    connection:conn, user:{id:"a"}, language:"ru", states:{[spec.entity]:{state:"off"}},
+    callWS:async data => {
+      calls.push(data);
+      if ("minutes" in data) seconds = data.minutes * 60;
+      return {default_minutes:15,remaining:seconds};
+    }
+  };
+  assert.throws(() => timer.setConfig({...spec, model:"VRC400_01"}));
+  timer.setConfig(spec);
+  timer.hass = ha;
+  timer.isConnected = true;
+  timer.connectedCallback();
+  const message = {type:"ramili_talk/lullaby_timer", model:spec.model, camera:spec.camera, entity:spec.entity};
+  await Promise.resolve();
+  assert.deepEqual(calls.splice(0), [message]);
+  assert.match(timer.$("#status").textContent, /15 мин/);
+  await timer.request(15);
+  assert.equal(calls.length, 0); // Never start playback.
+  ha.states[spec.entity].state = "on";
+  timer.hass = ha;
+  await Promise.resolve();
+  for (let i=0; i<10; i++) timer.hass = ha;
+  assert.deepEqual(calls.splice(0), [message]);
+  for (const bad of [0.5,-1,181,"15",null,NaN]) await timer.request(bad);
+  await timer.request(20);
+  assert.match(timer.$("#status").textContent, /20:00/);
+  await timer.request(180);
+  assert.match(timer.$("#status").textContent, /03:00:00/);
+  await timer.request(0);
+  assert.deepEqual(calls.splice(0), [20,180,0].map(minutes=>({...message,minutes})));
+  assert.equal(timer.$("#cancel").hidden, true);
+  conn.fire("disconnected");
+  await timer.request(15);
+  assert.equal(calls.length, 0);
+  conn.fire("ready");
+  await Promise.resolve();
+  assert.deepEqual(calls.splice(0), [message]);
+  timer.preview = true;
+  await timer.request(15);
+  assert.equal(calls.length, 0);
+  timer.preview = false;
+  let finish;
+  timer.hass = {...ha, callWS:() => new Promise(resolve => {finish = resolve;})};
+  const old = timer.request(30);
+  timer.hass = {...ha,user:{id:"b"}};
+  await Promise.resolve();
+  finish({default_minutes:90,remaining:1800});
+  await old;
+  assert.equal(timer.$("#cancel").hidden, true);
+  assert.equal(timer.defaultMinutes, 15);
+  timer.hass = {...ha,callWS:async () => {throw Error();}};
+  await Promise.resolve();
+  assert.equal(timer.$("#retry").hidden, false);
+  assert.equal(timer.$("#presets").hidden, true);
+  timer.isConnected = false;
+  timer.disconnectedCallback();
+  assert.equal(conn.listeners.ready.length, 0);
+}
+async function testDynamicCards() {
+  // Slots are not renumbered when a camera is absent.
+  for (const model of ["RV100_13","VRC400_3","RV100_3","RV100_1","RV100_03","rv100","RV100_0"]) {
+    const ref = model.toLowerCase();
+    mapping[model] = {camera:"camera."+ref, lullaby:"switch."+ref,
+      ptz_stop:"button."+ref, privacy:"switch.privacy_"+ref, temperature:"sensor."+ref};
+    states[mapping[model].camera] = {state:"idle"};
+  }
+  mapping.ptz.push("RV100_3","RV100_13");
+  const extra = ["RV100_3","VRC400_3","RV100_13"];
+  const cards = await render({ptz_script:"script.pad0",ptz_script_2:"script.pad2"});
+  assert.deepEqual(cards.map(s => s.cards.find(c=>c.type==="custom:ramili-talk").model),[...slots,...extra]);
+  assert.equal(ptzCards(cards[4])[0].model, "RV100_3");
+  assert.equal(ptzCards(cards[6])[0].model, "RV100_13");
+  assert.equal(ptzCards(cards[5]).length,0);
+  for (const slot of slots) mapping[slot].lullaby = "switch.music_"+slot.toLowerCase();
+  const standard = await render({view:"settings"});
+  const timers = standard.slice(0,7).map(({cards})=>{
+    assert.ok(!cards.some(c=>c.type==="horizontal-stack"));
+    return cards[cards.findIndex(c=>c.name==="Колыбельная")+1];
+  });
+  assert.deepEqual(timers,[...slots,...extra].map(model=>({
+    type:"custom:ramili-lullaby-timer", model, camera:mapping[model].camera, entity:mapping[model].lullaby
+  })));
+  await testTimer(timers[5]);
+  mapping.climate_graphs = {RV100_3:{temperature:"sensor.external",humidity:"sensor.bed"}};
+  const graphs = await render({view:"settings", climate_graphs:true});
+  const series = stack => stack.cards.find(c=>c.type==="horizontal-stack")?.cards || [];
+  assert.deepEqual(series(graphs[0]), []);
+  assert.deepEqual(series(graphs[4]).map(c=>c.entity), ["sensor.external","sensor.bed"]);
+  assert.deepEqual(series(graphs[5]).map(c=>c.entity), ["sensor.vrc400_3"]);
+  assert.equal(series(graphs[6])[0].graph, "line");
+  assert.equal(series(graphs[6])[0].hours_to_show, 24);
+  const editor = new (tags.get("ramili-panel-editor"))();
+  editor.setConfig({view:"settings"});
+  assert.deepEqual(editor.form.schema.map(f=>f.name),["view","model","climate_graphs"]);
+  editor.isConnected = true;
+  let finish;
+  editor.hass = {connection:new Element(),callWS:()=>new Promise(resolve=>{finish=resolve;})};
+  editor.hass = {connection:new Element(),callWS:async()=>mapping};
+  await Promise.resolve();
+  finish({});
+  await Promise.resolve();
+  assert.deepEqual(editor.form.schema[1].selector.select.options.map(o=>o.value), ["all",...slots,...extra]);
+  editor.disconnectedCallback();
+  for (const model of Object.keys(mapping)) {
+    if (!slots.includes(model) && model !== "presets" && model !== "ptz") delete mapping[model];
+  }
 }
 async function testPtz([bar, overlay], [second]) {
   const ws = [], services = [];
@@ -194,6 +310,7 @@ async function testPtz([bar, overlay], [second]) {
     }
   }
   await testPtz(ptzCards(automatic[0]), ptzCards(automatic[2]));
+  await testDynamicCards();
 
   const original = {ptz_script:"script.pad0", ptz_script_2:"script.pad2"};
   let rendered = await render(original);

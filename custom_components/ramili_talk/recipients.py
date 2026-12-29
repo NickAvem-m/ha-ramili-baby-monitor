@@ -6,7 +6,7 @@ import re
 from time import monotonic
 from uuid import uuid4
 
-from .camera_slots import SLOTS
+from .camera_slots import valid_slot
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -328,7 +328,7 @@ def _ios_data(kind, model, tag, prefs):
 
 
 def camera_name(prefs, model):
-    default = model.replace("_2", " 2")
+    default = model.replace("_", " ", 1)
     try:
         return clean_name(prefs.get("camera_names", {}).get(model, "")) or default
     except ValueError:
@@ -347,7 +347,7 @@ def _payload(hass, registry, phone, kind, model, tag, prefs):
 async def test_event(hass, registry, prefs, phone, kind, model):
     """Exercise the saved channel and link on exactly one verified Companion device."""
     target = _destination(phone, ALL, registry, hass.states)
-    if not target or kind not in EVENTS or model not in SLOTS:
+    if not target or kind not in EVENTS or not valid_slot(model):
         return False
     tag = "ramili_test_" + uuid4().hex
     route, data = _payload(hass, registry, phone, kind, model, tag, prefs)
@@ -412,7 +412,7 @@ def has_voice(prefs, phone, kind):
 
 async def push_monitor(hass, registry, prefs, selection, kind, title, message, *, model, tag=None):
     """Optional monitor notices share the recipient switch. No voice or critical sound."""
-    if kind not in MONITOR_KINDS or model not in SLOTS:
+    if kind not in MONITOR_KINDS or not valid_slot(model):
         return
     title = f"{title} · {camera_name(prefs, model)}"
     tag = tag or f"ramili_{model.lower()}_{kind}"
@@ -420,13 +420,13 @@ async def push_monitor(hass, registry, prefs, selection, kind, title, message, *
 
 
 async def push(hass, registry, prefs, selection, kind, title, message, *, model=None, tag=None,
-               sent=None):
+               sent=None, extras=None):
     """Send at most one visible notification per phone, even after a timeout."""
     if kind not in EVENTS or kind not in prefs.get("kinds", ()):
         return
     model = model or title.rpartition(" · ")[2]
     spoken = message
-    if model in SLOTS:
+    if valid_slot(model):
         title, message, spoken = _event_text(
             kind, camera_name(prefs, model), message, hass.config.language == "en"
         )
@@ -435,11 +435,11 @@ async def push(hass, registry, prefs, selection, kind, title, message, *, model=
             if kind == "ring":
                 tag += "_" + uuid4().hex
     await _dispatch(hass, registry, prefs, selection, kind, title, message, model, tag,
-                    spoken=spoken, sent=sent)
+                    spoken=spoken, sent=sent, extras=extras)
 
 
 async def _dispatch(hass, registry, prefs, selection, kind, title, message, model, tag,
-                    *, spoken=None, sent=None):
+                    *, spoken=None, sent=None, extras=None):
     async def send(phone, target):
         def active():
             return _destination(phone, selection(), registry, hass.states) == target
@@ -462,8 +462,16 @@ async def _dispatch(hass, registry, prefs, selection, kind, title, message, mode
             if not active():
                 return
         route = data = None
-        if model in SLOTS:
+        if valid_slot(model):
             route, data = _payload(hass, registry, phone, kind, model, tag, prefs)
+        if extras and route:
+            try:
+                async with asyncio.timeout(2):
+                    await extras.enrich(phone, model, kind, data)
+            except Exception:
+                _LOGGER.warning("Optional Ramili notification controls unavailable")
+            if not active() or _mobile_route(hass, registry, phone)[1] != route:
+                return
         accepted = await _notify(hass, target, title, message, route=route, data=data)
         # Release only this failed attempt. A newer event may have started while
         # awaiting a slow response. Timeouts keep the reservation to avoid duplicates.

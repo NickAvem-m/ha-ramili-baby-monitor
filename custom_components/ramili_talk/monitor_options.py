@@ -2,18 +2,21 @@
 
 import voluptuous as vol
 
+from homeassistant import data_entry_flow as flow
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
     EntitySelector, EntitySelectorConfig, NumberSelector, NumberSelectorConfig,
     SelectSelector, SelectSelectorConfig, SelectSelectorMode,
 )
 
-from .camera_slots import SLOTS, model_for
+from .alert_options import _navigable
+from .camera_slots import model_for, slot_label, valid_slot
 
 
 # The defaults below are suggestions only. Every new feature starts disabled.
 _STATUS = {
     "onvif": False, "tuya": False, "seconds": (15, 1800, 120, "s"),
+    "frozen": False, "snapshots": False, "actions": False,
 }
 _CLIMATE = {
     "temperature": False, "temperature_source": "temperature",
@@ -93,65 +96,78 @@ class MonitorOptionsMixin:
 
     _monitor_slot = None
 
+    @_navigable(action="next")
     async def async_step_monitor(self, user_input=None):
-        if blocked := self._guard():
-            return blocked
         cameras = self.config_entry.data["cameras"]
         names = self.config_entry.options.get("camera_names", {})
         choices = []
-        for slot in SLOTS:
-            if slot in cameras:
+        for slot in cameras:
+            if valid_slot(slot):
                 name = names.get(slot)
-                label = f"{name} · {slot}" if name and name != slot else slot
+                label = slot_label(slot)
+                if name and name not in (label, slot):
+                    label = f"{name} · {label}"
                 choices.append({"value": slot, "label": label})
         if not choices:
             return self.async_abort(reason="no_cameras")
         if user_input is not None:
             slot = user_input.get("slot")
-            if slot not in SLOTS or slot not in cameras:
+            if not valid_slot(slot) or slot not in cameras:
                 return self.async_abort(reason="changed")
             self._monitor_slot = slot
             return await self.async_step_monitor_setup()
         return self.async_show_form(
             step_id="monitor", data_schema=vol.Schema({
-                vol.Required("slot", default=choices[0]["value"]):
+                vol.Required("slot", default=self._monitor_slot or choices[0]["value"]):
                     SelectSelector(SelectSelectorConfig(options=choices, mode=SelectSelectorMode.DROPDOWN))
             }),
         )
 
     def _monitor_label(self):
         slot = self._monitor_slot
-        return {"camera": self.config_entry.options.get("camera_names", {}).get(slot) or slot}
+        name = self.config_entry.options.get("camera_names", {}).get(slot)
+        return {"camera": name if name and name != slot else slot_label(slot)}
 
     async def async_step_monitor_setup(self, user_input=None):
         if blocked := self._guard():
             return blocked
-        if self._monitor_slot not in self.config_entry.data["cameras"]:
+        if (not valid_slot(self._monitor_slot)
+                or self._monitor_slot not in self.config_entry.data["cameras"]):
             return self.async_abort(reason="changed")
+        return self._monitor_menu()
+
+    def _monitor_menu(self, status=""):
         return self.async_show_menu(
-            step_id="monitor_setup", description_placeholders=self._monitor_label(),
+            step_id="monitor_setup", description_placeholders={**self._monitor_label(), "status": status},
             menu_options=["monitor_status", "monitor_climate", "monitor_timers", "monitor", "init"],
         )
 
+    @_navigable(back="monitor_setup", saved="monitor_setup")
     async def async_step_monitor_status(self, user_input=None):
         fields = dict(_STATUS)
-        if self._monitor_slot in SLOTS and model_for(self._monitor_slot) == "VRC400":
+        if valid_slot(self._monitor_slot) and model_for(self._monitor_slot) == "VRC400":
             fields["power"] = False
             fields["battery"] = (10, 50, None, "%")
         return self._monitor_page("status", fields, user_input)
 
+    @_navigable(back="monitor_setup", saved="monitor_setup")
     async def async_step_monitor_climate(self, user_input=None):
+        if user_input is not None and "air_temperature" in user_input:
+            user_input = {
+                **user_input.get("air_temperature", {}),
+                **user_input.get("air_humidity", {}),
+                "minutes": user_input.get("minutes"),
+            }
         return self._monitor_page("climate", _CLIMATE, user_input)
 
+    @_navigable(back="monitor_setup", saved="monitor_setup")
     async def async_step_monitor_timers(self, user_input=None):
         return self._monitor_page("timers", _TIMERS, user_input)
 
     def _monitor_page(self, group, fields, user_input):
-        if blocked := self._guard():
-            return blocked
         slot = self._monitor_slot
         record = self.config_entry.data["cameras"].get(slot)
-        if slot not in SLOTS or record is None:
+        if not valid_slot(slot) or record is None:
             return self.async_abort(reason="changed")
         registry = er.async_get(self.hass)
         options = dict(self.config_entry.options.get("monitor", {}))
@@ -166,8 +182,22 @@ class MonitorOptionsMixin:
                 options[slot] = previous
                 return self._update(monitor=options)
         schema, values = _schema(fields, previous.get(group, {}), registry)
+        values = user_input if user_input is not None else values
+        if group == "climate":
+            groups, suggested = {}, {}
+            for kind in ("temperature", "humidity"):
+                key = "air_" + kind
+                members = {k: v for k, v in schema.schema.items() if str(k).startswith(kind)}
+                groups[vol.Required(key)] = flow.section(
+                    vol.Schema(members), {"collapsed": not any(k in errors for k in members)},
+                )
+                suggested[key] = {k: v for k, v in values.items() if k.startswith(kind)}
+            groups.update({k: v for k, v in schema.schema.items() if k == "minutes"})
+            if "minutes" in values:
+                suggested["minutes"] = values["minutes"]
+            schema, values = vol.Schema(groups), suggested
         return self.async_show_form(
             step_id="monitor_" + group, errors=errors, last_step=True,
             description_placeholders=self._monitor_label(),
-            data_schema=self.add_suggested_values_to_schema(schema, user_input or values),
+            data_schema=self.add_suggested_values_to_schema(schema, values),
         )

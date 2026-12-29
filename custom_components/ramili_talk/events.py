@@ -95,7 +95,7 @@ def setup_events(hass, entry, deliver):
     from homeassistant.helpers.start import async_at_started
 
     from .roles import ROLES
-    from .camera_slots import SLOTS, model_for
+    from .camera_slots import valid_slot, model_for
     from .settings import resolve
 
     registry = er.async_get(hass)
@@ -178,7 +178,7 @@ def setup_events(hass, entry, deliver):
         now = time()
         for model, record in cameras.items():
             local = hass.config_entries.async_get_entry(record["entry"])
-            if model not in SLOTS or not local or not local.unique_id:
+            if not valid_slot(model) or not local or not local.unique_id:
                 continue
             for kind in _EVENTS:
                 if eid := entity_id(local, kind):

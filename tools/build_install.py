@@ -41,6 +41,8 @@ INTEGRATION_FILES = (
     "ramili-pip.js",
     "ramili-ptz.js",
     "ptz.py",
+    "mobile_actions.py",
+    "video_watch.py",
     "roles.py",
     "ramili-talk.js",
     "settings.py",

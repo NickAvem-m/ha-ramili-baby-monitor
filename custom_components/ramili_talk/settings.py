@@ -2,7 +2,7 @@
 
 from homeassistant.helpers import entity_registry as er
 
-from .camera_slots import MODELS, SLOTS, model_for
+from .camera_slots import MODELS, model_for, valid_slot
 
 # Marketplace, config entries and stored pairings all depend on the original domain.
 DOMAIN = "ramili_talk"
@@ -51,7 +51,11 @@ def _resolve(hass, model, camera, volume):
 def make_config(hass, user_input):
     """Persist only HA registry references. They survive changes to entity IDs."""
     cameras, seen = {}, set()
-    for model in SLOTS:
+    slots = dict.fromkeys(k.rpartition("_")[0].upper() for k in user_input
+                          if k.endswith(("_camera", "_volume")))
+    for model in slots:
+        if not valid_slot(model):
+            raise ValueError("wrong_profile")
         prefix = model.lower()
         camera = user_input.get(prefix + "_camera")
         volume = user_input.get(prefix + "_volume")

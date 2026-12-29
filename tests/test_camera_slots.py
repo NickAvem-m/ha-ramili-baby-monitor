@@ -1,4 +1,4 @@
-"""Offline check of the four camera slots from setup to panel and alerts."""
+"""Offline checks of camera slots from setup to panel, timers and alerts."""
 
 import hashlib
 from importlib.util import module_from_spec, spec_from_file_location
@@ -8,12 +8,13 @@ import subprocess
 import sys
 from types import SimpleNamespace as Stub
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components" / "ramili_talk"
 SLOTS = ("RV100", "VRC400", "RV100_2", "VRC400_2")
+EXTRA = ("RV100_13", "VRC400_10")
 
 
 class TestSlots(unittest.IsolatedAsyncioTestCase):
@@ -60,28 +61,31 @@ class TestSlots(unittest.IsolatedAsyncioTestCase):
             ),
         )
         for n, slot in enumerate(SLOTS, start=1):
-            host = f"cam{n}.invalid"
-            uid = str(n) * 22
-            video = Stub(
-                domain="onvif", disabled_by=None, entry_id=f"video{n}",
-                data={"host": host}, options={}, runtime_data=Stub(
-                    capabilities=Stub(ptz=True), info=Stub(mac=str(n)),
-                    profiles=[Stub(token="stream", ptz=Stub(presets=[f"position{n}"]))],
-                ),
-            )
-            speaker = Stub(
-                domain="tuya_local", disabled_by=None, entry_id=f"local{n}", unique_id=uid,
-                data={"device_id": uid, "host": host, "protocol_version": "3.5",
-                      "type": "ramili_" + slot.split("_")[0].lower()}, options={},
-            )
-            self.entries[video.entry_id] = video
-            self.entries[speaker.entry_id] = speaker
-            self.register(video, f"camera.cam{n}", f"{n}#stream")
-            self.register(speaker, f"number.speaker{n}", uid + "-number_volume")
-            self.register(speaker, f"button.stop{n}", uid + "-button_ptz_stop")
-            self.register(speaker, f"switch.privacy{n}", uid + "-switch_privatnyi_rezhim")
-            self.values[slot.lower() + "_camera"] = f"camera.cam{n}"
-            self.values[slot.lower() + "_volume"] = f"number.speaker{n}"
+            self.register_pair(n, slot)
+
+    def register_pair(self, n, slot):
+        host = f"cam{n}.invalid"
+        uid = str(n) * 22
+        video = Stub(
+            domain="onvif", disabled_by=None, entry_id=f"video{n}",
+            data={"host": host}, options={}, runtime_data=Stub(
+                capabilities=Stub(ptz=True), info=Stub(mac=str(n)),
+                profiles=[Stub(token="stream", ptz=Stub(presets=[f"position{n}"]))],
+            ),
+        )
+        speaker = Stub(
+            domain="tuya_local", disabled_by=None, entry_id=f"local{n}", unique_id=uid,
+            data={"device_id": uid, "host": host, "protocol_version": "3.5",
+                  "type": "ramili_" + slot.split("_")[0].lower()}, options={},
+        )
+        self.entries[video.entry_id] = video
+        self.entries[speaker.entry_id] = speaker
+        self.register(video, f"camera.cam{n}", f"{n}#stream")
+        self.register(speaker, f"number.speaker{n}", uid + "-number_volume")
+        self.register(speaker, f"button.stop{n}", uid + "-button_ptz_stop")
+        self.register(speaker, f"switch.privacy{n}", uid + "-switch_privatnyi_rezhim")
+        self.values[slot.lower() + "_camera"] = f"camera.cam{n}"
+        self.values[slot.lower() + "_volume"] = f"number.speaker{n}"
 
     def register(self, entry, entity, uid):
         self.rows[entity] = Stub(
@@ -99,6 +103,94 @@ class TestSlots(unittest.IsolatedAsyncioTestCase):
     def configured(self, values=None):
         config = self.settings.make_config(self.hass, self.values if values is None else values)
         return self.module.RamiliCoordinator(self.hass, config)
+
+    def extended(self):
+        for n, slot in enumerate(EXTRA, start=5):
+            self.register_pair(n, slot)
+            local = self.entries[f"local{n}"]
+            self.register(local, f"switch.play{n}", local.unique_id + "-switch_kolybelnaia")
+        return self.configured()
+
+    async def test_high_numbered_pairs_remain_distinct_after_setup_and_removal(self):
+        from _ramili_camera_slot_test.camera_slots import model_for, next_slot, slot_label
+
+        manager = self.extended()
+        self.assertEqual(list(manager.cameras), list(SLOTS + EXTRA))
+        self.assertEqual(self.settings.form_values(self.hass, {"cameras": manager.cameras}), self.values)
+        self.assertEqual(self.module.Pairing("eu", manager.ids())._ids, manager.ids())
+        panel = await manager.handle(self.conn, {"type": "ramili_talk/panel"})
+        for n, slot in enumerate(EXTRA, start=5):
+            model, suffix = slot.split("_")
+            self.assertEqual(model_for(slot), model)
+            self.assertEqual(slot_label(slot), f"{model} №{suffix}")
+            self.assertEqual(panel[slot]["camera"], f"camera.cam{n}")
+            self.assertEqual(panel[slot]["lullaby"], f"switch.play{n}")
+        self.assertIn("RV100_13", panel["presets"])
+        self.assertNotIn("VRC400_10", panel["presets"])
+        remaining = self.configured({key: value for key, value in self.values.items()
+                                     if not key.startswith(("rv100_2_", "vrc400_2_"))})
+        self.assertEqual(next_slot("RV100", remaining.cameras), "RV100_14")
+        self.assertEqual(next_slot("VRC400", remaining.cameras), "VRC400_11")
+        self.assertEqual(remaining.targets("RV100_13")["play"], "switch.play5")
+        self.assertEqual(remaining.targets("VRC400_10")["play"], "switch.play6")
+
+    def test_malformed_slot_numbers_are_not_camera_aliases(self):
+        from _ramili_camera_slot_test.camera_slots import model_for, valid_slot
+
+        for slot in ("RV100_0", "RV100_1", "RV100_02", "VRC400_010", "RV100_-2",
+                     "VRC400_+10", "RV100_2_3", "VRC400_", "RV100_13.0", "RV100_3 ",
+                     "VRC400_十", "RV100_١٣", "UNKNOWN_10", "RV100_13\n", None, 12):
+            with self.subTest(slot=slot):
+                self.assertFalse(valid_slot(slot))
+                with self.assertRaisesRegex(ValueError, "wrong_profile"):
+                    model_for(slot)
+                with self.assertRaises(self.module.PairingError):
+                    self.module.Pairing("eu", {slot: "a" * 22})
+                if isinstance(slot, str):
+                    with self.assertRaisesRegex(ValueError, "wrong_profile"):
+                        self.configured(self.values | {slot.lower() + "_camera": "camera.cam1"})
+
+    async def test_timer_read_change_cancel_all_require_both_permissions(self):
+        manager = self.extended()
+        callbacks = {slot: Mock(return_value={"remaining": 300, "default_minutes": 5})
+                     for slot in EXTRA}
+        manager.lullaby_timers.update(callbacks)
+        for n, slot in enumerate(EXTRA, start=5):
+            camera, entity = f"camera.cam{n}", f"switch.play{n}"
+            request = dict(type="ramili_talk/lullaby_timer", model=slot, camera=camera, entity=entity)
+            for minutes in (None, 0, 1, 180):
+                msg = request if minutes is None else dict(request, minutes=minutes)
+                for target in (camera, entity):
+                    for right in ("read", "control"):
+                        with self.subTest(slot=slot, minutes=minutes, target=target, right=right):
+                            self.denied.add((target, right))
+                            with self.assertRaisesRegex(RuntimeError, "forbidden"):
+                                await manager.handle(self.conn, msg)
+                            self.denied.clear()
+                            callbacks[slot].assert_not_called()
+                self.assertEqual(await manager.handle(self.conn, msg), callbacks[slot].return_value)
+                callbacks[slot].assert_called_once_with(minutes)
+                callbacks[slot].reset_mock()
+                for other in callbacks.values():
+                    other.assert_not_called()
+
+    async def test_timer_rejects_replaced_camera_switch_or_invalid_duration(self):
+        manager = self.extended()
+        timer = Mock()
+        manager.lullaby_timers = dict.fromkeys(EXTRA, timer)
+        msg = dict(type="ramili_talk/lullaby_timer", model="RV100_13",
+                   camera="camera.cam5", entity="switch.play5", minutes=5)
+        for replacement in (dict(camera="camera.cam6"), dict(entity="switch.play6"),
+                            dict(model="VRC400_10"), dict(camera="camera.cam6", entity="switch.play6")):
+            with self.subTest(replacement=replacement), self.assertRaisesRegex(RuntimeError, "camera_changed"):
+                await manager.handle(self.conn, msg | replacement)
+        for minutes in (-1, 181, 2.5, True, False, "3"):
+            with self.subTest(minutes=minutes), self.assertRaisesRegex(RuntimeError, "timer_unavailable"):
+                await manager.handle(self.conn, msg | {"minutes": minutes})
+        self.rows["switch.play5"].disabled_by = "user"
+        with self.assertRaisesRegex(RuntimeError, "camera_changed"):
+            await manager.handle(self.conn, msg)
+        timer.assert_not_called()
 
     def test_roundtrip_removal_and_rename(self):
         manager = self.configured()
@@ -174,7 +266,7 @@ class TestSlots(unittest.IsolatedAsyncioTestCase):
 
     def test_android_and_ios_routes(self):
         from _ramili_camera_slot_test import recipients
-        for slot in SLOTS:
+        for slot in SLOTS + EXTRA:
             action = recipients._android_data("ring", slot, "tag", {}, False)["clickAction"]
             self.assertEqual(action, recipients._ios_data("ring", slot, "tag", {})["url"])
             self.assertTrue(action.endswith("?ramili-view=" + slot))

@@ -1212,8 +1212,16 @@
     ]
   }
 };
-  const models = ["RV100", "VRC400", "RV100_2", "VRC400_2"];
-  const label = model => model.replace("_2", " №2");
+  const isSlot = key => typeof key === "string" && /^(?:RV100|VRC400)(?:_(?:[2-9]|[1-9]\d+))?$/.test(key);
+  const label = model => model.replace("_", " №");
+  // Keep the original pairs side by side, including sparse and multi-digit slots.
+  function slots(mapping) {
+    return Object.keys(mapping).filter(key => isSlot(key) && mapping[key]?.camera).sort((a,b) => {
+      const [m, i="1"] = a.split("_"), [n, j="1"] = b.split("_");
+      return i.length - j.length || i.localeCompare(j) || m.localeCompare(n);
+    });
+  }
+  const english = ha => (ha?.language || ha?.config?.language || "ru").split("-")[0] !== "ru";
   const ptzField = {RV100:"ptz_script", RV100_2:"ptz_script_2"};
 
   // Lovelace may load the optional PTZ resource after the first dashboard render.
@@ -1227,7 +1235,7 @@
     if (typeof value === "string" && /^\$[a-z_]+$/.test(value)) {
       return ids[value.slice(1)] || null;
     }
-    if (typeof value === "string" && value.startsWith("data:image/svg+xml") && ids.slot?.endsWith("_2")) {
+    if (typeof value === "string" && value.startsWith("data:image/svg+xml") && ids.slot?.includes("_")) {
       // Only fixed slot labels go in the bundled video overlay.
       return value.replace(ids.slot.split("_")[0], encodeURIComponent(ids.label));
     }
@@ -1273,35 +1281,287 @@
     };
   }
 
+  // One-shot sleep timer. The server owns the deadline and the switch.
+  class LullabyTimer extends HTMLElement {
+    constructor() {
+      super();
+      this.generation = 0;
+      this.attachShadow({mode:"open"}).innerHTML = `
+        <style>
+          :host{display:block;min-width:0;container-type:inline-size}
+          [hidden]{display:none!important}
+          ha-card{display:block;padding:9px 12px;color:var(--primary-text-color);font-size:14px}
+          header,form{display:flex;align-items:center;gap:10px;min-height:36px}
+          ha-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;
+            background:var(--secondary-background-color);color:var(--secondary-text-color);--mdc-icon-size:20px}
+          .active ha-icon,button,.active #status{color:var(--primary-color);
+            color:color-mix(in srgb,var(--primary-color) 66%,var(--primary-text-color))}
+          .active ha-icon,button{background:var(--secondary-background-color);
+            background:color-mix(in srgb,var(--primary-color) 12%,transparent)}
+          strong{display:block;font-weight:500;line-height:20px}
+          #status{font-size:12px;line-height:16px;color:var(--secondary-text-color);font-variant-numeric:tabular-nums}
+          .active #status{font-weight:500}
+          #presets{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+          #presets,form{margin-top:8px}
+          button,input{box-sizing:border-box;min-width:0;border:none;border-radius:10px;font:inherit;
+            font-size:13px;font-weight:500;min-height:38px;touch-action:manipulation}
+          button{padding:0 6px;cursor:pointer}
+          button:focus-visible,input:focus-visible{outline:2px solid var(--primary-color);outline-offset:1px}
+          button:active{background:var(--primary-color);color:var(--text-primary-color)}
+          button:disabled{opacity:.55;cursor:default}
+          #cancel,#retry{margin-inline-start:auto;flex:none;font-size:13px;background:none}
+          form{gap:6px}
+          input{flex:1;background:var(--secondary-background-color);color:inherit;text-align:center;font-size:16px}
+          #back{min-width:36px;font-size:20px;color:var(--secondary-text-color);background:none}
+          @container (max-width:300px){.active ha-icon{display:none}}
+          @container (max-width:260px){
+            ha-card{padding:8px}ha-icon{display:none}header{gap:4px}#presets{gap:4px}
+            button{padding:0 2px;font-size:12px}
+          }
+          @container (max-width:212px){
+            #presets{grid-template-columns:repeat(2,1fr)}header,form{flex-wrap:wrap}input{min-width:54px}
+          }
+        </style>
+        <ha-card>
+          <header>
+            <ha-icon icon="mdi:timer-outline"></ha-icon>
+            <div><strong></strong><div id="status"></div></div>
+            <button type="button" id="cancel" hidden></button>
+            <button type="button" id="retry" hidden></button>
+          </header>
+          <div id="presets" hidden>
+            <button type="button" data-min="15"></button><button type="button" data-min="30"></button>
+            <button type="button" data-min="60"></button><button type="button" id="custom"></button>
+          </div>
+          <form hidden>
+            <input type="number" inputmode="numeric" min="1" max="180" required placeholder="1–180">
+            <span></span><button type="submit"></button><button type="button" id="back">×</button>
+          </form>
+        </ha-card>`;
+      this.$ = query => this.shadowRoot.querySelector(query);
+      this.form = this.$("form");
+      this.input = this.$("input");
+      this.$("#presets").onclick = e => {
+        if (e.target.dataset.min) this.request(Number(e.target.dataset.min));
+      };
+      this.$("#custom").onclick = () => {
+        this.editing = true;
+        this.paint();
+        this.input.focus();
+      };
+      this.form.onsubmit = e => {
+        e.preventDefault();
+        if (this.form.checkValidity()) this.request(this.input.valueAsNumber);
+      };
+      this.$("#back").onclick = () => {this.editing = false; this.paint();};
+      this.$("#cancel").onclick = () => this.request(0);
+      this.$("#retry").onclick = () => this.request();
+      this.refresh = () => this.reset();
+      this.offline = () => this.reset(true);
+    }
+
+    getCardSize() { return 2; }
+    getGridOptions() { return {columns:"full",rows:"auto"}; }
+    setConfig({model, camera, entity}) {
+      if (!isSlot(model) || typeof camera !== "string" || typeof entity !== "string" ||
+          !/^camera\.[a-z0-9_]+$/.test(camera) || !/^switch\.[a-z0-9_]+$/.test(entity))
+        throw Error("Ramili · model, camera, entity");
+      if (this.cfg?.model === model && this.cfg.camera === camera && this.cfg.entity === entity) return;
+      this.cfg = {model, camera, entity};
+      this.reset();
+    }
+
+    set hass(value) {
+      const reconnect = this.ha?.connection !== value?.connection || this.ha?.user?.id !== value?.user?.id;
+      const language = english(this.ha) !== english(value);
+      this.ha = value;
+      if (reconnect) this.watch();
+      if (reconnect || this.playback() !== this.state) this.reset();
+      else if (language) this.paint();
+    }
+
+    connectedCallback() {
+      document.addEventListener("visibilitychange", this.refresh);
+      this.watch();
+      this.reset();
+    }
+    disconnectedCallback() {
+      document.removeEventListener("visibilitychange", this.refresh);
+      this.watch(true);
+      this.reset(true);
+    }
+    watch(stop = false) {
+      this.conn?.removeEventListener?.("ready", this.refresh);
+      this.conn?.removeEventListener?.("disconnected", this.offline);
+      this.conn = !stop && this.isConnected ? this.ha?.connection : null;
+      this.conn?.addEventListener?.("ready", this.refresh);
+      this.conn?.addEventListener?.("disconnected", this.offline);
+    }
+
+    playback() {
+      if (!this.isConnected || !this.cfg || !this.ha?.callWS || document.hidden ||
+          this.ha.connected === false || this.conn?.connected === false) return "";
+      const item = this.ha.states?.[this.cfg.entity];
+      return !item?.attributes?.restored && ["on","off"].includes(item?.state) ? item.state : "";
+    }
+    inEditor() {
+      for (let n=this; n; n=n.getRootNode()?.host) {
+        if (n.preview === true || n.editMode === true || /(?:dialog-edit-card|card-preview|element-editor)/.test(n.localName)) return true;
+      }
+      return false;
+    }
+    reset(disconnected = false) {
+      ++this.generation;
+      clearTimeout(this.poll);
+      clearInterval(this.clock);
+      this.state = disconnected ? "" : this.playback();
+      this.editing = this.pending = this.error = false;
+      this.deadline = this.defaultMinutes = null;
+      this.input.value = "";
+      if (this.state && !this.inEditor()) this.request();
+      else this.paint();
+    }
+
+    async request(minutes) {
+      const write = minutes !== undefined;
+      if (this.inEditor() || !this.state || this.state !== this.playback()) return;
+      // A tap wins over a background read, but never submit the same edit twice.
+      if (this.pending && (!write || this.pending === "write")) return;
+      if (write && (this.state !== "on" || this.deadline == null ||
+          !Number.isInteger(minutes) || minutes < 0 || minutes > 180)) return;
+      clearTimeout(this.poll);
+      const id = ++this.generation;
+      const msg = {type:"ramili_talk/lullaby_timer", ...this.cfg};
+      if (write) msg.minutes = minutes;
+      this.pending = write ? "write" : "read";
+      this.error = false;
+      if (write || this.deadline == null) this.paint();
+      try {
+        const data = await this.ha.callWS(msg);
+        if (id !== this.generation) return;
+        if (!Number.isInteger(data.remaining) || data.remaining < 0 ||
+            !Number.isInteger(data.default_minutes) || data.default_minutes < 0) throw Error();
+        this.deadline = data.remaining ? Date.now() + data.remaining * 1000 : 0;
+        this.defaultMinutes = data.default_minutes;
+        if (write) this.editing = false;
+      } catch {
+        if (id !== this.generation) return;
+        this.error = true;
+        this.deadline = null;
+      }
+      if (id !== this.generation) return;
+      this.pending = false;
+      clearInterval(this.clock);
+      this.paint();
+      // Count down locally. Poll only while playing to pick up other phones.
+      if (this.deadline) this.clock = setInterval(() => this.tick(), 1000);
+      if (this.state === "on") this.poll = setTimeout(() => this.request(), 20000);
+    }
+
+    tick() {
+      const seconds = Math.max(0, Math.ceil((this.deadline - Date.now()) / 1000));
+      const en = english(this.ha);
+      const parts = [Math.floor(seconds / 60) % 60, seconds % 60];
+      if (seconds >= 3600) parts.unshift(Math.floor(seconds / 3600));
+      this.$("#status").textContent = seconds
+        ? (en ? "Remaining " : "Осталось ") + parts.map(v => String(v).padStart(2,"0")).join(":")
+        : (en ? "Checking…" : "Проверка…");
+      if (!seconds) {
+        clearInterval(this.clock);
+        this.request();
+      }
+    }
+
+    paint() {
+      const en = english(this.ha);
+      const unit = en ? "min" : "мин";
+      const preview = this.inEditor();
+      const playing = !preview && this.state === "on" && this.deadline != null;
+      const active = playing && !!this.deadline;
+      this.$("ha-card").classList.toggle("active", active);
+      this.$("strong").textContent = en ? "Sleep timer" : "Таймер колыбельной";
+      if (active) this.tick();
+      else this.$("#status").textContent =
+        preview ? (en ? "Preview" : "Просмотр") :
+        !this.state ? (en ? "Unavailable" : "Недоступно") :
+        this.error ? (en ? "Check connection and access" : "Проверьте связь и доступ") :
+        this.pending ? (en ? "Checking…" : "Проверка…") :
+        playing ? (en ? "Turn off in…" : "Выключить через…") :
+        this.defaultMinutes ? (en ? "On playback, auto-off after " : "При включении — на ") + this.defaultMinutes + " " + unit :
+        (en ? "Turn on the lullaby first" : "Сначала включите колыбельную");
+      this.$("#cancel").hidden = !active;
+      this.$("#cancel").textContent = en ? "Cancel" : "Отменить";
+      this.$("#cancel").title = en ? "Cancel timer and keep playing" : "Снять таймер и продолжить воспроизведение";
+      this.$("#retry").hidden = !this.error;
+      this.$("#retry").textContent = en ? "Retry" : "Повторить";
+      this.$("#presets").hidden = !playing || this.editing;
+      this.form.hidden = !playing || !this.editing;
+      for (const btn of this.shadowRoot.querySelectorAll("[data-min]")) {
+        btn.textContent = btn.dataset.min + " " + unit;
+      }
+      this.$("#custom").textContent = en ? "Custom" : "Свой";
+      this.$("span").textContent = unit;
+      this.input.setAttribute("aria-label", en ? "Minutes, 1 to 180" : "Минуты от 1 до 180");
+      this.$("[type=submit]").textContent = en ? "Set timer" : "Задать";
+      this.$("#back").setAttribute("aria-label", en ? "Back" : "Назад");
+      for (const btn of this.shadowRoot.querySelectorAll("button")) btn.disabled = this.pending === "write";
+    }
+  }
+  customElements.define("ramili-lullaby-timer", LullabyTimer);
+
+  function addAudioControls(cards, ids, graphs, en) {
+    const tile = cards.findIndex(c => c.type === "tile" && c.entity === ids.lullaby);
+    if (tile >= 0 && ids.lullaby) {
+      cards.splice(tile + 1, 0, {
+        type:"custom:ramili-lullaby-timer", model:ids.slot, camera:ids.camera, entity:ids.lullaby
+      });
+    }
+    if (!graphs) return;
+    const sensors = [];
+    for (const [key, name] of [["temperature",en ? "Temperature" : "Температура"],
+                               ["humidity",en ? "Humidity" : "Влажность"]]) {
+      const entity = graphs[key] || ids[key];
+      if (entity) sensors.push({type:"sensor", entity, name, graph:"line", detail:1, hours_to_show:24});
+    }
+    if (sensors.length) cards.splice(1, 0, {type:"horizontal-stack", cards:sensors});
+  }
+
   const editorFields = [
     {name:"view", required:true, selector:{select:{mode:"dropdown",options:[
       {value:"monitor",label:"Монитор"}, {value:"settings",label:"Настройки"}
     ]}}},
-    {name:"model", required:true, selector:{select:{mode:"dropdown",options:[
-      {value:"all",label:"Все подключённые"}, ...models.map(value => ({value,label:label(value)}))
-    ]}}},
     {name:"live", selector:{boolean:{}}},
+    {name:"climate_graphs", selector:{boolean:{}}},
     ...Object.values(ptzField).map(name => ({name, selector:{entity:{filter:[{domain:"script"}]}}}))
   ];
   const labels = {
-    view:"Вид", model:"Камера", live:"Показывать живое видео",
+    view:"Вид", model:"Камера", live:"Показывать живое видео", climate_graphs:"Графики температуры и влажности",
     ptz_script:"Сценарий поворота RV100", ptz_script_2:"Сценарий поворота RV100 №2"
   };
   class RamiliPanelEditor extends HTMLElement {
     constructor() {
       super();
       this.form = document.createElement("ha-form");
-      this.form.computeLabel = field => labels[field.name];
-      this.form.computeHelper = field => field.name.startsWith("ptz_script")
-        ? "Очистите поле, чтобы перейти на встроенное управление поворотом." : "";
+      this.choices = [];
+      this.generation = 0;
+      this.reload = () => this.fetchSlots();
+      this.form.computeLabel = field => field.name === "climate_graphs" && english(this.ha)
+        ? "Temperature and humidity graphs" : labels[field.name];
+      this.form.computeHelper = field => {
+        if (field.name === "climate_graphs") return english(this.ha)
+          ? "Last 24 hours. Choose sensors under Monitoring and timers."
+          : "За 24 часа. Датчики можно выбрать в разделе «Контроль и таймеры».";
+        return field.name.startsWith("ptz_script")
+          ? "Очистите поле, чтобы перейти на встроенное управление поворотом." : "";
+      };
       this.form.addEventListener("value-changed", event => {
         event.stopPropagation();
         const data = event.detail.value;
         if (!data || !this.config) return;
         // Keep visibility, grid settings and any manually configured keys.
         const next = {...this.config, view:data.view || "monitor"};
-        if (models.includes(data.model)) next.model = data.model;
-        else delete next.model;
+        if (isSlot(data.model)) next.model = data.model;
+        else if (data.model === "all") delete next.model;
         if (this.data.view === "monitor") {
           if (data.live === false) next.live = false;
           else delete next.live;
@@ -1310,7 +1570,8 @@
             if (data[name]) next[name] = data[name];
             else delete next[name];
           }
-        }
+        } else if (data.climate_graphs === true) next.climate_graphs = true;
+        else delete next.climate_graphs;
         this.setConfig(next);
         this.dispatchEvent(new CustomEvent("config-changed", {
           detail:{config:next}, bubbles:true, composed:true
@@ -1318,20 +1579,59 @@
       });
       this.attachShadow({mode:"open"}).append(this.form);
     }
-    set hass(value) { this.form.hass = value; }
+    set hass(value) {
+      const changed = this.ha?.connection !== value?.connection || this.ha?.user?.id !== value?.user?.id;
+      this.ha = this.form.hass = value;
+      if (changed) {
+        this.choices = [];
+        if (this.config) this.setConfig(this.config);
+        this.watch();
+      }
+    }
+    connectedCallback() { this.watch(); }
+    disconnectedCallback() { this.watch(true); }
+    watch(stop = false) {
+      this.conn?.removeEventListener?.("ready", this.reload);
+      this.conn = !stop && this.isConnected && this.ha?.connection;
+      ++this.generation;
+      if (this.conn) {
+        this.conn.addEventListener?.("ready", this.reload);
+        this.fetchSlots();
+      }
+    }
+    async fetchSlots() {
+      const id = ++this.generation;
+      try {
+        const mapping = await this.ha.callWS({type:"ramili_talk/panel"});
+        if (id !== this.generation) return;
+        this.choices = slots(mapping);
+        if (this.config) this.setConfig(this.config);
+      } catch {
+        // Never replace a saved camera with "all" on a transient connection error.
+      }
+    }
     setConfig(config) {
       this.config = config;
       this.data = {view:config.view || "monitor", model:config.model || "all",
-        live:config.live !== false, ptz_script:config.ptz_script, ptz_script_2:config.ptz_script_2};
-      const fields = editorFields.filter(({name}, index) => {
-        if (index < 2) return true;
-        if (this.data.view === "settings") return false;
+        live:config.live !== false, climate_graphs:config.climate_graphs === true,
+        ptz_script:config.ptz_script, ptz_script_2:config.ptz_script_2};
+      const choices = [...this.choices];
+      if (isSlot(config.model) && !choices.includes(config.model)) choices.push(config.model);
+      const fields = editorFields.filter(({name}) => {
+        if (name === "view") return true;
+        if (this.data.view === "settings") return name === "climate_graphs";
         // Only existing cards with an explicit script need the legacy selector.
         return name === "live" || (config[name] &&
           (this.data.model === "all" || ptzField[this.data.model] === name));
       });
-      if (this.form.schema?.length !== fields.length ||
-          fields.some((field, i) => field !== this.form.schema[i])) this.form.schema = fields;
+      const key = JSON.stringify([choices, fields.map(f => f.name)]);
+      if (key !== this.schemaKey) {
+        this.schemaKey = key;
+        fields.splice(1,0,{name:"model",required:true,selector:{select:{mode:"dropdown",options:[
+          {value:"all",label:"Все подключённые"}, ...choices.map(value => ({value,label:label(value)}))
+        ]}}});
+        this.form.schema = fields;
+      }
       this.form.data = this.data;
     }
   }
@@ -1363,7 +1663,7 @@
     setConfig(config) {
       const view = config.view || "monitor";
       if (!["monitor", "settings"].includes(view) ||
-          (config.model && !models.includes(config.model))) {
+          (config.model && !isSlot(config.model))) {
         throw Error("Выберите monitor или settings и модель RV100 или VRC400.");
       }
       for (const [key, domain] of [["ptz_script","script"],["ptz_script_2","script"],["notifications","input_select"]]) {
@@ -1446,7 +1746,9 @@
         ]);
         if (id !== this.generation) return;
         const cfg = this.config;
-        const chosen = models.filter(m => (!cfg.model || m === cfg.model) && mapping[m]?.camera);
+        const available = slots(mapping);
+        const chosen = available.filter(m => !cfg.model || m === cfg.model);
+        const multiplePads = available.filter(m => m.startsWith("RV100")).length > 1;
         if (!chosen.length) return this.clear("Выберите доступную камеру в настройках «Видеоняни Ramili».");
         const style = document.createElement("style");
         style.textContent = ":host{display:block;min-width:0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,324px),1fr));gap:12px;align-items:start}.grid>*{min-width:0}.wide{grid-column:1/-1}";
@@ -1490,10 +1792,10 @@
               subtitle:name + " · " + room, nightlight_name:"Ночник · " + name};
             let mismatch = false;
             if (model === "RV100" && part === "monitor") {
-              const script = cfg[ptzField[slot]];
+              const script = ptzField[slot] && cfg[ptzField[slot]];
               // No fallback to the first camera's script, even if it is the
               // only one visible to this user.
-              const strict = slot === "RV100_2" || !!mapping.RV100_2 || "ptz_scripts" in ids;
+              const strict = slot !== "RV100" || multiplePads || "ptz_scripts" in ids;
               if (script && strict && !ids.ptz_scripts?.includes(script)) mismatch = true;
               else if (script || (Array.isArray(mapping.ptz) && mapping.ptz.includes(slot))) {
                 if (ptzTags.every(tag => customElements.get(tag))) ids.pad = script ? {script} : {model:slot};
@@ -1501,6 +1803,8 @@
               }
             }
             const cards = expand(layout[model][part],ids);
+            if (part === "audio") addAudioControls(cards, ids,
+              cfg.climate_graphs === true && (mapping.climate_graphs?.[slot] || {}), english(this.ha));
             if (mismatch) cards.push({type:"markdown",
               content:"Проверьте сценарий поворота и кнопку остановки для " + name + "."});
             const tokens = mapping.presets?.[slot];

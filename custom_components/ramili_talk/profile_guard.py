@@ -187,7 +187,7 @@ def _linked(hass, entry):
     """Use the exact Tuya Local entries selected when pairing the cameras."""
     result = {}
     for slot, record in entry.data["cameras"].items():
-        model = slot.removesuffix("_2")
+        model = slot.partition("_")[0]
         if model not in _DIGEST:
             continue
         local = hass.config_entries.async_get_entry(record["entry"])
@@ -254,7 +254,7 @@ def watch(hass, entry):
             linked = _linked(hass, entry)
             results = await hass.async_add_executor_job(
                 _restore_installed, hass.config.config_dir,
-                tuple(dict.fromkeys(slot.removesuffix("_2") for slot in linked)),
+                tuple(dict.fromkeys(slot.partition("_")[0] for slot in linked)),
             )
             if inactive():
                 return
@@ -267,7 +267,7 @@ def watch(hass, entry):
                     for slot, local in linked.items():
                         if inactive():
                             return
-                        if (slot.removesuffix("_2") != model
+                        if (slot.partition("_")[0] != model
                                 or _linked(hass, entry).get(slot) is not local):
                             continue
                         # Never unload working devices or disturb a scheduled retry.

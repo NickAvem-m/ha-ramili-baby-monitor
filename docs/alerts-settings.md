@@ -9,10 +9,30 @@
 1. В **Телефоны и события** отметьте телефоны с приложением Home Assistant Companion и нужные события. Для режима «Только дома» укажите человека для каждого телефона. В этом режиме оповещения придут только при статусе «Дома».
 2. На панели в **Уведомления и вызов** выберите «Все», «Только дома» или одного получателя. При изменении списка телефонов, подписей или владельцев заново выберите режим и при необходимости включите голос.
 3. В **Оформление уведомлений** выберите панель и вкладку с карточками камер. У получателя должен быть доступ к панели. При желании задайте короткие названия камер.
-4. Откройте **Кому придёт сейчас?** Здесь видно, для каких телефонов и камер разрешена отправка и где включён голос 🔊. Предпросмотр учитывает выбранные события камеры и контроль связи, питания и климата. Она не включает распознавание в камере и ничего не отправляет. Связь, питание и климат настраиваются отдельно в **Контроль и таймеры**.
+4. Откройте **Кому придёт сейчас?** Здесь видно, для каких телефонов и камер разрешена отправка и где включён голос 🔊. Предпросмотр учитывает выбранные события камеры и контроль связи, питания и климата. Предпросмотр ничего не отправляет и не включает распознавание в камере. Связь, питание и климат настраиваются отдельно в **Контроль и таймеры**.
 5. Для проверки на устройстве откройте **Тест уведомления**. Выберите один телефон и событие нужной камеры, подтвердите отправку и нажмите на полученное сообщение. «Обычный текст» проверяет только доставку. **Тест голоса** произносит одну фразу на выбранном Android. Тесты обходят режим доставки, персональные исключения и паузы. Телефон может зазвучать даже в беззвучном режиме.
 
-В настройках каждой камеры включите нужные реакции на движение, звук и плач. После сохранения параметров интеграция перезагружается. Делайте это между сеансами рации и по возможности вне работы таймеров.
+В настройках каждой камеры включите нужные реакции на движение, звук и плач. Меняйте параметры между сеансами рации. После сохранения HA перезагружает интеграцию. Чтобы вернуться без сохранения, в поле **Что сделать** выберите **← Ко всем настройкам** и нажмите **Продолжить**. На вложенных экранах есть также **← Назад**.
+
+## Снимки и кнопки
+
+Откройте **Настроить → Контроль и таймеры**, выберите камеру, затем **Связь, питание и уведомления**. Включите **Снимок в уведомлениях** и/или **Кнопки в уведомлениях**, сохраните изменения. Оба переключателя по умолчанию выключены. Они относятся к обычным сообщениям о вызове, движении, плаче и звуке на Android и iOS.
+
+**Снимок.** Companion запрашивает текущий кадр по относительному пути HA `/api/camera_proxy/<entity_id>`. Поэтому на снимке виден момент загрузки, который может отличаться от начала события. Интеграция не записывает снимки в файлы. Телефону нужен доступ к серверу HA. Учтите, что изображение может быть видно на экране блокировки.
+
+**Кнопки.** Разверните сообщение на телефоне. Для выполнения действия может понадобиться разблокировка.
+
+| Кнопка | Результат |
+| --- | --- |
+| Камера и рация | Откроется нужная камера с управлением рацией. Микрофон останется выключенным |
+| Включить ночник | Включится ночник этой камеры. Кнопка доступна, когда свет выключен и есть права на управление. Во время разговора команда не выполняется |
+| Движение и звук · пауза 15 мин | На этом телефоне приостанавливаются сообщения о движении и звуке со всех камер. Вызовы и плач остаются активны. Более длинная пауза сохраняется |
+
+Для кнопок ночника и паузы у HA есть 10 минут на получение ответа с телефона. Каждая из этих кнопок действует один раз. После перезапуска HA или перезагрузки интеграции в старом сообщении остаётся только переход к камере. Для снимков и кнопок HA проверяет регистрацию Companion, права пользователя, режим доставки и приватность камеры.
+
+## Журнал событий
+
+Откройте **Настроить → Журнал событий** и нажмите **Обновить**. Видны время, камера и событие. Журнал хранит до 50 последних событий в памяти до перезапуска HA. В нём нет изображений и данных телефонов. Запись означает, что HA принял событие. Для проверки получателей откройте **Кому придёт сейчас?**, для проверки доставки посмотрите сообщение на самом телефоне.
 
 ## Android
 
@@ -62,7 +82,25 @@ Open **Settings → Devices & services → Ramili Baby Monitor → Configure**. 
 4. **Who would receive an alert now?** previews camera events, connection, power and climate alerts and shows which phones have speech enabled 🔊. This check sends nothing. It does not enable camera detection. Connection, power and climate alerts use **Monitoring and timers**.
 5. Use **Test notification** to choose a single phone and a specific camera event. Confirm, then tap the notification to test its link. Plain text checks delivery only. **Test voice** speaks a single phrase on the selected Android phone. Tests bypass recipient selection, per-phone exclusions and pauses, and may sound even in Silent mode.
 
-Enable the desired motion, crying and sound detection on each camera. Saving settings reloads the integration. Make changes between talkback sessions and when timers are idle.
+Enable motion, crying and sound detection as needed on each camera. Save changes between talkback sessions. Saving reloads the integration. In the **Action** field choose **← All settings** or **← Back** where available, then **Continue** to leave the page without saving.
+
+## Snapshots and actions
+
+In **Configure → Monitoring and timers**, choose a camera and open **Connection, power and alerts**. Enable **Snapshot in notifications**, **Notification buttons** or both. These optional settings start off and apply to regular call, motion, crying and sound alerts on Android and iOS. HA checks the Companion registration, user permissions, camera privacy and current recipients.
+
+Companion fetches the current image from `/api/camera_proxy/<entity_id>` on the HA server when it loads the notification. The image may differ from the start of the event. The integration saves no image files. The phone needs access to HA and the image may appear on the lock screen.
+
+Expand the notification to see available buttons. The phone may ask you to unlock it.
+
+- **Camera & talk** opens the camera and talkback controls with the microphone off.
+- **Night light on** appears when the light is off and the user has permission to control it. The command will not run during talkback.
+- **Mute motion & sound 15 min** pauses those alerts from all cameras on this phone only. Call and crying alerts keep their settings. An existing longer pause remains in effect.
+
+The light and pause actions are single-use and must reach HA within 10 minutes. After HA restarts or the integration reloads, only the camera link remains usable in an old notification.
+
+## Event log
+
+Open **Configure → Event log** and tap **Refresh**. The log shows up to 50 recent events with their time and camera. It stays in memory until HA restarts and contains no photos or phone details. An entry confirms that HA received an event. Check delivery on the phone itself.
 
 ## Android channels
 

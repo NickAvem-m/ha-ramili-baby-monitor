@@ -10,7 +10,7 @@ import secrets
 import aiohttp
 import segno
 
-from .camera_slots import SLOTS
+from .camera_slots import valid_slot
 
 
 _ORIGINS = {
@@ -61,7 +61,7 @@ class Pairing:
         if region not in _ORIGINS:
             raise PairingError("Неизвестный регион Smart Life.")
         if (
-            not ids or not set(ids).issubset(SLOTS)
+            not ids or not all(map(valid_slot, ids))
             or any(
                 not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{22}", value)
                 for value in ids.values()
