@@ -161,7 +161,6 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
     alarms = {key: {phone["phone"]: _Alarm() for phone in phones}
               for key in ("onvif", "tuya", "power", "temperature", "humidity")
               if phones and (status.get(key) or climate.get(key))}
-    automatic = alarms or timers.get("nightlight") or timers.get("lullaby")
     registry = er.async_get(hass)
     entities = {}
     countdowns = {}
@@ -212,7 +211,7 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
 
     def schedule():
         nonlocal stop_tick
-        if automatic or countdowns:
+        if alarms or timers.get("nightlight") or timers.get("lullaby") or countdowns:
             if stop_tick is async_noop:
                 stop_tick = async_track_time_interval(hass, tick, timedelta(seconds=5))
         elif stop_tick is not async_noop:
@@ -229,23 +228,47 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
         persist()
         schedule()
 
+    def set_default(minutes):
+        """Update the same option used by the options flow, without a reload."""
+        nonlocal original, timers
+        if minutes == timers.get("lullaby", 0):
+            return
+        mode = manager.notification_mode
+        options = entry.options
+        if mode is not None and mode._prefs != options:
+            raise LanError("timer_unavailable")
+        monitors = dict(options.get("monitor", {}))
+        monitors[slot] = {**prefs, "binding": dict(record), "timers": {**timers, "lullaby": minutes}}
+        hass.config_entries.async_update_entry(entry, options={**options, "monitor": monitors})
+        original = entry.options["monitor"][slot]
+        timers = original["timers"]
+        if mode is not None:
+            mode._prefs = entry.options
+        schedule()
+
     @callback
-    def lullaby_timer(minutes=None):
-        """A one-off countdown never starts playback or changes the auto timer."""
-        if not current() or (minutes is not None and
-                             (type(minutes) is not int or not 0 <= minutes <= 180)):
+    def lullaby_timer(minutes=None, *, default_minutes=None):
+        """Change future playback while stopped, or this countdown while playing."""
+        if (not current() or (minutes is not None and default_minutes is not None)
+                or (minutes is not None and (type(minutes) is not int or not 0 <= minutes <= 180))
+                or (default_minutes is not None and
+                    (type(default_minutes) is not int or not 0 <= default_minutes <= 720))):
             raise LanError("timer_unavailable")
         if minutes == 0:
             cancel("lullaby")
-        elif minutes is not None:
+        elif minutes is not None or default_minutes is not None:
+            expected = "off" if default_minutes is not None else "on"
             if (manager.is_talking(slot) or hass.loop.time() < resume
-                    or _value(state("privacy")) != "off" or _value(state("lullaby")) != "on"):
+                    or _value(state("privacy")) != "off" or _value(state("lullaby")) != expected):
                 raise LanError("timer_unavailable")
             manager.targets(slot)
             roles = dashboard_entities(hass, record, lambda *_: True)
-            if any(roles.get(key) != entities.get(key) for key in ("privacy", "lullaby")):
+            if any(not identity(key) or roles.get(key) != entities.get(key) for key in ("privacy", "lullaby")):
                 raise LanError("timer_unavailable")
-            arm("lullaby", minutes, manual=True)
+            if default_minutes is not None:
+                set_default(default_minutes)
+            else:
+                arm("lullaby", minutes, manual=True)
         timer = countdowns.get("lullaby")
         return {
             "remaining": max(0, ceil(timer.end - hass.loop.time())) if timer else 0,

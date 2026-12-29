@@ -44,15 +44,18 @@
 
 ## Таймеры
 
-**На один раз.** На панели откройте **Рация и колыбельные** под видео или перейдите на карточку **Настройки**. Включите музыку. В блоке **Таймер колыбельной** выберите **15 мин**, **30 мин**, **60 мин** или **Свой**. Для своего времени введите от 1 до 180 минут и нажмите **Задать**. В блоке появится остаток времени.
+**До запуска колыбельной.** Под видео нужной камеры раскройте **Рация и колыбельные**. Строка **Таймер** находится прямо под кнопкой **Включить**. В карточке **Настройки** ищите её под переключателем колыбельной.
 
-![Выбор времени под переключателем колыбельной](../assets/timer.png)
+1. Выберите **15 мин**, **30 мин**, **60 мин** или **Свой**. Для своего времени введите от 1 до 720 минут и нажмите **Задать**. Настройка действует при каждом включении колыбельной на этой камере и общая для всех пользователей. Чтобы отключить автовыключение, выберите **Без таймера**.
+2. Когда будете готовы, нажмите **Включить**. Отсчёт начинается вместе с музыкой.
 
-- Новый выбор заменяет текущий отсчёт. Например, если осталось две минуты, кнопка **15 мин** установит ещё 15 минут от текущего момента.
-- **Отменить** снимает отсчёт, а музыка продолжает играть. Чтобы остановить её сразу, выключите колыбельную.
-- Разовый таймер работает и при выключенном автотаймере. Настройки следующего включения остаются прежними.
+![Таймер в раскрытом меню «Рация и колыбельные»](../assets/timer-start.png)
 
-**При каждом включении.** В интеграции откройте **Настроить → Контроль и таймеры**, выберите камеру и пункт **Таймеры колыбельной и ночника**.
+**Пока музыка играет.** При активном таймере в строке **Осталось** видно время до выключения. Выберите новую длительность от 1 до 180 минут, чтобы запустить отсчёт заново. **Отменить** снимает таймер и оставляет музыку включённой. Оба действия касаются только текущего воспроизведения.
+
+![Оставшееся время и отмена таймера](../assets/timer.png)
+
+**Настройки интеграции.** В **Настроить → Контроль и таймеры** выберите камеру и откройте **Таймеры колыбельной и ночника**. Для колыбельной здесь указана та же длительность, которую вы выбираете на панели до запуска.
 
 Задайте от 1 до 720 минут отдельно для ночника и колыбельной. Ноль отключает соответствующий автотаймер. Например, задайте ночнику **30 минут**, затемнению **5 минут**, колыбельной **15 минут**. Если включить их одновременно, музыка остановится через 15 минут. На 25-й минуте яркость начнёт постепенно снижаться, а через 30 минут ночник выключится.
 
@@ -97,11 +100,18 @@ For 24-hour graphs, open the **Ramili · Видеоняни** card editor, choos
 
 ## Sleep timers
 
-**For this session.** Open **Рация и колыбельные** below the video or the settings card and start playback. In **Sleep timer**, select **15 min**, **30 min**, **60 min** or **Custom**. Enter 1–180 minutes and tap **Set timer**. The countdown shows the remaining time. Choosing another duration replaces the current deadline. **Cancel** clears the countdown and leaves the music playing. Switching the lullaby off stops playback. A one-off timer works even when no automatic timer is set and leaves future settings unchanged.
+**Before playback.** Expand **Рация и колыбельные** below the camera video. Find **Timer** just below **Включить** (Play) or under the lullaby switch on the settings card.
+
+1. Choose **15 min**, **30 min**, **60 min** or **Custom**. For a custom duration, enter 1–720 minutes and tap **Set timer**. The duration applies to all users each time a lullaby starts on this camera. Choose **No timer** to disable automatic shutoff.
+2. Tap **Включить** to start playback and the countdown.
+
+![Selecting a duration before playback](../assets/timer-start.png)
+
+**During playback.** An active timer shows the time remaining. Choose 1–180 minutes to start a new countdown from now. **Cancel** clears the countdown and keeps the music playing. Both changes apply only to the current session.
 
 ![One-off timer with a countdown](../assets/timer.png)
 
-**Every time.** Under **Configure → Monitoring and timers**, choose the camera and open **Lullaby and night light timers**.
+**Integration settings.** Under **Configure → Monitoring and timers**, choose the camera and open **Lullaby and night light timers**. The lullaby duration here is the same setting you change on the dashboard before playback.
 
 Set the night light and lullaby durations independently from 1 to 720 minutes. Zero disables a timer. A 30-minute light timer with a five-minute fade starts dimming after 25 minutes. Dimming needs a steady light and a reported brightness. Adjusting brightness during the fade stops dimming but keeps the switch-off time. The camera may remember the reduced brightness.
 

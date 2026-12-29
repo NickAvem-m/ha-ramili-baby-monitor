@@ -71,9 +71,9 @@ Use **⋮ → Reconfigure** on the existing integration entry to [add cameras la
 
 ![Adding a camera to the integration](assets/add-camera.png)
 
-**Stop music in half an hour.** While a lullaby is playing, select **30 min** in the timer card. **Cancel** clears the countdown and keeps the music playing. [Automatic timers](docs/monitoring.md#sleep-timers) apply to future playback.
+**Play a lullaby for half an hour.** Expand **Рация и колыбельные** below the video. Under **Timer**, choose **30 min**, then tap **Включить** (Play). This camera now plays for 30 minutes each time. To [change the current countdown only](docs/monitoring.md#sleep-timers), pick a duration while the music is playing.
 
-![One-off lullaby timer](assets/timer.png)
+![Choosing a duration before playback](assets/timer-start.png)
 
 Each RV100 gets a directional pad and swipe controls automatically. [Check that the motor stops](docs/english.md#rv100-pan-and-tilt) before using the joystick. If a card already specifies a script, it keeps using that script with a single set of controls. Clear the script field to switch to built-in control.
 

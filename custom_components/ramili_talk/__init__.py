@@ -387,12 +387,18 @@ class RamiliCoordinator:
                        for eid in (targets["camera"], targets["play"])
                        for policy in (POLICY_READ, POLICY_CONTROL)):
                 raise LanError("forbidden")
-            minutes = msg.get("minutes")
-            if minutes is not None and (type(minutes) is not int or not 0 <= minutes <= 180):
-                raise LanError("timer_unavailable")
             if slot not in self.lullaby_timers:
                 raise LanError("timer_unavailable")
-            return self.lullaby_timers[slot](minutes)
+            timer = self.lullaby_timers[slot]
+            if "default_minutes" in msg:
+                default = msg["default_minutes"]
+                if "minutes" in msg or type(default) is not int or not 0 <= default <= 720:
+                    raise LanError("timer_unavailable")
+                return timer(default_minutes=default)
+            minutes = msg.get("minutes")
+            if "minutes" in msg and (type(minutes) is not int or not 0 <= minutes <= 180):
+                raise LanError("timer_unavailable")
+            return timer(minutes)
         if action == "ptz":
             from .ptz import async_ptz
 
@@ -548,7 +554,8 @@ async def async_setup(hass, config):
     register(hass, "panel", {})
     register(hass, "lullaby_timer", {
         **model, vol.Required("camera"): cv.entity_id, vol.Required("entity"): cv.entity_id,
-        vol.Optional("minutes"): vol.All(int, vol.Range(min=0, max=180)),
+        vol.Exclusive("minutes", "duration"): vol.All(int, vol.Range(min=0, max=180)),
+        vol.Exclusive("default_minutes", "duration"): vol.All(int, vol.Range(min=0, max=720)),
     })
     register(hass, "ptz", {
         **model,

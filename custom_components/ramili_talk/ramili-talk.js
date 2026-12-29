@@ -403,6 +403,7 @@
                   <ha-icon icon="mdi:play" aria-hidden="true"></ha-icon><span>Включить</span>
                 </button>
               </div>
+              <div id="sleep-timer" hidden></div>
               <label>Мелодия<select id="melody" disabled></select></label>
               <label>Режим<select id="mode" disabled></select></label>
               <label class="volume">Громкость<input id="volume" type="range" min="1" max="10" step="1" disabled><output id="level" for="volume">—</output></label>
@@ -413,6 +414,7 @@
       this.expand = root.querySelector("#expand");
       this.heading = root.querySelector("#heading");
       this.music = root.querySelector("#music");
+      this.timerHost = root.querySelector("#sleep-timer");
       this.musicLabel = root.querySelector("#music-label");
       this.ids = {};
       this.panel = root.querySelector("#panel");
@@ -523,15 +525,18 @@
         if (this.timerKey !== key) {
           this.timerCard?.remove();
           this.timerCard = document.createElement("ramili-lullaby-timer");
+          this.timerCard.setAttribute("inline", "");
           this.timerCard.setConfig({model:this.model, camera:this.ids.camera, entity:this.ids.play});
           this.timerKey = key;
-          this.music.append(this.timerCard);
+          this.timerCard.onEditingChange = () => this.updateMusic();
+          this.timerHost.replaceChildren(this.timerCard);
         }
         this.timerCard.hass = this._hass;
       } else {
         this.timerCard?.remove();
         this.timerCard = this.timerKey = null;
       }
+      this.timerHost.hidden = !this.timerCard;
       for (const field of ["melody", "mode", "volume"]) {
         this[field].parentElement.hidden = !this.ids[field];
       }
@@ -544,7 +549,8 @@
       const state = states[this.ids.play]?.state;
       const playing = state === "on";
       const melody = states[this.ids.melody];
-      this.play.disabled = blocked || !["on", "off"].includes(state);
+      this.play.disabled = blocked || !["on", "off"].includes(state) ||
+        (!playing && this.timerCard?.configuring);
       this.play.setAttribute("aria-pressed", String(playing));
       this.playLabel.textContent = playing ? "Выключить" : "Включить";
       this.playIcon.setAttribute("icon", playing ? "mdi:stop" : "mdi:play");

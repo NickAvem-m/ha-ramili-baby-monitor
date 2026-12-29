@@ -1281,7 +1281,7 @@
     };
   }
 
-  // One-shot sleep timer. The server owns the deadline and the switch.
+  // Before playback edit the per-camera default. During playback change only this run.
   class LullabyTimer extends HTMLElement {
     constructor() {
       super();
@@ -1291,6 +1291,9 @@
           :host{display:block;min-width:0;container-type:inline-size}
           [hidden]{display:none!important}
           ha-card{display:block;padding:9px 12px;color:var(--primary-text-color);font-size:14px}
+          :host([inline]) ha-card{padding:0 0 4px;box-shadow:none;background:none;border:0}
+          :host([inline]) ha-icon{display:none}
+          :host([inline]) strong{font-size:14px}
           header,form{display:flex;align-items:center;gap:10px;min-height:36px}
           ha-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;
             background:var(--secondary-background-color);color:var(--secondary-text-color);--mdc-icon-size:20px}
@@ -1308,12 +1311,13 @@
           button{padding:0 6px;cursor:pointer}
           button:focus-visible,input:focus-visible{outline:2px solid var(--primary-color);outline-offset:1px}
           button:active{background:var(--primary-color);color:var(--text-primary-color)}
+          button[aria-pressed=true]{background:var(--primary-color);color:var(--text-primary-color,#fff)}
           button:disabled{opacity:.55;cursor:default}
           #cancel,#retry{margin-inline-start:auto;flex:none;font-size:13px;background:none}
           form{gap:6px}
           input{flex:1;background:var(--secondary-background-color);color:inherit;text-align:center;font-size:16px}
           #back{min-width:36px;font-size:20px;color:var(--secondary-text-color);background:none}
-          @container (max-width:300px){.active ha-icon{display:none}}
+          @container (max-width:330px){ha-icon{display:none}}
           @container (max-width:260px){
             ha-card{padding:8px}ha-icon{display:none}header{gap:4px}#presets{gap:4px}
             button{padding:0 2px;font-size:12px}
@@ -1325,7 +1329,7 @@
         <ha-card>
           <header>
             <ha-icon icon="mdi:timer-outline"></ha-icon>
-            <div><strong></strong><div id="status"></div></div>
+            <div><strong></strong><div id="status" role="timer"></div></div>
             <button type="button" id="cancel" hidden></button>
             <button type="button" id="retry" hidden></button>
           </header>
@@ -1346,8 +1350,10 @@
       };
       this.$("#custom").onclick = () => {
         this.editing = true;
+        this.input.value = this.state === "off" && this.defaultMinutes ? this.defaultMinutes : "";
         this.paint();
         this.input.focus();
+        this.input.select();
       };
       this.form.onsubmit = e => {
         e.preventDefault();
@@ -1427,12 +1433,13 @@
       if (this.inEditor() || !this.state || this.state !== this.playback()) return;
       // A tap wins over a background read, but never submit the same edit twice.
       if (this.pending && (!write || this.pending === "write")) return;
-      if (write && (this.state !== "on" || this.deadline == null ||
-          !Number.isInteger(minutes) || minutes < 0 || minutes > 180)) return;
+      const automatic = this.state === "off";
+      if (write && (this.deadline == null || !Number.isInteger(minutes) ||
+          minutes < 0 || minutes > (automatic ? 720 : 180))) return;
       clearTimeout(this.poll);
       const id = ++this.generation;
       const msg = {type:"ramili_talk/lullaby_timer", ...this.cfg};
-      if (write) msg.minutes = minutes;
+      if (write) msg[automatic ? "default_minutes" : "minutes"] = minutes;
       this.pending = write ? "write" : "read";
       this.error = false;
       if (write || this.deadline == null) this.paint();
@@ -1440,13 +1447,15 @@
         const data = await this.ha.callWS(msg);
         if (id !== this.generation) return;
         if (!Number.isInteger(data.remaining) || data.remaining < 0 ||
-            !Number.isInteger(data.default_minutes) || data.default_minutes < 0) throw Error();
-        this.deadline = data.remaining ? Date.now() + data.remaining * 1000 : 0;
+            !Number.isInteger(data.default_minutes) || data.default_minutes < 0 ||
+            data.default_minutes > 720 || (write && automatic && data.default_minutes !== minutes)) throw Error();
+        this.deadline = !automatic && data.remaining ? Date.now() + data.remaining * 1000 : 0;
         this.defaultMinutes = data.default_minutes;
         if (write) this.editing = false;
       } catch {
         if (id !== this.generation) return;
         this.error = true;
+        this.editing = false;
         this.deadline = null;
       }
       if (id !== this.generation) return;
@@ -1476,35 +1485,51 @@
       const en = english(this.ha);
       const unit = en ? "min" : "мин";
       const preview = this.inEditor();
-      const playing = !preview && this.state === "on" && this.deadline != null;
+      const ready = !preview && this.deadline != null;
+      const playing = ready && this.state === "on";
+      const automatic = ready && this.state === "off";
       const active = playing && !!this.deadline;
-      this.$("ha-card").classList.toggle("active", active);
-      this.$("strong").textContent = en ? "Sleep timer" : "Таймер колыбельной";
+      const preset = automatic && !!this.defaultMinutes;
+      this.$("ha-card").classList.toggle("active", active || preset);
+      this.$("strong").textContent = this.hasAttribute("inline")
+        ? (en ? "Timer" : "Таймер") : (en ? "Sleep timer" : "Таймер колыбельной");
       if (active) this.tick();
       else this.$("#status").textContent =
         preview ? (en ? "Preview" : "Просмотр") :
         !this.state ? (en ? "Unavailable" : "Недоступно") :
         this.error ? (en ? "Check connection and access" : "Проверьте связь и доступ") :
-        this.pending ? (en ? "Checking…" : "Проверка…") :
-        playing ? (en ? "Turn off in…" : "Выключить через…") :
-        this.defaultMinutes ? (en ? "On playback, auto-off after " : "При включении — на ") + this.defaultMinutes + " " + unit :
-        (en ? "Turn on the lullaby first" : "Сначала включите колыбельную");
-      this.$("#cancel").hidden = !active;
-      this.$("#cancel").textContent = en ? "Cancel" : "Отменить";
-      this.$("#cancel").title = en ? "Cancel timer and keep playing" : "Снять таймер и продолжить воспроизведение";
+        this.pending === "write" ? (en ? "Saving…" : "Сохранение…") :
+        !ready ? (en ? "Checking…" : "Проверка…") :
+        playing ? (en ? "This playback only" : "Только на этот раз") :
+        preset ? (en ? "Each time · " : "При каждом включении · ") + this.defaultMinutes + " " + unit :
+        (en ? "No timer on start" : "При включении — без таймера");
+      this.$("#cancel").hidden = !(active || preset) || this.editing;
+      this.$("#cancel").textContent = automatic ? (en ? "No timer" : "Без таймера") : (en ? "Cancel" : "Отменить");
+      this.$("#cancel").title = automatic
+        ? (en ? "Disable automatic shutoff" : "Не выключать автоматически")
+        : (en ? "Cancel timer and keep playing" : "Снять таймер и продолжить воспроизведение");
       this.$("#retry").hidden = !this.error;
       this.$("#retry").textContent = en ? "Retry" : "Повторить";
-      this.$("#presets").hidden = !playing || this.editing;
-      this.form.hidden = !playing || !this.editing;
+      this.$("#presets").hidden = !ready || this.editing;
+      this.form.hidden = !ready || !this.editing;
       for (const btn of this.shadowRoot.querySelectorAll("[data-min]")) {
         btn.textContent = btn.dataset.min + " " + unit;
+        if (automatic) btn.setAttribute("aria-pressed", String(Number(btn.dataset.min) === this.defaultMinutes));
+        else btn.removeAttribute("aria-pressed");
       }
       this.$("#custom").textContent = en ? "Custom" : "Свой";
       this.$("span").textContent = unit;
-      this.input.setAttribute("aria-label", en ? "Minutes, 1 to 180" : "Минуты от 1 до 180");
+      this.input.max = automatic ? "720" : "180";
+      this.input.placeholder = "1–" + this.input.max;
+      this.input.setAttribute("aria-label", (en ? "Minutes, 1 to " : "Минуты от 1 до ") + this.input.max);
       this.$("[type=submit]").textContent = en ? "Set timer" : "Задать";
       this.$("#back").setAttribute("aria-label", en ? "Back" : "Назад");
       for (const btn of this.shadowRoot.querySelectorAll("button")) btn.disabled = this.pending === "write";
+      const configuring = automatic && (this.editing || this.pending === "write");
+      if (this.configuring !== configuring) {
+        this.configuring = configuring;
+        if (this.isConnected) this.onEditingChange?.();
+      }
     }
   }
   customElements.define("ramili-lullaby-timer", LullabyTimer);

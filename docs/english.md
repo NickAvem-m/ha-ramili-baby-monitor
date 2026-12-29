@@ -184,9 +184,9 @@ To add a settings page, add a second card and choose **Вид → Настрой
 
 On the settings card, turn on **Temperature and humidity graphs** for [24 hours of sensor history](monitoring.md#temperature-and-humidity). In YAML, add `climate_graphs: true` alongside `view: settings`. Leave this option off for a more compact layout.
 
-To stop the music automatically, expand **Рация и колыбельные** below the video or open the settings card. Start playback and choose a duration in **Sleep timer**. **Cancel** clears the countdown and keeps the music playing. [Choose a one-off or automatic timer](monitoring.md#sleep-timers).
+Expand **Рация и колыбельные** below the video. The **Timer** appears just below **Включить** (Play) and under the lullaby switch on the settings card. [Choose a duration](monitoring.md#sleep-timers) before playback to set it for every session on this camera. Changing the timer during playback affects only the current countdown.
 
-![One-off timer](../assets/timer.png)
+![Setting the timer before playback](../assets/timer-start.png)
 
 The full `custom:ramili-talk` card also includes the timer. To show a timer on its own, add a manual card and replace the example values with the assigned camera number, its ONVIF entity and its Tuya Local lullaby switch.
 

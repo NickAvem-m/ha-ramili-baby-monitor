@@ -158,18 +158,22 @@ class TestSlots(unittest.IsolatedAsyncioTestCase):
         for n, slot in enumerate(EXTRA, start=5):
             camera, entity = f"camera.cam{n}", f"switch.play{n}"
             request = dict(type="ramili_talk/lullaby_timer", model=slot, camera=camera, entity=entity)
-            for minutes in (None, 0, 1, 180):
-                msg = request if minutes is None else dict(request, minutes=minutes)
+            for params in ({}, {"minutes": 0}, {"minutes": 1}, {"minutes": 180},
+                           {"default_minutes": 0}, {"default_minutes": 1}, {"default_minutes": 720}):
+                msg = request | params
                 for target in (camera, entity):
                     for right in ("read", "control"):
-                        with self.subTest(slot=slot, minutes=minutes, target=target, right=right):
+                        with self.subTest(slot=slot, params=params, target=target, right=right):
                             self.denied.add((target, right))
                             with self.assertRaisesRegex(RuntimeError, "forbidden"):
                                 await manager.handle(self.conn, msg)
                             self.denied.clear()
                             callbacks[slot].assert_not_called()
                 self.assertEqual(await manager.handle(self.conn, msg), callbacks[slot].return_value)
-                callbacks[slot].assert_called_once_with(minutes)
+                if "default_minutes" in params:
+                    callbacks[slot].assert_called_once_with(**params)
+                else:
+                    callbacks[slot].assert_called_once_with(params.get("minutes"))
                 callbacks[slot].reset_mock()
                 for other in callbacks.values():
                     other.assert_not_called()
@@ -179,14 +183,20 @@ class TestSlots(unittest.IsolatedAsyncioTestCase):
         timer = Mock()
         manager.lullaby_timers = dict.fromkeys(EXTRA, timer)
         msg = dict(type="ramili_talk/lullaby_timer", model="RV100_13",
-                   camera="camera.cam5", entity="switch.play5", minutes=5)
+                   camera="camera.cam5", entity="switch.play5")
         for replacement in (dict(camera="camera.cam6"), dict(entity="switch.play6"),
                             dict(model="VRC400_10"), dict(camera="camera.cam6", entity="switch.play6")):
-            with self.subTest(replacement=replacement), self.assertRaisesRegex(RuntimeError, "camera_changed"):
-                await manager.handle(self.conn, msg | replacement)
-        for minutes in (-1, 181, 2.5, True, False, "3"):
-            with self.subTest(minutes=minutes), self.assertRaisesRegex(RuntimeError, "timer_unavailable"):
-                await manager.handle(self.conn, msg | {"minutes": minutes})
+            for field in ("minutes", "default_minutes"):
+                with self.subTest(field=field, replacement=replacement):
+                    with self.assertRaisesRegex(RuntimeError, "camera_changed"):
+                        await manager.handle(self.conn, msg | replacement | {field: 5})
+        for field, maximum in (("minutes", 180), ("default_minutes", 720)):
+            for invalid in (-1, maximum + 1, 2.5, True, False, "3", None):
+                with self.subTest(field=field, invalid=invalid):
+                    with self.assertRaisesRegex(RuntimeError, "timer_unavailable"):
+                        await manager.handle(self.conn, msg | {field: invalid})
+        with self.assertRaisesRegex(RuntimeError, "timer_unavailable"):
+            await manager.handle(self.conn, msg | {"minutes": 0, "default_minutes": 0})
         self.rows["switch.play5"].disabled_by = "user"
         with self.assertRaisesRegex(RuntimeError, "camera_changed"):
             await manager.handle(self.conn, msg)

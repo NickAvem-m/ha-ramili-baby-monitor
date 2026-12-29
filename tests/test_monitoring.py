@@ -1,6 +1,7 @@
 """Simulate local monitoring using a monotonic clock and no network or device."""
 
 import asyncio
+from copy import deepcopy
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 import sys
@@ -179,6 +180,14 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
         }})
         if not automatic:
             self.entry.options.pop("monitor")
+        if self.manager.notification_mode:
+            self.manager.notification_mode._prefs = self.entry.options
+
+        def update(entry, *, options):
+            entry.options = options
+            return True
+
+        self.hass.config_entries = Stub(async_update_entry=Mock(side_effect=update))
         registry = Stub(async_get=lambda _: Stub(async_get=self.rows.get),
                         EVENT_ENTITY_REGISTRY_UPDATED="update")
         deps = {
@@ -216,6 +225,94 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
         self.now = 0  # HA restart resets the loop clock but not the wall clock.
         await self.setup(**prefs)
         await asyncio.sleep(0)
+
+    async def test_menu_sets_duration_before_playback_without_turning_music_on(self):
+        self.manager.notification_mode = None
+        await self.setup(automatic=False)
+        timer = self.manager.lullaby_timers[SLOT]
+        self.assertEqual(timer(default_minutes=720), {"remaining": 0, "default_minutes": 720})
+        self.assertEqual(self.entry.options["monitor"][SLOT],
+                         {"binding": RECORD, "timers": {"lullaby": 720}})
+        self.assertEqual(timer(default_minutes=1), {"remaining": 0, "default_minutes": 1})
+        self.store.async_delay_save.assert_not_called()
+        await self.advance(300)
+        self.command.assert_not_awaited()
+        self.set("switch.l", state("on"))
+        with self.assertRaisesRegex(ValueError, "timer_unavailable"):
+            timer(default_minutes=0)
+        self.assertEqual(timer(), {"remaining": 60, "default_minutes": 1})
+        await self.advance(359)
+        self.command.assert_not_awaited()
+        await self.advance(360)
+        self.command.assert_awaited_once_with(
+            "switch", "turn_off", {}, target={"entity_id": "switch.l"}, blocking=True)
+        self.set("switch.l", state("off"))
+        self.assertEqual(timer(default_minutes=0), {"remaining": 0, "default_minutes": 0})
+        self.stop_listeners[2].assert_called_once()
+        self.set("switch.l", state("on"))
+        self.assertEqual(timer()["remaining"], 0)
+        self.assertEqual(timer(2), {"remaining": 120, "default_minutes": 0})
+
+    async def test_menu_preserves_other_options_running_night_light_and_delivery(self):
+        await self.setup(timers={"nightlight": 1, "fade": 0, "lullaby": 10},
+                         status={"actions": True}, climate=CLIMATE)
+        before = self.entry.options
+        before["monitor"]["RV100"] = {"timers": {"lullaby": 3}}
+        before.update(revision="unchanged", phone_rules={"a": {"pause_until": 123}})
+        snapshot = deepcopy(before)
+        self.set("light.n", state("on", brightness=200))
+        await self.advance(10)
+        timer = self.manager.lullaby_timers[SLOT]
+        self.assertEqual(timer(default_minutes=15)["default_minutes"], 15)
+        self.assertEqual(timer(default_minutes=15)["default_minutes"], 15)
+        self.hass.config_entries.async_update_entry.assert_called_once()
+        self.assertEqual(before, snapshot)
+        snapshot["monitor"][SLOT]["timers"]["lullaby"] = 15
+        self.assertEqual(self.entry.options, snapshot)
+        self.assertIs(self.manager.notification_mode._prefs, self.entry.options)
+        await self.advance(60)
+        self.command.assert_awaited_once_with(
+            "light", "turn_off", {}, target={"entity_id": "light.n"}, blocking=True)
+        self.set("switch.l", state("on"))
+        self.assertEqual(timer(), {"remaining": 900, "default_minutes": 15})
+        self.assertEqual(timer(2), {"remaining": 120, "default_minutes": 15})
+        self.set("switch.l", state("off"))
+        self.set("switch.l", state("on"))
+        self.assertEqual(timer()["remaining"], 900)
+        await self.restart(30, **self.entry.options["monitor"][SLOT])
+        self.assertEqual(self.manager.lullaby_timers[SLOT](), {"remaining": 870, "default_minutes": 15})
+
+    async def test_menu_rejects_stale_unavailable_or_ambiguous_defaults(self):
+        await self.setup(automatic=False)
+        timer = self.manager.lullaby_timers[SLOT]
+        for value in (True, False, -1, 0.1, 721, "5"):
+            with self.assertRaisesRegex(ValueError, "timer_unavailable"):
+                timer(default_minutes=value)
+        with self.assertRaises(ValueError):
+            timer(0, default_minutes=1)
+        for eid in ("switch.l", "switch.p"):
+            for unavailable in (state("on"), state("unavailable"), state("off", restored=True)):
+                self.states[eid] = unavailable
+                with self.assertRaises(ValueError):
+                    timer(default_minutes=15)
+            self.states[eid] = state("off")
+            self.rows[eid].disabled_by = "user"
+            with self.assertRaises(ValueError):
+                timer(default_minutes=15)
+            self.rows[eid].disabled_by = None
+        self.talking = True
+        with self.assertRaises(ValueError):
+            timer(default_minutes=15)
+        self.talking = False
+        self.roles["lullaby"] = "switch.renamed"
+        with self.assertRaises(ValueError):
+            timer(default_minutes=15)
+        self.roles["lullaby"] = "switch.l"
+        self.entry.options = {**self.entry.options, "revision": "new-phones"}
+        with self.assertRaises(ValueError):
+            timer(default_minutes=15)
+        self.hass.config_entries.async_update_entry.assert_not_called()
+        self.command.assert_not_awaited()
 
     async def test_one_off_requires_playback_and_does_not_change_the_defaults(self):
         await self.setup(automatic=False)

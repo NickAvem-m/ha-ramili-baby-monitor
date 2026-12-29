@@ -70,14 +70,15 @@ function ptzCards({cards}) {
 async function testTimer(spec) {
   const timer = new (tags.get("ramili-lullaby-timer"))();
   const calls = [];
-  let seconds = 0;
+  let seconds = 0, duration = 15;
   const conn = new Element();
   const ha = {
     connection:conn, user:{id:"a"}, language:"ru", states:{[spec.entity]:{state:"off"}},
     callWS:async data => {
       calls.push(data);
       if ("minutes" in data) seconds = data.minutes * 60;
-      return {default_minutes:15,remaining:seconds};
+      if ("default_minutes" in data) duration = data.default_minutes;
+      return {default_minutes:duration,remaining:seconds};
     }
   };
   assert.throws(() => timer.setConfig({...spec, model:"VRC400_01"}));
@@ -89,13 +90,27 @@ async function testTimer(spec) {
   await Promise.resolve();
   assert.deepEqual(calls.splice(0), [message]);
   assert.match(timer.$("#status").textContent, /15 мин/);
-  await timer.request(15);
-  assert.equal(calls.length, 0); // Never start playback.
+  assert.equal(timer.$("#presets").hidden, false);
+  assert.equal(timer.input.max, "720");
+  assert.equal(timer.$("#cancel").textContent, "Без таймера");
+  for (const bad of [0.5,-1,721,"15",null,NaN]) await timer.request(bad);
+  for (const value of [30,720,0,15]) {
+    const change = timer.request(value);
+    assert.equal(timer.configuring, true);
+    await change;
+    assert.equal(timer.configuring, false);
+    assert.equal(timer.defaultMinutes, value);
+    assert.equal(timer.$("#cancel").hidden, value === 0);
+    assert.equal(timer.deadline, 0);
+  }
+  assert.deepEqual(calls.splice(0), [30,720,0,15].map(default_minutes=>({...message,default_minutes})));
+  assert.equal(ha.states[spec.entity].state, "off"); // Never start playback.
   ha.states[spec.entity].state = "on";
   timer.hass = ha;
   await Promise.resolve();
   for (let i=0; i<10; i++) timer.hass = ha;
   assert.deepEqual(calls.splice(0), [message]);
+  assert.equal(timer.input.max,"180");
   for (const bad of [0.5,-1,181,"15",null,NaN]) await timer.request(bad);
   await timer.request(20);
   assert.match(timer.$("#status").textContent, /20:00/);
@@ -103,6 +118,7 @@ async function testTimer(spec) {
   assert.match(timer.$("#status").textContent, /03:00:00/);
   await timer.request(0);
   assert.deepEqual(calls.splice(0), [20,180,0].map(minutes=>({...message,minutes})));
+  assert.equal(duration,15);
   assert.equal(timer.$("#cancel").hidden, true);
   conn.fire("disconnected");
   await timer.request(15);
