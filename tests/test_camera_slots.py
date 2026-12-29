@@ -17,7 +17,7 @@ SLOTS = ("RV100", "VRC400", "RV100_2", "VRC400_2")
 EXTRA = ("RV100_13", "VRC400_10")
 
 
-class TestSlots(unittest.IsolatedAsyncioTestCase):
+class CameraRegistry(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         # Import real integration code under an isolated package, without network access.
         name = "_ramili_camera_slot_test"
@@ -110,6 +110,36 @@ class TestSlots(unittest.IsolatedAsyncioTestCase):
             local = self.entries[f"local{n}"]
             self.register(local, f"switch.play{n}", local.unique_id + "-switch_kolybelnaia")
         return self.configured()
+
+
+class TestSlots(CameraRegistry):
+    def test_suggestions_cover_each_pair_and_ignore_assigned_streams(self):
+        find = self.settings.suggestions
+        self.register(self.entries['video1'], 'camera.secondary', '1#secondary')
+        pairs = find(self.hass, {})
+        self.assertEqual(len(pairs), 5)
+        for n, slot in enumerate(SLOTS, start=1):
+            self.assertIn({"camera": f"camera.cam{n}", "volume": f"number.speaker{n}",
+                           "model": slot.split("_")[0]}, pairs.values())
+        used = self.configured().cameras
+        self.assertFalse(find(self.hass, used))
+        self.assertEqual({row["camera"] for row in find(self.hass, used, "RV100").values()},
+                         {"camera.cam1", "camera.secondary"})
+        self.assertEqual(list(find(self.hass, {"RV100": used["RV100"]}, "VRC400").values()),
+                         [p for p in pairs.values() if p["model"] == "VRC400"])
+
+    def test_suggestions_filter_invalid_and_do_not_reuse_replaced_speaker(self):
+        find = self.settings.suggestions
+        self.entries["local1"].options["protocol_version"] = "3.3"
+        self.rows["number.speaker2"].disabled_by = "user"
+        self.entries["video3"].disabled_by = "user"
+        valid = find(self.hass, {})
+        self.assertEqual(len(valid), 1)
+        self.assertEqual(next(iter(valid.values()))["camera"], "camera.cam4")
+        self.rows["number.speaker4"].id = "replacement"
+        self.assertTrue(valid.keys().isdisjoint(find(self.hass, {})))
+        self.entries["local4"].options["host"] = "unmatched.invalid"
+        self.assertFalse(find(self.hass, {}))
 
     async def test_high_numbered_pairs_remain_distinct_after_setup_and_removal(self):
         from _ramili_camera_slot_test.camera_slots import model_for, next_slot, slot_label
@@ -206,7 +236,7 @@ class TestSlots(unittest.IsolatedAsyncioTestCase):
         manager = self.configured()
         self.assertEqual(list(manager.cameras), list(SLOTS))
         self.assertEqual(self.settings.form_values(self.hass, {"cameras": manager.cameras}), self.values)
-        self.assertEqual(self.settings.suggestions(self.hass), {})
+        self.assertEqual(self.settings.suggestions(self.hass, manager.cameras), {})
         only_second = {k: v for k, v in self.values.items() if k.startswith("rv100_2_")}
         manager = self.configured(only_second)
         self.assertEqual(list(manager.cameras), ["RV100_2"])

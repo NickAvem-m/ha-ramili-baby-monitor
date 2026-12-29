@@ -1,14 +1,14 @@
-"""Connect Ramili cameras, set talkback levels and configure notifications."""
+"""Connect Ramili cameras, configure monitoring and route notifications."""
 
 from operator import itemgetter
 from typing import Any
 from uuid import uuid4
 
-from homeassistant import config_entries
+from homeassistant import config_entries, data_entry_flow as flow
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
-    EntitySelector, EntitySelectorConfig, NumberSelector, NumberSelectorConfig,
+    EntitySelector, EntitySelectorConfig,
     TextSelector, ObjectSelector, ObjectSelectorConfig,
 )
 import voluptuous as vol
@@ -107,9 +107,18 @@ class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self._list()
         return self._pair_form()
 
+    def _slot_title(self, slot):
+        title = slot_label(slot)
+        if (self._original and self._snapshot["cameras"].get(slot, {}).get("entry")
+                == self._pairs[slot]["entry"]):
+            name = recipients.camera_name(self._original.options, slot)
+            if name not in (title, slot, slot.replace("_", " ", 1)):
+                return f"{name} · {title}"
+        return title
+
     def _labels(self):
         values = form_values(self.hass, {"cameras": self._pairs})
-        return {key: f"{slot_label(key)} · {values.get(key.lower() + '_camera', '—')}"
+        return {key: f"{self._slot_title(key)} · {values.get(key.lower() + '_camera', '—')}"
                 for key in self._pairs}
 
     def _list(self, error=None):
@@ -169,34 +178,51 @@ class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if blocked := self._review():
             return blocked
         schema = {}
-        if self._pairs:
-            labels = ({"apply": "Применить", "back": "← К списку без изменений"} if self._russian
-                      else {"apply": "Apply", "back": "← Back to list without changes"})
-            schema[vol.Required("action", default="apply")] = _select(labels)
+        pairs = suggestions(self.hass, self._pairs, self._editing)
+        values = dict(values or {})
+        if self._editing:
+            view = form_values(self.hass, {"cameras": self._pairs})
+            for field in ("camera", "volume"):
+                values.setdefault(field, view.get(self._editing.lower() + "_" + field))
+        if pairs:
+            choices = {
+                key: f"{row['model']} · {row['camera']} · {row['volume']}"
+                for key, row in pairs.items()
+            }
+            choices["manual"] = "Выбрать вручную" if self._russian else "Choose manually"
+            schema[vol.Optional("pair")] = _select(choices)
+            if values.get("pair") not in pairs:
+                if self._editing or values.get("pair") == "manual" or values.get("camera") or values.get("model"):
+                    current = next((key for key, row in pairs.items()
+                                    if all(row[k] == values.get(k) for k in ("camera", "volume"))), None)
+                    values["pair"] = current if current and not error else "manual"
+                elif len(pairs) == 1:
+                    values["pair"] = next(iter(pairs))
+        # HA omits hidden controls from the submission. Do not mix the
+        # selectors' old values with the selected registration.
+        def manual(key):
+            if not pairs:
+                return vol.Optional(key)
+            return flow.Optional(key, visible={"field": "pair", "operator": "eq", "value": "manual"})
+
         if not self._editing:
-            schema[vol.Required("model", default=MODELS[0])] = _select({k: k for k in MODELS})
+            schema[manual("model")] = _select({k: k for k in MODELS})
         schema.update({
-            vol.Optional(field): EntitySelector(
+            manual(field): EntitySelector(
                 EntitySelectorConfig(filter={"domain": domain, "integration": integration})
             )
             for field, domain, integration in (("camera", "camera", "onvif"),
                                                 ("volume", "number", "tuya_local"))
         })
-        if values is None:
-            values = {}
-            view = form_values(self.hass, {"cameras": self._pairs}) if self._editing else suggestions(self.hass)
-            choices = [m for m in MODELS if m.lower() + "_camera" in view
-                       and not any(model_for(k) == m for k in self._pairs)]
-            suggested = self._editing or (choices[0] if len(choices) == 1 else None)
-            if suggested:
-                values = {k: view.get(suggested.lower() + "_" + k) for k in ("camera", "volume")}
-                if not self._editing:
-                    values["model"] = suggested
+        if self._pairs:
+            labels = ({"apply": "Применить", "back": "← К списку без изменений"} if self._russian
+                      else {"apply": "Apply", "back": "← Back to list without changes"})
+            schema[vol.Required("action", default="apply")] = _select(labels)
         return self.async_show_form(
             step_id="camera_pair", data_schema=self.add_suggested_values_to_schema(
                 vol.Schema(schema), {k: v for k, v in values.items() if v is not None}
             ), errors={"base": error} if error else {},
-            description_placeholders={"slot": slot_label(self._editing) if self._editing else
+            description_placeholders={"slot": self._slot_title(self._editing) if self._editing else
                                       ("Новая камера" if self._russian else "New camera")},
         )
 
@@ -207,6 +233,16 @@ class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self._pair_form()
         if self._pairs and user_input.get("action") == "back":
             return self._list()
+        choice = user_input.get("pair")
+        if not choice and not any(user_input.get(k) for k in ("camera", "volume")):
+            return self._pair_form(error="incomplete_pair")
+        if choice and choice != "manual":
+            match = suggestions(self.hass, self._pairs, self._editing).get(choice)
+            if not match:
+                return self._pair_form(error="wrong_device")
+            user_input = match
+        if not self._editing and user_input.get("model") not in MODELS:
+            return self._pair_form(user_input, "incomplete_pair")
         try:
             slot = self._editing or next_slot(user_input.get("model"), self._used)
             if not (user_input.get("camera") and user_input.get("volume")):
@@ -270,10 +306,11 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
     async def async_step_init(self, user_input=None):
         if blocked := self._guard():
             return blocked
-        return self._settings_menu()
+        return self.async_show_menu(
+            step_id="init", menu_options=["monitor", "notifications", "readiness"],
+        )
 
-    # HA requires a handler even for read-only result screens. Resuming one
-    # without a menu selection must never replay a save or a notification.
+    # Reopening an informational menu must never replay a save or a test.
     async_step_no_phones = async_step_init
     async_step_no_target = async_step_init
     async_step_no_android = async_step_init
@@ -281,15 +318,18 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
     async_step_no_cameras = async_step_init
     async_step_test_accepted = async_step_init
     async_step_test_failed = async_step_init
-    async_step_phone_saved = async_step_init
 
-    def _settings_menu(self, status=""):
+    async def async_step_notifications(self, user_input=None):
+        if blocked := self._guard():
+            return blocked
+        return self._notification_menu()
+
+    def _notification_menu(self, status=""):
         return self.async_show_menu(
-            step_id="init", description_placeholders={"status": status},
+            step_id="notifications", description_placeholders={"status": status},
             menu_options=[
-                "readiness", "connections", "journal", "phones", "phone", "routing", "appearance",
-                "android", "ios", "voice", "quiet", "monitor", "volume",
-                "test_notification", "test_voice",
+                "phones", "events", "phone", "appearance", "attachments",
+                "android", "ios", "voice", "quiet", "init",
             ],
         )
 
@@ -300,6 +340,7 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
         entry = self.config_entry
         if getattr(self.hass.data.get(DOMAIN), "ptz", None):
             return self.async_abort(reason="session_active")
+        recipients_changed = options.get("revision") != entry.options.get("revision")
         # Match HA's OptionsFlowWithReload, but keep this options flow open.
         if self.hass.config_entries.async_update_entry(entry, options=options):
             self._snapshot = (entry.data, entry.options)
@@ -307,86 +348,25 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
         status = "✓ Сохранено" if self._ru else "✓ Saved"
         if destination == "monitor_setup":
             return self._monitor_menu(status)
-        if destination == "phone_saved":
-            return self.async_show_menu(
-                step_id="phone_saved", menu_options=["phone", "routing", "init"],
+        if recipients_changed and options.get("phones"):
+            status = (
+                "Телефоны сохранены. Выберите получателей на панели в «Уведомления и вызов». "
+                "Для озвучки выберите события в «Голос на Android»." if self._ru else
+                "Phones saved. Select recipients under «Уведомления и вызов» on the monitor card. "
+                "To enable speech, choose events in Voice on Android."
             )
-        return self._settings_menu(status)
-
-    async def async_step_journal(self, user_input=None):
-        """Display accepted camera events independently of phone delivery."""
-        if blocked := self._guard():
-            return blocked
-        from homeassistant.util import dt as dt_util
-        from .mobile_actions import journal
-
-        labels = {
-            **recipients.EVENTS,
-            "frozen": ("Возможно, видео зависло", "Frame may be frozen"),
-            "image_failed": ("Кадр недоступен", "Image unavailable"),
-            "video_ok": ("Кадры обновляются", "Frames updating"),
-        }
-        cameras = self.config_entry.data["cameras"]
-        rows = []
-        for stamp, slot, binding, kind in journal(self.hass, self.config_entry):
-            if cameras.get(slot, {}).get("entry") != binding or kind not in labels:
-                continue
-            moment = dt_util.as_local(dt_util.utc_from_timestamp(stamp)).strftime("%d.%m %H:%M:%S")
-            label = labels[kind][not self._ru]
-            name = recipients.camera_name(self.config_entry.options, slot)
-            rows.append(f"`{moment}` · {name} · {label}")
-        empty = "Событий пока нет." if self._ru else "No events yet."
-        return self.async_show_menu(
-            step_id="journal", menu_options=["journal", "init"],
-            description_placeholders={"events": "  \n".join(rows) if rows else empty},
-        )
+        return self._notification_menu(status)
 
     async def async_step_readiness(self, user_input=None):
-        """Show the local setup checks and jump directly to the relevant options."""
+        """Show camera connections, pairing and alert readiness without testing devices."""
         if blocked := self._guard():
             return blocked
         from .readiness import readiness
 
         return self.async_show_menu(
             step_id="readiness",
-            menu_options=["connections", "phones", "routing", "appearance", "test_notification", "init"],
+            menu_options=["routing", "test_notification", "test_voice", "init"],
             description_placeholders={"report": readiness(self.hass, self.config_entry)},
-        )
-
-    async def async_step_connections(self, user_input=None):
-        """Read HA states and the local pairing record without opening a stream."""
-        if blocked := self._guard():
-            return blocked
-        manager = self.hass.data.get(DOMAIN)
-        values = form_values(self.hass, self.config_entry.data)
-        en = self.hass.config.language != "ru"
-
-        def status(key):
-            eid = values.get(key)
-            state = self.hass.states.get(eid) if eid else None
-            if state is None or state.state in ("unavailable", "unknown"):
-                return "check" if en else "проверьте"
-            return "available" if en else "доступно"
-
-        rows = []
-        for model in self.config_entry.data.get("cameras", {}):
-            if not valid_slot(model):
-                continue
-            prefix = model.lower()
-            bound = manager.pairing_status(model) if manager else None
-            if bound is None:
-                pairing = "check camera pair" if en else "проверьте пару"
-            elif bound:
-                pairing = "linked" if en else "привязано"
-            else:
-                pairing = "not linked" if en else "нет привязки"
-            rows.append(
-                f"**{slot_label(model)}**  \nONVIF · {status(prefix + '_camera')}  \n"
-                f"Tuya Local · {status(prefix + '_volume')}  \nSmart Life · {pairing}"
-            )
-        return self.async_show_menu(
-            step_id="connections", menu_options=["readiness", "init"],
-            description_placeholders={"cameras": "\n\n".join(rows)},
         )
 
     def _events(self):
@@ -484,43 +464,6 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
         )
 
     @_navigable()
-    async def async_step_volume(self, user_input=None):
-        fields, grouped = self._camera_fields()
-        if not fields:
-            return self.async_abort(reason="no_cameras")
-        levels = dict(self.config_entry.options.get("talk_volumes", {}))
-        errors = {}
-        if user_input is not None:
-            supplied = user_input.get("levels", {}) if grouped else user_input
-            for key, model in fields.items():
-                value = supplied.get(key)
-                if type(value) not in (int, float) or value not in range(11):
-                    errors["levels" if grouped else key] = "invalid_level"
-                else:
-                    levels[model] = int(value)
-            if not errors:
-                return self._update(talk_volumes=levels)
-        volume = NumberSelector(NumberSelectorConfig(min=0, max=10, step=1))
-        if grouped:
-            names = self.config_entry.options.get("camera_names", {})
-            defaults = {k: levels.get(m, 7) for k, m in fields.items()}
-            schema = vol.Schema({vol.Required("levels", default=defaults):
-                ObjectSelector(ObjectSelectorConfig(fields={
-                    key: {"label": f"{slot_label(model)} · {names[model]}"
-                          if names.get(model) and names[model] != model else slot_label(model),
-                          "selector": volume, "required": True}
-                    for key, model in fields.items()
-                }))})
-        else:
-            schema = vol.Schema({
-                vol.Required(key, default=levels.get(model, 7)): volume
-                for key, model in fields.items()
-            })
-        return self.async_show_form(
-            step_id="volume", data_schema=schema, errors=errors, last_step=True,
-        )
-
-    @_navigable()
     async def async_step_voice(self, user_input=None):
         prev = self.config_entry.options
         events = {k: v for k, v in self._events().items() if k in prev.get("kinds", ())}
@@ -561,11 +504,11 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
             targets[phone["phone"]] = (phone, row.entity_id)
         return targets
 
-    @_navigable(action="send")
+    @_navigable(back="readiness", action="send")
     async def async_step_test_notification(self, user_input=None):
         return await self._test("notification", user_input)
 
-    @_navigable(action="send")
+    @_navigable(back="readiness", action="send")
     async def async_step_test_voice(self, user_input=None):
         return await self._test("voice", user_input)
 
@@ -654,36 +597,63 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
 
     @_navigable(action="next")
     async def async_step_phones(self, user_input=None):
+        """Select phone identities. Editing the event list is a separate action."""
         phones, _ = self._devices()
         prev = self.config_entry.options
         if not phones and not prev.get("phones"):
             return self.async_abort(reason="no_phones")
-        kinds = self._events()
         self._previous = {p["phone"]: p for p in prev.get("phones", [])}
-        values = {
-            "phones": [p for p in self._previous if p in phones],
-            "kinds": [k for k in prev.get("kinds", list(kinds)) if k in kinds],
-        }
-        errors = {}
+        values = {"phones": [p for p in self._previous if p in phones]}
         if user_input is not None:
             self._ids = list(dict.fromkeys(user_input.get("phones", [])))
-            self._kinds = list(dict.fromkeys(user_input.get("kinds", [])))
-            self._rows = []
-            if not set(self._ids).issubset(phones) or not set(self._kinds).issubset(kinds):
+            if not set(self._ids).issubset(phones):
                 return self.async_abort(reason="changed")
+            self._rows = []
+            self._kinds = list(prev.get("kinds", []))
             if not self._ids:
                 return self._save()
-            if self._kinds:
-                return await self.async_step_recipient()
-            errors["base"] = "missing_kind"
-            values = user_input
-        schema = vol.Schema({
-            vol.Optional("phones"): _select(phones, multiple=True),
-            vol.Optional("kinds"): _select(kinds, multiple=True),
-        })
+            return await self.async_step_recipient()
+        schema = vol.Schema({vol.Optional("phones"): _select(phones, multiple=True)})
         return self.async_show_form(
-            step_id="phones", errors=errors,
-            data_schema=self.add_suggested_values_to_schema(schema, values),
+            step_id="phones", data_schema=self.add_suggested_values_to_schema(schema, values),
+        )
+
+    @_navigable()
+    async def async_step_events(self, user_input=None):
+        """Change events without prompting for every saved phone or changing recipients."""
+        if not self.config_entry.options.get("phones"):
+            return self.async_abort(reason="choose_phones")
+        return self._event_form("events", user_input)
+
+    @_navigable(back="previous_recipient")
+    async def async_step_initial_events(self, user_input=None):
+        """Save the first recipients and their events together, only after confirmation."""
+        if not getattr(self, "_rows", None) or len(self._rows) != len(self._ids):
+            return self.async_abort(reason="changed")
+        return self._event_form("initial_events", user_input)
+
+    def _event_form(self, step_id, user_input):
+        prev = self.config_entry.options
+        events = self._events()
+        initial = step_id == "initial_events"
+        selected = list(events) if initial else [k for k in prev.get("kinds", ()) if k in events]
+        errors = {}
+        if user_input is not None:
+            selected = list(dict.fromkeys(user_input.get("kinds", [])))
+            if not set(selected).issubset(events):
+                return self.async_abort(reason="changed")
+            if not selected:
+                errors["kinds"] = "missing_kind"
+            elif initial:
+                self._kinds = selected
+                return self._save()
+            else:
+                spoken = [k for k in prev.get("voice_kinds", ()) if k in selected]
+                return self._update(kinds=selected, voice_kinds=spoken)
+        schema = vol.Schema({vol.Optional("kinds"): _select(events, multiple=True)})
+        return self.async_show_form(
+            step_id=step_id, errors=errors, last_step=True,
+            data_schema=self.add_suggested_values_to_schema(schema, {"kinds": selected}),
         )
 
     async def async_step_previous_recipient(self, user_input=None):
@@ -721,6 +691,8 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
                 self._rows.append({"phone": ref, "entry": row.config_entry_id,
                                    "label": label, "owner": None if owner == NO_OWNER else owner})
                 if len(self._rows) == len(self._ids):
+                    if not self._previous or not self._events().keys() & set(self._kinds):
+                        return await self.async_step_initial_events()
                     return self._save()
                 return await self.async_step_recipient()
         skip = "No presence check" if self.hass.config.language == "en" else "Без привязки"

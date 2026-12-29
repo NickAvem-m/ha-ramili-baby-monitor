@@ -106,31 +106,39 @@ def resolve(hass, model, record):
     return entities, local, cfg
 
 
-def suggestions(hass):
-    """Suggest only unambiguous matches, using the same checks as on submit."""
+def suggestions(hass, cameras, editing=None):
+    """Offer verified, unassigned video/speaker pairs. Never expose network details."""
     registry = er.async_get(hass)
+    used = [record for slot, record in cameras.items() if slot != editing]
+    taken_local = {record["entry"] for record in used}
+    taken_video = {video.config_entry_id for record in used
+                   if (video := registry.async_get(record["camera"]))}
     videos = [
-        item.entity_id for item in registry.entities.values()
+        item for item in registry.entities.values()
         if item.platform == "onvif" and item.entity_id.startswith("camera.")
+        and item.config_entry_id not in taken_video and not item.disabled_by
     ]
-    values = {}
-    for model in MODELS:
-        pairs = []
-        for local in hass.config_entries.async_entries("tuya_local"):
-            if not local.unique_id or local.disabled_by:
+    profiles = {"ramili_" + m.lower(): m for m in MODELS}
+    found = {}
+    for local in hass.config_entries.async_entries("tuya_local"):
+        if local.disabled_by or not local.unique_id or local.entry_id in taken_local:
+            continue
+        model = profiles.get(local.options.get("type", local.data.get("type")))
+        if not model or (editing and model_for(editing) != model):
+            continue
+        volume = registry.async_get_entity_id(
+            "number", "tuya_local", local.unique_id + "-number_volume"
+        )
+        if not volume:
+            continue
+        for video in videos:
+            try:
+                _, speaker, resolved, _ = _resolve(hass, model, video.entity_id, volume)
+            except ValueError:
                 continue
-            if local.options.get("type", local.data.get("type")) != "ramili_" + model.lower():
+            if resolved.entry_id != local.entry_id:
                 continue
-            volume = registry.async_get_entity_id(
-                "number", "tuya_local", local.unique_id + "-number_volume"
-            )
-            if volume:
-                for video in videos:
-                    try:
-                        _resolve(hass, model, video, volume)
-                    except ValueError:
-                        continue
-                    pairs.append((video, volume))
-        if len(pairs) == 1:
-            values[model.lower() + "_camera"], values[model.lower() + "_volume"] = pairs[0]
-    return values
+            # A registration change must invalidate the form, not redirect the speaker.
+            key = f"{model}:{video.id}:{speaker.id}:{local.entry_id}"
+            found[key] = {"model": model, "camera": video.entity_id, "volume": volume}
+    return found

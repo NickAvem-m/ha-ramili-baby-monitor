@@ -28,9 +28,12 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class RamiliCoordinator:
-    def __init__(self, hass, config, talk_volumes=None):
+    def __init__(self, hass, config, talk_volumes=None, *, entry=None):
         self.cameras = config["cameras"]
+        self.entry = entry
         self.talk_volumes = dict(talk_volumes or {})
+        # A stale card must not edit a new binding even if HA reused the entity ID.
+        self.volume_revisions = {slot: secrets.token_hex(8) for slot in self.cameras}
         self.hass = hass
         self.store = Store(hass, 1, DOMAIN, private=True)
         self.profiles = {}
@@ -85,6 +88,112 @@ class RamiliCoordinator:
                 result[model] = {key: eid for key, eid in targets.items()
                                  if check(eid, POLICY_CONTROL)}
         return result
+
+    def _current_entry(self):
+        """Ignore requests against the departing coordinator during reconfiguration."""
+        entry = self.entry
+        if (entry is None or entry.disabled_by or self.hass.is_stopping
+                or self.hass.data.get(DOMAIN) is not self
+                or self.hass.config_entries.async_get_entry(entry.entry_id) is not entry
+                or entry.state is not ConfigEntryState.LOADED
+                or entry.data.get("cameras") != self.cameras):
+            return None
+        return entry
+
+    @staticmethod
+    def _configured_name(entry, slot):
+        from .recipients import clean_name
+
+        # The appearance form stores the slot itself for a blank field.
+        value = entry.options.get("camera_names", {}).get(slot, "")
+        with suppress(ValueError):
+            return clean_name(value) if value != slot else ""
+        return ""
+
+    def _add_names(self, conn, rows):
+        """Decorate only visible WS rows. Internal targets contain entity IDs only."""
+        if (entry := self._current_entry()) is None:
+            return
+        from homeassistant.auth.permissions.const import POLICY_READ
+
+        for slot, row in rows.items():
+            if ((camera := row.get("camera")) and conn.user.permissions.check_entity(camera, POLICY_READ)
+                    and (name := self._configured_name(entry, slot))):
+                row["name"] = name
+
+    def _talk_minimum(self, slot):
+        level = self.talk_volumes.get(slot, DEFAULT_TALK_VOLUME)
+        return level if type(level) is int and 0 <= level <= 10 else 0
+
+    def _talk_volume(self, entry, conn, msg):
+        """Edit the minimum for the next call without touching the camera or reloading."""
+        from homeassistant.auth.permissions.const import POLICY_READ
+
+        slot = msg["model"]
+        targets = self.targets(slot)
+        if targets["camera"] != msg["camera"]:
+            raise LanError("camera_changed")
+        if not all(conn.user.permissions.check_entity(targets[key], policy)
+                   for key in ("camera", "volume") for policy in (POLICY_READ, POLICY_CONTROL)):
+            raise LanError("forbidden")
+        options = entry.options
+        levels = options.get("talk_volumes", {})
+        if levels != self.talk_volumes:
+            raise LanError("changed")
+        level = self._talk_minimum(slot)
+        if "level" in msg or "expected" in msg or "revision" in msg:
+            if self.call or self.pair:
+                raise LanError("busy")
+            if any(type(msg.get(k)) is not int or not 0 <= msg[k] <= 10
+                   for k in ("level", "expected")):
+                raise LanError("invalid_level")
+            mode = self.notification_mode
+            if (msg.get("revision") != self.volume_revisions[slot] or msg["expected"] != level
+                    or (mode is not None and mode._prefs != options)):
+                raise LanError("changed")
+            if msg["level"] != level:
+                level = msg["level"]
+                updated = {**options, "talk_volumes": {**levels, slot: level}}
+                # All checks and the update run in one event-loop turn. Keep the
+                # recipient select in sync without changing its delivery revision.
+                if not self.hass.config_entries.async_update_entry(entry, options=updated):
+                    raise LanError("changed")
+                if mode is not None:
+                    mode._prefs = entry.options
+                self.talk_volumes[slot] = level
+                self.volume_revisions[slot] = secrets.token_hex(8)
+        result = {"level": level, "revision": self.volume_revisions[slot]}
+        if name := self._configured_name(entry, slot):
+            result["name"] = name
+        return result
+
+    def _event_log(self, entry, conn):
+        """Return accepted events from current, permitted cameras in HA local time."""
+        from homeassistant.auth.permissions.const import POLICY_READ
+        from homeassistant.util import dt as dt_util
+        from .mobile_actions import journal
+        from .recipients import EVENTS, camera_name
+
+        labels = {
+            **EVENTS,
+            "frozen": ("Возможно, видео зависло", "Frame may be frozen"),
+            "image_failed": ("Кадр недоступен", "Image unavailable"),
+            "video_ok": ("Кадры обновляются", "Frames updating"),
+        }
+        en = self.hass.config.language != "ru"
+        visible = self.visible_targets(conn)
+        events = []
+        for stamp, slot, binding, kind in journal(self.hass, entry):
+            camera = visible.get(slot, {}).get("camera")
+            if (not camera or not conn.user.permissions.check_entity(camera, POLICY_READ)
+                    or self.cameras[slot]["entry"] != binding or kind not in labels):
+                continue
+            moment = dt_util.as_local(dt_util.utc_from_timestamp(stamp))
+            events.append({
+                "model": slot, "camera": camera, "name": camera_name(entry.options, slot),
+                "time": moment.strftime("%d.%m %H:%M:%S"), "label": labels[kind][en],
+            })
+        return {"events": events}
 
     def ids(self):
         return {model: self.camera(model)[1]["device_id"] for model in self.cameras}
@@ -266,9 +375,7 @@ class RamiliCoordinator:
         peer = LanTalk(cfg["host"], cfg["device_id"], cfg["local_key"], p["uid"], p["auth"], p["moto_id"])
         volume_entity = self.targets(model)["volume"]
         # Keep the threshold fixed until this call has released the camera.
-        minimum = self.talk_volumes.get(model, DEFAULT_TALK_VOLUME)
-        if type(minimum) is not int or not 0 <= minimum <= 10:
-            minimum = 0
+        minimum = self._talk_minimum(model)
         start = self.hass.loop.time()
         times = self.times[model] = {"mode": "pause" if target else "unload"}
 
@@ -377,6 +484,14 @@ class RamiliCoordinator:
         if not self.available:
             raise LanError("unavailable")
         action = msg["type"].split("/")[1]
+        if action in ("talk_volume", "event_log"):
+            if not conn.user.is_admin:
+                raise LanError("admin_required")
+            if (entry := self._current_entry()) is None:
+                raise LanError("unavailable")
+            if action == "talk_volume":
+                return self._talk_volume(entry, conn, msg)
+            return self._event_log(entry, conn)
         if action == "lullaby_timer":
             from homeassistant.auth.permissions.const import POLICY_READ
             slot = msg["model"]
@@ -413,6 +528,7 @@ class RamiliCoordinator:
                                           conn.user.permissions.check_entity)
                 for model in self.visible_targets(conn)
             }
+            self._add_names(conn, panel)
 
             check = conn.user.permissions.check_entity
             positions = {}
@@ -460,7 +576,9 @@ class RamiliCoordinator:
             panel["ptz"] = pads
             return panel
         if action == "targets":
-            return self.visible_targets(conn)
+            targets = self.visible_targets(conn)
+            self._add_names(conn, targets)
+            return targets
         if action in ("qr", "poll", "cancel"):
             return await self.login(conn, msg)
         if action in ("status", "open"):
@@ -517,8 +635,10 @@ async def dispatch(hass, conn, msg):
     try:
         result = await hass.data[DOMAIN].handle(conn, msg)
     except LanError as exc:
-        message = {"ptz": "Поворот недоступен", "lullaby_timer": "Таймер недоступен"}.get(
-            msg["type"].split("/")[-1], "Рация недоступна")
+        message = {
+            "ptz": "Поворот недоступен", "lullaby_timer": "Таймер недоступен",
+            "talk_volume": "Настройка громкости недоступна", "event_log": "Журнал недоступен",
+        }.get(msg["type"].split("/")[-1], "Рация недоступна")
         conn.send_error(msg["id"], str(exc), message + " · " + str(exc))
     except PairingError as exc:
         conn.send_error(msg["id"], "pairing_failed", str(exc))
@@ -552,6 +672,13 @@ async def async_setup(hass, config):
     session = {vol.Required("session"): vol.All(str, vol.Length(min=32,max=32))}
     register(hass, "targets", {})
     register(hass, "panel", {})
+    register(hass, "event_log", {})
+    register(hass, "talk_volume", {
+        **model, vol.Required("camera"): cv.entity_id,
+        vol.Inclusive("level", "change"): vol.All(int, vol.Range(min=0, max=10)),
+        vol.Inclusive("expected", "change"): vol.All(int, vol.Range(min=0, max=10)),
+        vol.Inclusive("revision", "change"): vol.All(str, vol.Length(min=16, max=16)),
+    })
     register(hass, "lullaby_timer", {
         **model, vol.Required("camera"): cv.entity_id, vol.Required("entity"): cv.entity_id,
         vol.Exclusive("minutes", "duration"): vol.All(int, vol.Range(min=0, max=180)),
@@ -585,7 +712,7 @@ async def async_setup_entry(hass, entry):
     # Do not overwrite names chosen by the user or modify any device IDs.
     if entry.title == "Ramili Talk":
         hass.config_entries.async_update_entry(entry, title=integration_title(hass))
-    manager = RamiliCoordinator(hass, entry.data, entry.options.get("talk_volumes"))
+    manager = RamiliCoordinator(hass, entry.data, entry.options.get("talk_volumes"), entry=entry)
     manager.profiles = await manager.store.async_load() or {}
     # Do not keep a grant for a camera that was removed from the selection.
     current = {key: grant for key, grant in manager.profiles.items() if key in manager.cameras}
@@ -604,7 +731,8 @@ async def async_setup_entry(hass, entry):
     from .video_watch import setup_video_watch
 
     def record_event(slot, kind):
-        if manager.available:
+        # A queued event from an old assignment must not inherit its replacement.
+        if manager.available and entry.data["cameras"].get(slot) == manager.cameras.get(slot):
             record(hass, entry, slot, kind)
 
     manager.record_event = record_event

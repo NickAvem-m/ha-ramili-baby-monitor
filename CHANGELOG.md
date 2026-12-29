@@ -2,6 +2,10 @@
 
 [Установка](docs/install.md) · [Обновление](docs/help.md#обновление-интеграции) · [Все выпуски на GitHub](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases)
 
+## [0.8.0](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.8.0) · Настройки камер и уведомлений
+
+Подбор пары ONVIF и Tuya Local, отдельный выбор событий и три раздела настроек. На панели администратору доступны минимальная громкость рации для каждой камеры и общий журнал событий.
+
 ## [0.7.1](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.7.1) · Таймер перед запуском колыбельной
 
 Выбор времени до запуска колыбельной и разовый отсчёт во время воспроизведения.

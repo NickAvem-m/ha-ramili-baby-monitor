@@ -2,15 +2,17 @@
 
 [Выбор телефонов](recipients.md) · [Проверка доставки](recipients.md#проверка-одного-телефона) · [English](#mobile-alerts)
 
-В Home Assistant откройте **Настройки → Устройства и службы → Видеоняни Ramili → Настроить**. Меняйте параметры между сеансами рации. Сохранение перезагружает интеграцию. Для выхода без сохранения в поле **Что сделать** выберите **← Ко всем настройкам** и нажмите **Продолжить**. На вложенных экранах есть также **← Назад**.
+Откройте **Настройки → Устройства и службы → Видеоняни Ramili → Настроить → Уведомления**. Меняйте параметры между сеансами рации. Для выхода без сохранения в поле **Что сделать** внизу выберите **← Назад** или **← Ко всем настройкам** и нажмите **Продолжить**.
 
-В **Кому придёт сейчас?** видны получатели событий камер, оповещений о связи, питании и климате. Значок 🔊 обозначает озвучку на Android. Предпросмотр учитывает присутствие и паузы. Он не отправляет сообщения и не проверяет настройки телефонов.
+Откройте **Настроить → Проверка и тесты → Кому придёт сейчас?** Предпросмотр учитывает присутствие, исключения и паузы. Значок 🔊 обозначает озвучку на Android. Для проверки доставки [отправьте тест на один телефон](recipients.md#проверка-одного-телефона).
 
 ## Снимки и кнопки
 
-Откройте **Настроить → Контроль и таймеры**, выберите камеру, затем **Связь, питание и уведомления**. Включите нужные параметры и сохраните изменения. **Снимок в уведомлениях** и **Кнопки в уведомлениях** по умолчанию отключены. Они доступны для обычных сообщений о вызове, движении, плаче и звуке на Android и iOS.
+Откройте **Уведомления → Снимки и кнопки**. Если камер несколько, выберите нужную. Включите **Снимок в уведомлениях**, **Кнопки в уведомлениях** или оба параметра. Сохраните изменения. Оба параметра изначально выключены и действуют для вызова, движения, плача и звука на Android и iOS.
 
-**Снимок.** Companion запрашивает текущий кадр по относительному пути HA `/api/camera_proxy/<entity_id>`. Поэтому на снимке виден момент загрузки, который может отличаться от начала события. Интеграция не записывает снимки в файлы. Телефону нужен доступ к серверу HA. Учтите, что изображение может быть видно на экране блокировки.
+![Снимок и действия в уведомлении выбранной камеры](../assets/attachments.png)
+
+**Снимок.** Companion запрашивает у HA текущий кадр при загрузке сообщения. Он может отличаться от начала события. Интеграция не сохраняет снимок в файл. Телефону нужен доступ к серверу HA. Снимок может появиться на экране блокировки.
 
 **Кнопки.** Разверните сообщение на телефоне. Для выполнения действия может понадобиться разблокировка.
 
@@ -24,7 +26,11 @@
 
 ## Журнал событий
 
-Откройте **Настроить → Журнал событий** и нажмите **Обновить**. Видны время, камера и событие. Журнал хранит до 50 последних событий в памяти до перезапуска HA. В нём нет изображений и данных телефонов. Запись означает, что HA принял событие. Для проверки получателей откройте **Кому придёт сейчас?**, для проверки доставки посмотрите сообщение на самом телефоне.
+Войдите как администратор. Внизу [карточки «Настройки»](dashboard.md) на панели нажмите **Журнал событий**. Кнопка **Обновить** загружает последние записи.
+
+![Журнал событий на панели](../assets/journal.png)
+
+Журнал хранит в памяти до 50 событий с момента запуска HA. Для каждого видны время, камера и событие. Запись означает, что HA принял событие. Доставку проверяйте на телефоне.
 
 ## Android
 
@@ -64,21 +70,21 @@
 
 # Mobile alerts
 
-Open **Settings → Devices & services → Ramili Baby Monitor → Configure**.
+Open **Settings → Devices & services → Ramili Baby Monitor → Configure → Notifications**.
 
 ## Quick start
 
-1. In **Phones and events**, choose phones running Home Assistant Companion and select events. For home-only delivery, link each phone to a person. Only a confirmed home state qualifies.
-2. On the dashboard select everyone, people at home or one recipient. Choose the delivery mode again and restore voice if you change the phones, labels or owners.
-3. In **Notification appearance**, select a dashboard and view containing the camera cards. Recipients need access to that dashboard. Optionally enter short camera names.
-4. **Who would receive an alert now?** previews camera events, connection, power and climate alerts and shows which phones have speech enabled 🔊. This check sends nothing. It does not enable camera detection. Connection, power and climate alerts use **Monitoring and timers**.
-5. Use **Test notification** to choose a single phone and a specific camera event. Confirm, then tap the notification to test its link. Plain text checks delivery only. **Test voice** speaks a single phrase on the selected Android phone. Tests bypass recipient selection, per-phone exclusions and pauses, and may sound even in Silent mode.
+1. Open **Phones and names**. Select Companion phones and give each a name. For home-only delivery, link each phone to a person.
+2. On first setup, choose your events after naming the last phone. To change the selection later, open **Notifications → Events**.
+3. In **Notification appearance**, select a dashboard and view each recipient can access. Enter camera names if needed.
+4. On the [monitor card](english.md#5-add-the-dashboard-and-check-delivery), select everyone, people at home or one recipient. Changing phones, names or owners switches delivery and voice off. Select a mode and any spoken events again.
+5. Under **Configure → Checks and tests**, open **Who would receive an alert now?** to preview recipients. 🔊 indicates Android speech. [Test one phone](english.md#test-one-phone) to verify delivery.
 
-Enable motion, crying and sound detection as needed on each camera. Save changes between talkback sessions. Saving reloads the integration. In the **Action** field choose **← All settings** or **← Back** where available, then **Continue** to leave the page without saving.
+To leave a form without saving, choose **← Back** or **← All settings** under **Action**, then **Continue**.
 
 ## Snapshots and actions
 
-In **Configure → Monitoring and timers**, choose a camera and open **Connection, power and alerts**. Enable **Snapshot in notifications**, **Notification buttons** or both. These optional settings start off and apply to regular call, motion, crying and sound alerts on Android and iOS. HA checks the Companion registration, user permissions, camera privacy and current recipients.
+Open **Notifications → Snapshots and buttons**. If prompted, choose a camera. Enable **Snapshot in notifications**, **Notification buttons** or both. These settings start off and apply to regular call, motion, crying and sound alerts on Android and iOS. HA checks the Companion registration, user permissions, camera privacy and current recipients.
 
 Companion fetches the current image from `/api/camera_proxy/<entity_id>` on the HA server when it loads the notification. The image may differ from the start of the event. The integration saves no image files. The phone needs access to HA and the image may appear on the lock screen.
 
@@ -92,7 +98,7 @@ The light and pause actions are single-use and must reach HA within 10 minutes. 
 
 ## Event log
 
-Open **Configure → Event log** and tap **Refresh**. The log shows up to 50 recent events with their time and camera. It stays in memory until HA restarts and contains no photos or phone details. An entry confirms that HA received an event. Check delivery on the phone itself.
+As an administrator, click **Event log** at the bottom of the dashboard’s **Настройки** (settings) card. Click **Refresh** for new events. The log shows up to 50 recent events with their time and camera. It stays in memory until HA restarts and contains no photos or phone details. An entry confirms that HA received an event. Check delivery on the phone itself.
 
 ## Android channels
 

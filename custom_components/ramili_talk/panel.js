@@ -53,7 +53,7 @@
             "type": "image",
             "entity": "$camera",
             "title": "$subtitle",
-            "image": "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22384%22%20height%3D%22216%22%20viewBox%3D%220%200%20384%20216%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22f%22%20x1%3D%220%22%20x2%3D%220%22%20y1%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23081320%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2305121D%22%20stop-opacity%3D%22.85%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20y%3D%22158%22%20width%3D%22384%22%20height%3D%2258%22%20fill%3D%22url%28%23f%29%22%2F%3E%3Ctext%20x%3D%2214%22%20y%3D%22186%22%20font-size%3D%2217%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-weight%3D%22600%22%20fill%3D%22white%22%3ERV100%3C%2Ftext%3E%3Ctext%20x%3D%2214%22%20y%3D%22205%22%20font-size%3D%2213%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-weight%3D%22500%22%20fill%3D%22%23e1eaf2%22%3E%D0%94%D0%B5%D1%82%D1%81%D0%BA%D0%B0%D1%8F%3C%2Ftext%3E%3C%2Fsvg%3E",
+            "image": "$overlay",
             "aspect_ratio": "16:9",
             "tap_action": {
               "action": "more-info"
@@ -606,7 +606,7 @@
             "type": "image",
             "entity": "$camera",
             "title": "$subtitle",
-            "image": "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22384%22%20height%3D%22216%22%20viewBox%3D%220%200%20384%20216%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22f%22%20x1%3D%220%22%20x2%3D%220%22%20y1%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23081320%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2305121D%22%20stop-opacity%3D%22.85%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20y%3D%22158%22%20width%3D%22384%22%20height%3D%2258%22%20fill%3D%22url%28%23f%29%22%2F%3E%3Ctext%20x%3D%2214%22%20y%3D%22186%22%20font-size%3D%2217%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-weight%3D%22600%22%20fill%3D%22white%22%3EVRC400%3C%2Ftext%3E%3Ctext%20x%3D%2214%22%20y%3D%22205%22%20font-size%3D%2213%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-weight%3D%22500%22%20fill%3D%22%23e1eaf2%22%3E%D0%9F%D0%B5%D1%80%D0%B5%D0%BD%D0%BE%D1%81%D0%BD%D0%B0%D1%8F%3C%2Ftext%3E%3C%2Fsvg%3E",
+            "image": "$overlay",
             "aspect_ratio": "16:9",
             "tap_action": {
               "action": "more-info"
@@ -1213,7 +1213,9 @@
   }
 };
   const isSlot = key => typeof key === "string" && /^(?:RV100|VRC400)(?:_(?:[2-9]|[1-9]\d+))?$/.test(key);
-  const label = model => model.replace("_", " №");
+  const label = (model, name) => typeof name === "string" && name.trim() && name !== model
+    ? name.trim() : model.replace("_", " №");
+  const cameraId = value => typeof value === "string" && /^camera\.[a-z0-9_]+$/.test(value);
   // Keep the original pairs side by side, including sparse and multi-digit slots.
   function slots(mapping) {
     return Object.keys(mapping).filter(key => isSlot(key) && mapping[key]?.camera).sort((a,b) => {
@@ -1231,13 +1233,23 @@
     for (const panel of [...waitingForPtz]) panel.load();
   });
 
+  function videoOverlay(name) {
+    // Keep the caption above the sensor badges. Escape text before URI encoding.
+    const text = Array.from(name);
+    const short = text.length > 29 ? text.slice(0, 28).join("") + "…" : name;
+    const safe = short.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="384" height="216" viewBox="0 0 384 216">' +
+      '<defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop stop-color="#081320" stop-opacity="0"/><stop offset="1" stop-color="#05121D" stop-opacity=".85"/>' +
+      '</linearGradient></defs><rect y="139" width="384" height="77" fill="url(#f)"/>' +
+      '<text x="14" y="176" font-size="17" font-family="Roboto,Arial,sans-serif" font-weight="600" fill="white">' +
+      safe + '</text></svg>');
+  }
+
   function expand(value, ids) {
     if (typeof value === "string" && /^\$[a-z_]+$/.test(value)) {
       return ids[value.slice(1)] || null;
-    }
-    if (typeof value === "string" && value.startsWith("data:image/svg+xml") && ids.slot?.includes("_")) {
-      // Only fixed slot labels go in the bundled video overlay.
-      return value.replace(ids.slot.split("_")[0], encodeURIComponent(ids.label));
     }
     if (Array.isArray(value)) return value.map(v => expand(v, ids)).filter(v => v != null);
     if (!value || typeof value !== "object") return value;
@@ -1279,6 +1291,13 @@
         }
       }))}
     };
+  }
+
+  function inEditor(card) {
+    for (let n=card; n; n=n.getRootNode()?.host) {
+      if (n.preview === true || n.editMode === true || /(?:dialog-edit-card|card-preview|element-editor)/.test(n.localName)) return true;
+    }
+    return false;
   }
 
   // Before playback edit the per-camera default. During playback change only this run.
@@ -1410,12 +1429,7 @@
       const item = this.ha.states?.[this.cfg.entity];
       return !item?.attributes?.restored && ["on","off"].includes(item?.state) ? item.state : "";
     }
-    inEditor() {
-      for (let n=this; n; n=n.getRootNode()?.host) {
-        if (n.preview === true || n.editMode === true || /(?:dialog-edit-card|card-preview|element-editor)/.test(n.localName)) return true;
-      }
-      return false;
-    }
+    inEditor() { return inEditor(this); }
     reset(disconnected = false) {
       ++this.generation;
       clearTimeout(this.poll);
@@ -1534,7 +1548,294 @@
   }
   customElements.define("ramili-lullaby-timer", LullabyTimer);
 
-  function addAudioControls(cards, ids, graphs, en) {
+  // Both standalone and embedded controls share the same authorization boundary.
+  // Never reuse a response after a reconnect, account switch or camera change.
+  class AdminCard extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({mode:"open"});
+      this.$ = query => this.shadowRoot.querySelector(query);
+      this.generation = 0;
+      this.refresh = () => this.reset();
+      this.offline = () => this.reset(true);
+    }
+
+    getCardSize() { return 1; }
+    getGridOptions() { return {columns:"full", rows:"auto"}; }
+    setConfig({model, camera, inline}) {
+      if ((this.needsCamera || model !== undefined || camera !== undefined) &&
+          !(isSlot(model) && cameraId(camera))) throw Error("Ramili · model, camera");
+      if (this.cfg && model === this.cfg.model && camera === this.cfg.camera &&
+          inline === this.cfg.inline) return;
+      this.cfg = {model, camera, inline};
+      this.reset();
+    }
+
+    set hass(ha) {
+      const changed = this.ha?.connection !== ha?.connection || this.ha?.user?.id !== ha?.user?.id ||
+        this.ha?.user?.is_admin !== ha?.user?.is_admin || english(this.ha) !== english(ha);
+      this.ha = ha;
+      if (changed) this.watch();
+    }
+    connectedCallback() {
+      document.addEventListener("visibilitychange", this.refresh);
+      this.watch();
+    }
+    disconnectedCallback() {
+      document.removeEventListener("visibilitychange", this.refresh);
+      this.watch(true);
+    }
+    watch(stop = false) {
+      this.conn?.removeEventListener("ready", this.refresh);
+      this.conn?.removeEventListener("disconnected", this.offline);
+      this.conn = !stop && this.isConnected && this.ha?.user?.is_admin === true ? this.ha.connection : null;
+      this.conn?.addEventListener("ready", this.refresh);
+      this.conn?.addEventListener("disconnected", this.offline);
+      this.reset(stop);
+    }
+    reset(stop = false) {
+      ++this.generation;
+      this.pending = false;
+      this.hidden = this.ha?.user?.is_admin !== true;
+      this.stopped = stop;
+      this.renderReset();
+    }
+    ready() {
+      return !!(this.cfg && this.conn && this.isConnected && this.ha?.user?.id &&
+        this.ha.user.is_admin === true && !this.stopped && !document.hidden &&
+        this.conn.connected !== false && this.ha.connected !== false && !inEditor(this));
+    }
+  }
+
+  const levelChanged = "ramili-talk-minimum-changed";
+  const validLevel = n => Number.isInteger(n) && n >= 0 && n <= 10;
+
+  class TalkVolume extends AdminCard {
+    constructor() {
+      super();
+      this.needsCamera = true;
+      this.shadowRoot.innerHTML = `
+        <style>
+          :host{display:block;min-width:0;container-type:inline-size}
+          :host([hidden]),[hidden]{display:none!important}
+          ha-card{display:flex;align-items:center;gap:10px;padding:8px 12px;color:var(--primary-text-color)}
+          ha-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;
+            color:var(--primary-color);background:color-mix(in srgb,var(--primary-color) 12%,transparent);
+            --mdc-icon-size:20px}
+          label{flex:1;min-width:0;overflow-wrap:anywhere;font-size:14px;font-weight:500;line-height:20px}
+          small{display:block;color:var(--secondary-text-color);font-size:12px;font-weight:400;line-height:16px}
+          button,select{box-sizing:border-box;min-height:42px;border-radius:10px;padding:0 10px;cursor:pointer;
+            border:0;background:var(--secondary-background-color);font:inherit;color:inherit}
+          select{width:72px;font-size:16px;text-align:center}
+          button{color:var(--primary-color);font-size:14px}
+          @container (max-width:300px){ha-icon{display:none}ha-card{gap:6px;padding:8px}}
+        </style>
+        <ha-card>
+          <ha-icon icon="mdi:radio-handheld"></ha-icon>
+          <label for="level"><span></span><small role="status"></small></label>
+          <select id="level" disabled></select><button type="button" hidden></button>
+        </ha-card>`;
+      this.select = this.$("select");
+      for (let i=0; i<=10; ++i) {
+        const option = document.createElement("option");
+        option.value = option.textContent = String(i);
+        this.select.append(option);
+      }
+      this.select.onchange = () => this.request(Number(this.select.value));
+      this.$("button").onclick = () => this.request();
+      this.sync = event => {
+        if (event.detail !== this && event.detail?.cfg?.camera === this.cfg?.camera) this.request();
+      };
+    }
+
+    connectedCallback() {
+      window.addEventListener(levelChanged, this.sync);
+      super.connectedCallback();
+    }
+    disconnectedCallback() {
+      window.removeEventListener(levelChanged, this.sync);
+      super.disconnectedCallback();
+    }
+    renderReset() {
+      clearTimeout(this.poll);
+      this.level = this.revision = this.name = null;
+      if (this.ready()) this.request();
+      else this.paint();
+    }
+
+    paint(note="") {
+      const en = english(this.ha);
+      const title = en ? "Talkback volume" : "Громкость рации";
+      const ready = this.ready(), loaded = validLevel(this.level);
+      const camera = this.cfg?.model && label(this.cfg.model, this.name);
+      this.$("span").textContent = this.cfg?.inline || !camera ? title : title + " · " + camera;
+      this.$("small").textContent = note || (
+        !loaded ? (!ready ? (en ? "Unavailable" : "Недоступно") :
+          this.pending ? (en ? "Checking…" : "Проверка…") :
+          (en ? "Check access and connection" : "Проверьте связь и доступ")) :
+        this.level === 0 ? (en ? "Leave volume unchanged" : "Не менять громкость") :
+          (en ? "Minimum during talkback" : "Минимум при разговоре"));
+      this.select.disabled = this.pending || !loaded || !ready;
+      this.select.value = loaded ? String(this.level) : "";
+      this.select.hidden = !loaded;
+      this.$("button").hidden = !ready || this.pending || loaded;
+      this.$("button").textContent = en ? "Retry" : "Повторить";
+    }
+
+    async request(level, note) {
+      const write = level !== undefined;
+      if (!this.ready() || this.pending || (write && (!validLevel(level) ||
+          !validLevel(this.level) || level === this.level))) return;
+      clearTimeout(this.poll);
+      const generation = this.generation;
+      const {model, camera} = this.cfg;
+      const en = english(this.ha);
+      this.pending = true;
+      const message = {type:"ramili_talk/talk_volume", model, camera};
+      if (write) {
+        Object.assign(message, {level, expected:this.level, revision:this.revision});
+        this.paint(en ? "Saving…" : "Сохранение…");
+      } else this.paint();
+      try {
+        const result = await this.ha.callWS(message);
+        if (generation !== this.generation) return;
+        if (!validLevel(result?.level) || (write && result.level !== level) ||
+            typeof result.revision !== "string" || result.revision.length !== 16) throw Error();
+        this.level = result.level;
+        this.revision = result.revision;
+        this.name = result.name;
+        if (write) window.dispatchEvent(new CustomEvent(levelChanged, {detail:this}));
+      } catch (error) {
+        if (generation !== this.generation) return;
+        this.level = this.revision = null;
+        this.pending = false;
+        if (write && error?.code === "changed") {
+          return this.request(undefined, en ? "Changed elsewhere" : "Изменено в другом окне");
+        }
+        this.paint(error?.code === "busy" ? (en ? "Camera busy" : "Камера занята") : "");
+        return;
+      }
+      this.pending = false;
+      this.paint(note);
+      // Other clients can edit this setting while this dashboard stays open.
+      this.poll = setTimeout(() => this.request(), 60000);
+    }
+  }
+  customElements.define("ramili-talk-volume", TalkVolume);
+
+  class EventLog extends AdminCard {
+    constructor() {
+      super();
+      this.shadowRoot.innerHTML = `
+        <style>
+          :host{display:block;min-width:0}
+          :host([hidden]),[hidden]{display:none!important}
+          button{display:flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;
+            padding:0 12px;border:0;border-radius:14px;font:inherit;cursor:pointer;
+            color:var(--primary-text-color);background:none;touch-action:manipulation}
+          button:disabled{opacity:.55;cursor:default}
+          button:hover{background:var(--secondary-background-color)}
+          ha-icon{color:var(--primary-color);--mdc-icon-size:22px}
+          #open{width:100%;min-height:54px;font-size:14px;font-weight:500;gap:10px}
+          dialog{box-sizing:border-box;width:min(460px,94vw);max-width:94vw;max-height:80dvh;
+            border:0;border-radius:18px;padding:0;color:var(--primary-text-color);
+            background:var(--card-background-color,#fff);box-shadow:0 12px 40px #0003}
+          dialog[open]{display:flex;flex-direction:column}
+          dialog::backdrop{background:#0007}
+          header{display:flex;align-items:center;padding:8px 6px 8px 18px;border-bottom:1px solid var(--divider-color)}
+          h2{flex:1;margin:0;font-size:17px;font-weight:500}
+          ul{overflow:auto;overscroll-behavior:contain;list-style:none;padding:0 18px;margin:0}
+          li{display:flex;flex-direction:column;gap:2px;padding:10px 0;font-size:14px;overflow-wrap:anywhere}
+          li+li{border-top:1px solid var(--divider-color)}
+          small,p{font-size:13px;color:var(--secondary-text-color);font-variant-numeric:tabular-nums}
+          p{margin:18px}
+        </style>
+        <ha-card><button type="button" id="open" aria-haspopup="dialog">
+          <ha-icon icon="mdi:history"></ha-icon><span></span>
+        </button></ha-card>
+        <dialog aria-labelledby="heading">
+          <header>
+            <h2 id="heading"></h2>
+            <button type="button" id="refresh"><ha-icon icon="mdi:refresh"></ha-icon></button>
+            <button type="button" id="close" autofocus><ha-icon icon="mdi:close"></ha-icon></button>
+          </header>
+          <p role="status"></p><ul></ul>
+        </dialog>`;
+      this.dialog = this.$("dialog");
+      this.$("#open").onclick = () => {
+        if (!this.ready() || this.dialog.open) return;
+        this.dialog.showModal();
+        this.request();
+      };
+      this.$("#close").onclick = () => {
+        this.clear();
+        this.dialog.close();
+      };
+      this.dialog.onclose = () => { if (!this.dialog.open) this.clear(); };
+      this.$("#refresh").onclick = () => this.request();
+    }
+    clear() {
+      ++this.generation;
+      this.pending = false;
+      this.$("ul").replaceChildren();
+      this.$("p").textContent = "";
+    }
+    renderReset() {
+      if (this.dialog.open) this.dialog.close();
+      this.clear();
+      const en = english(this.ha);
+      this.$("span").textContent = this.$("h2").textContent = en ? "Event log" : "Журнал событий";
+      this.$("#open").disabled = !this.ready();
+      for (const [id, name] of [["#close", en ? "Close" : "Закрыть"], ["#refresh", en ? "Refresh" : "Обновить"]]) {
+        this.$(id).title = name;
+        this.$(id).setAttribute("aria-label", name);
+      }
+    }
+
+    async request() {
+      if (!this.ready() || !this.dialog.open || this.pending) return;
+      const generation = ++this.generation;
+      const en = english(this.ha);
+      this.pending = this.$("#refresh").disabled = true;
+      const status = this.$("p");
+      status.hidden = false;
+      status.textContent = en ? "Loading…" : "Загрузка…";
+      this.$("ul").replaceChildren();
+      try {
+        const {events} = await this.ha.callWS({type:"ramili_talk/event_log"});
+        if (generation !== this.generation || !this.dialog.open) return;
+        if (!Array.isArray(events)) throw Error();
+        const rows = events.filter(row => isSlot(row?.model) && cameraId(row.camera) &&
+          typeof row.label === "string" && typeof row.time === "string" &&
+          (!this.cfg.model || (row.model === this.cfg.model && row.camera === this.cfg.camera))
+        ).slice(0, 50);
+        for (const row of rows) {
+          const item = document.createElement("li");
+          const info = document.createElement("small");
+          info.textContent = row.time + " · " + label(row.model, row.name);
+          const text = document.createElement("span");
+          text.textContent = row.label;
+          item.append(info, text);
+          this.$("ul").append(item);
+        }
+        status.hidden = rows.length > 0;
+        status.textContent = en ? "No events yet" : "Событий пока нет";
+      } catch {
+        if (generation !== this.generation) return;
+        status.textContent = en ? "Unable to load events" : "Не удалось загрузить события";
+      }
+      this.pending = this.$("#refresh").disabled = false;
+    }
+  }
+  customElements.define("ramili-event-log", EventLog);
+
+  function addAudioControls(cards, ids, graphs, en, admin) {
+    const speaker = cards.findIndex(c => c.type === "tile" && c.entity === ids.volume);
+    if (admin && speaker >= 0 && ids.volume) {
+      cards.splice(speaker + 1, 0, {
+        type:"custom:ramili-talk-volume", model:ids.slot, camera:ids.camera, inline:true
+      });
+    }
     const tile = cards.findIndex(c => c.type === "tile" && c.entity === ids.lullaby);
     if (tile >= 0 && ids.lullaby) {
       cards.splice(tile + 1, 0, {
@@ -1568,14 +1869,15 @@
       super();
       this.form = document.createElement("ha-form");
       this.choices = [];
+      this.names = {};
       this.generation = 0;
       this.reload = () => this.fetchSlots();
       this.form.computeLabel = field => field.name === "climate_graphs" && english(this.ha)
         ? "Temperature and humidity graphs" : labels[field.name];
       this.form.computeHelper = field => {
         if (field.name === "climate_graphs") return english(this.ha)
-          ? "Last 24 hours. Choose sensors under Monitoring and timers."
-          : "За 24 часа. Датчики можно выбрать в разделе «Контроль и таймеры».";
+          ? "Last 24 hours. Choose sensors under Cameras and timers."
+          : "За 24 часа. Датчики можно выбрать в разделе «Камеры и таймеры».";
         return field.name.startsWith("ptz_script")
           ? "Очистите поле, чтобы перейти на встроенное управление поворотом." : "";
       };
@@ -1609,6 +1911,7 @@
       this.ha = this.form.hass = value;
       if (changed) {
         this.choices = [];
+        this.names = {};
         if (this.config) this.setConfig(this.config);
         this.watch();
       }
@@ -1630,6 +1933,7 @@
         const mapping = await this.ha.callWS({type:"ramili_talk/panel"});
         if (id !== this.generation) return;
         this.choices = slots(mapping);
+        this.names = Object.fromEntries(this.choices.map(slot => [slot, mapping[slot].name]));
         if (this.config) this.setConfig(this.config);
       } catch {
         // Never replace a saved camera with "all" on a transient connection error.
@@ -1649,11 +1953,11 @@
         return name === "live" || (config[name] &&
           (this.data.model === "all" || ptzField[this.data.model] === name));
       });
-      const key = JSON.stringify([choices, fields.map(f => f.name)]);
+      const key = JSON.stringify([choices, this.names, fields.map(f => f.name)]);
       if (key !== this.schemaKey) {
         this.schemaKey = key;
         fields.splice(1,0,{name:"model",required:true,selector:{select:{mode:"dropdown",options:[
-          {value:"all",label:"Все подключённые"}, ...choices.map(value => ({value,label:label(value)}))
+          {value:"all",label:"Все подключённые"}, ...choices.map(value => ({value,label:label(value,this.names[value])}))
         ]}}});
         this.form.schema = fields;
       }
@@ -1702,7 +2006,7 @@
 
     set hass(value) {
       const changed = this.ha?.connection !== value?.connection ||
-        this.ha?.user?.id !== value?.user?.id;
+        this.ha?.user?.id !== value?.user?.id || this.ha?.user?.is_admin !== value?.user?.is_admin;
       this.ha = value;
       if (changed) {
         this.watch();
@@ -1811,10 +2115,10 @@
         for (const part of cfg.view === "monitor" ? ["monitor"] : ["audio","detection"]) {
           for (const slot of chosen) {
             const model = slot.split("_")[0];
-            const name = label(slot);
-            const room = model === "RV100" ? "Детская" : "Переносная";
+            const name = label(slot, mapping[slot].name);
             const ids = {...mapping[slot], slot, label:name,
-              subtitle:name + " · " + room, nightlight_name:"Ночник · " + name};
+              subtitle:name, nightlight_name:"Ночник · " + name};
+            if (part === "monitor") ids.overlay = videoOverlay(name);
             let mismatch = false;
             if (model === "RV100" && part === "monitor") {
               const script = ptzField[slot] && cfg[ptzField[slot]];
@@ -1829,9 +2133,11 @@
             }
             const cards = expand(layout[model][part],ids);
             if (part === "audio") addAudioControls(cards, ids,
-              cfg.climate_graphs === true && (mapping.climate_graphs?.[slot] || {}), english(this.ha));
+              cfg.climate_graphs === true && (mapping.climate_graphs?.[slot] || {}),
+              english(this.ha), this.ha.user?.is_admin === true);
             if (mismatch) cards.push({type:"markdown",
-              content:"Проверьте сценарий поворота и кнопку остановки для " + name + "."});
+              content:"Проверьте сценарий поворота и кнопку остановки для " +
+                (/^[\p{L}\p{Nd} №-]+$/u.test(name) ? name : label(slot)) + "."});
             const tokens = mapping.presets?.[slot];
             if (part === "monitor" && model === "RV100" && ids.privacy &&
                 Array.isArray(tokens) && tokens.length) cards.push(presetCard(ids, tokens));
@@ -1840,6 +2146,10 @@
             }
             append({type:"vertical-stack",cards},false,ids.camera);
           }
+        }
+        if (cfg.view === "settings" && this.ha.user?.is_admin === true) {
+          append({type:"custom:ramili-event-log",
+            ...(cfg.model && {model:cfg.model, camera:mapping[cfg.model].camera})}, true);
         }
         this.shadowRoot.append(style,grid);
       } catch {

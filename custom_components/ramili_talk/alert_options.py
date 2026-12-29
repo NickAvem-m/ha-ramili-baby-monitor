@@ -46,24 +46,24 @@ def _safe_label(label):
 def _with_navigation(schema, action, back):
     """HA validates forms before the step runs. Hide required fields on return."""
     choices = [action, "back", "home"] if back else [action, "home"]
-    # A suggestion is sent by the HA form. Existing API submissions without an
-    # action still complete the flow via OptionsFlowWithReload.
-    fields = {
-        vol.Optional("navigation", description={"suggested_value": action}):
-            SelectSelector(SelectSelectorConfig(
-                options=choices, mode=SelectSelectorMode.LIST, translation_key="navigation"
-            ))
-    }
+    fields = {}
     for key, selector in schema.schema.items():
         marker = flow.Required if isinstance(key, vol.Required) else flow.Optional
         fields[marker(
             key.schema, default=key.default, description=key.description,
             visible={"field": "navigation", "operator": "not_in", "value": ["back", "home"]},
         )] = selector
+    # Keep actions after the settings. Existing API submissions without an
+    # action still complete the flow via OptionsFlowWithReload.
+    fields[vol.Optional("navigation", description={"suggested_value": action})] = SelectSelector(
+        SelectSelectorConfig(
+            options=choices, mode=SelectSelectorMode.DROPDOWN, translation_key="navigation"
+        )
+    )
     return vol.Schema(fields)
 
 
-def _navigable(*, back=None, action="save", saved="init"):
+def _navigable(*, back="notifications", action="save", saved="notifications"):
     """Handle movement before validation or any one-shot action."""
     def decorate(method):
         step_id = method.__name__.removeprefix("async_step_")
@@ -76,6 +76,8 @@ def _navigable(*, back=None, action="save", saved="init"):
             if user_input is not None:
                 user_input = dict(user_input)
                 choice = user_input.pop("navigation", None)
+            if action == "send" and choice in ("home", "back"):
+                self._offered = None
             if choice == "home":
                 return await self.async_step_init()
             if choice == "back" and back:
@@ -91,16 +93,15 @@ def _navigable(*, back=None, action="save", saved="init"):
             elif (reason := result.get("reason")) in (
                 "choose_phones", "no_target", "no_android", "no_phones", "no_cameras"
             ):
-                return self.async_show_menu(
-                    step_id=reason,
-                    menu_options=["init"] if reason in ("no_phones", "no_cameras")
-                    else ["phones", "init"],
-                )
+                options = [] if reason in ("no_phones", "no_cameras") else ["phones"]
+                if back in ("notifications", "readiness"):
+                    options.append(back)
+                return self.async_show_menu(step_id=reason, menu_options=[*options, "init"])
             elif choice == "send" and reason in ("test_accepted", "test_failed"):
                 self._offered = None
                 self._test_started = False
                 return self.async_show_menu(
-                    step_id=reason, menu_options=["test_notification", "test_voice", "init"]
+                    step_id=reason, menu_options=["readiness", "init"]
                 )
             return result
 
@@ -236,7 +237,7 @@ class AlertOptionsMixin:
             step_id="phone", data_schema=vol.Schema({vol.Required("phone"): _select(labels)}),
         )
 
-    @_navigable(back="phone", saved="phone_saved")
+    @_navigable(back="phone")
     async def async_step_phone_rules(self, user_input=None):
         ref = getattr(self, "_phone_id", None)
         targets = self._targets("notification")
@@ -358,7 +359,7 @@ class AlertOptionsMixin:
             return blocked
         prefs = self.config_entry.options
         if not prefs.get("phones"):
-            return self.async_show_menu(step_id="choose_phones", menu_options=["phones", "init"])
+            return self.async_show_menu(step_id="choose_phones", menu_options=["phones", "readiness", "init"])
         registry = er.async_get(self.hass)
         manager = self.hass.data.get(DOMAIN)
         mode = getattr(manager, "notification_mode", None)

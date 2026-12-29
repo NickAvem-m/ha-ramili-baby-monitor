@@ -3,7 +3,8 @@
   if (customElements.get(TAG)) return;
   const validSlot = slot => typeof slot === "string" &&
     /^(RV100|VRC400)(?:_(?:[2-9]|[1-9][0-9]+))?$/.test(slot);
-  const modelLabel = slot => slot.replace("_", " №");
+  const modelLabel = (slot, name) => typeof name === "string" && name.trim() && name !== slot
+    ? name.trim() : slot.replace("_", " №");
   const domains = { play: "switch", melody: "select", mode: "select", volume: "number" };
 
   // Only HA knows which models and controls the current user can access.
@@ -18,6 +19,7 @@
       const row = entries?.[model];
       if (!valid(row?.camera, "camera")) continue;
       const ids = result[model] = { camera: row.camera };
+      if (typeof row.name === "string") ids.name = row.name;
       // Tuya Local may briefly unload during speech. Preserve the authorized
       // controls and disable them until states return. ONVIF remains available.
       for (const [field, domain] of Object.entries(domains)) {
@@ -515,7 +517,9 @@
     updateMusic() {
       const states = this._hass?.states || {};
       const lullaby = !!(this.ids.play || this.ids.melody || this.ids.mode);
-      this.heading.textContent = modelLabel(this.model || "Ramili") + (lullaby ? " · Рация и колыбельные" : " · Рация");
+      const name = modelLabel(this.model || "Ramili", this.ids.name);
+      this.heading.textContent = name + (lullaby ? " · Рация и колыбельные" : " · Рация");
+      if (this.hasAttribute("compact")) this.setAttribute("aria-label", "Рация · " + name);
       this.musicLabel.textContent = lullaby ? "Колыбельная" : "Динамик";
       this.music.hidden = !(lullaby || this.ids.volume);
       this.play.hidden = !this.ids.play;
@@ -673,7 +677,10 @@
         this.reset();
         this.listen();
         this.refresh();
-      } else if (Object.values(this.ids).some(id => previous?.states?.[id] !== hass?.states?.[id])) {
+      } else if (Object.keys(domains).some(key => {
+        const id = this.ids[key];
+        return id && previous?.states?.[id] !== hass?.states?.[id];
+      })) {
         this.updateMusic();
       }
     }
@@ -1126,7 +1133,7 @@
       if (!this.select) return;
       const keys = new Set(this.keys || []);
       if (validSlot(this.config?.model)) keys.add(this.config.model);
-      this.select.replaceChildren(...[...keys].map(slot => new Option(modelLabel(slot), slot)));
+      this.select.replaceChildren(...[...keys].map(slot => new Option(modelLabel(slot, this.rows?.[slot]?.name), slot)));
       this.select.value = this.config.model;
     }
     set hass(ha) {
@@ -1134,10 +1141,12 @@
       this.conn = ha?.connection;
       this.user = ha?.user?.id;
       this.keys = [];
+      this.rows = {};
       this.paint();
       const seq = this.seq = (this.seq || 0) + 1;
       targets(ha).then(rows => {
         if (seq !== this.seq) return;
+        this.rows = rows;
         this.keys = Object.keys(rows);
         this.paint();
       }).catch(() => {});
@@ -1364,7 +1373,6 @@
         panel.boundTo = id => sameView(id) && view.model === model;
         panel.restoreOverlay = place;
         panel.setAttribute("compact", "");
-        panel.setAttribute("aria-label", "Рация · " + model);
         panel.setConfig({ model });
         controller = new AbortController();
         const options = { signal: controller.signal };

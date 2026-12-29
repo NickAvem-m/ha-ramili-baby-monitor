@@ -55,8 +55,8 @@ class Marketplace(unittest.TestCase):
         for lang, title in (("ru", "Видеоняни Ramili"), ("en", manifest["name"])):
             text = json.loads((self.talk / "translations" / f"{lang}.json").read_bytes())
             self.assertEqual(text["title"], title)
-            links = text["options"]["step"]["connections"]["description"]
-            self.assertIn("{cameras}", links)
+            links = text["options"]["step"]["readiness"]["description"]
+            self.assertIn("{report}", links)
             for service in ("onvif", "tuya_local"):
                 self.assertIn(f"(/config/integrations/integration/{service})", links)
 

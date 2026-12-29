@@ -19,7 +19,10 @@ def module(name, registry):
         pkg: Stub(),
         pkg + ".settings": Stub(DOMAIN="ramili_talk", form_values=lambda h, d: d["values"]),
         pkg + ".camera_slots": Stub(slot_label=lambda slot: slot.replace("_", " №")),
-        pkg + ".recipients": Stub(OFF="Выключено", mobile=lambda *args: None),
+        pkg + ".recipients": Stub(
+            OFF="Выключено", mobile=lambda *args: None,
+            camera_name=lambda prefs, slot: prefs.get("camera_names", {}).get(slot, slot),
+        ),
         "homeassistant.helpers": Stub(entity_registry=Stub(async_get=lambda h: registry)),
     }
     with patch.dict(sys.modules, deps):
@@ -39,6 +42,8 @@ class Readiness(unittest.TestCase):
         for part in ("RV100 №2", "ONVIF ✓", "Tuya Local —", "QR", "добавьте телефоны"):
             self.assertIn(part, report)
         self.assertEqual(entry.options, {})
+        entry.options["camera_names"] = {"RV100_2": "Луна"}
+        self.assertIn("Луна · RV100 №2", check(hass, entry))
         hass.config.language = "en"
         hass.data.clear()
         entry.options["phones"] = [{"entry": "missing", "phone": "private-label"}]

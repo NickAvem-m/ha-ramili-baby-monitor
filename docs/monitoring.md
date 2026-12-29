@@ -1,14 +1,14 @@
-# Контроль и таймеры
+# Камеры и таймеры
 
 [Установка](install.md) · [Телефоны](recipients.md) · [Панель](dashboard.md) · [English](#monitoring-and-timers)
 
-Откройте **Настройки → Устройства и службы → Видеоняни Ramili → Настроить → Контроль и таймеры**. Выберите камеру, откройте нужный раздел и сохраните изменения. У каждой камеры свои настройки. По умолчанию проверки и таймеры выключены.
+Откройте **Настройки → Устройства и службы → Видеоняни Ramili → Настроить → Камеры и таймеры**. Если камер несколько, выберите нужную. Откройте раздел и сохраните изменения. У каждой камеры свои настройки. По умолчанию проверки и таймеры выключены.
 
 Для сообщений [добавьте телефоны и выберите получателей](recipients.md). Оповещения о связи, питании и климате приходят без озвучки. Таймеры работают и без телефонов.
 
 ## Связь и питание
 
-После выбора камеры откройте **Связь, питание и уведомления**. Здесь также включаются [снимки и кнопки в уведомлениях](alerts-settings.md#снимки-и-кнопки).
+Откройте **Связь и питание**.
 
 | Настройка | Как работает |
 | --- | --- |
@@ -16,7 +16,7 @@
 | Tuya Local | HA проверяет доступность регулятора громкости этой камеры. Состояние видео учитывается отдельно. |
 | Внешнее питание VRC400 | Включите, чтобы узнать об отключении и возврате внешнего питания. Проверка начинается после первого подтверждения питания. Запуск на аккумуляторе и потеря связи сами по себе не считаются отключением питания. |
 | Задержка | От 15 секунд до 30 минут. По умолчанию 2 минуты. Потеря и восстановление связи или питания должны продлиться указанное время. |
-| Порог разряда VRC400 | Чтобы получить напоминание, например при 30 %, укажите 30 и включите низкий заряд в **Телефоны и события**. Допустимо 10–50 %. Очистите поле, чтобы снова использовать порог камеры. |
+| Порог разряда VRC400 | Чтобы получить напоминание, например при 30 %, укажите 30 и включите низкий заряд в **Уведомления → События**. Допустимо 10–50 %. Очистите поле, чтобы снова использовать порог камеры. |
 
 При разряде учитывается только снижение заряда через порог без внешнего питания. При 10 % HA отправляет критическое предупреждение. Если заряд сразу пересёк обе отметки, придёт одно сообщение. Настройка в HA не меняет порог на устройстве.
 
@@ -27,7 +27,7 @@
 Опция **Проверять кадры раз в минуту** запрашивает у камеры по одному снимку, даже когда панель закрыта. Для VRC400 на аккумуляторе лучше оставить её выключенной, чтобы не ускорять разряд.
 
 - Три одинаковых снимка подряд вызывают предупреждение о возможном зависании. Три ошибки подряд означают, что получить кадр не удалось.
-- Когда два соседних снимка снова различаются, HA отмечает восстановление. Историю можно посмотреть в **Настроить → Журнал событий**. Чтобы получать сообщения на телефон, выберите получателей.
+- Когда два соседних снимка снова различаются, HA отмечает восстановление. На панели доступен [журнал событий](alerts-settings.md#журнал-событий). Чтобы получать сообщения на телефон, выберите получателей.
 - Сравниваются файлы целиком. Неподвижная сцена иногда даёт одинаковые снимки, а меняющаяся метка времени может скрыть зависание изображения. При предупреждении откройте видео и проверьте его сами.
 
 Интеграция запоминает результат сравнения без сохранения снимков. Во время рации, в приватном режиме и при недоступности управления проверка прерывается.
@@ -62,7 +62,7 @@
 
 ![Оставшееся время и отмена таймера](../assets/timer.png)
 
-**Настройки интеграции.** В **Настроить → Контроль и таймеры** выберите камеру и откройте **Таймеры колыбельной и ночника**. Для колыбельной здесь указана та же длительность, которую вы выбираете на панели до запуска.
+**Настройки интеграции.** В разделе **Камеры и таймеры** откройте **Таймеры колыбельной и ночника**. Для колыбельной здесь указана та же длительность, которую вы выбираете на панели до запуска.
 
 Задайте от 1 до 720 минут отдельно для ночника и колыбельной. Ноль отключает соответствующий автотаймер. Для ночника можно задать до 60 минут затемнения в пределах времени работы. Например, при таймере на 30 минут и затемнении на 5 минут яркость начнёт снижаться через 25 минут.
 
@@ -79,23 +79,23 @@
 
 # Monitoring and timers
 
-[Installation](english.md) · [Русский](#контроль-и-таймеры)
+[Installation](english.md) · [Русский](#камеры-и-таймеры)
 
-Open **Settings → Devices & services → Ramili Baby Monitor → Configure → Monitoring and timers**, choose a camera, then open a section and save. Each camera has independent settings. Checks and timers are off by default. Set up phones and choose recipients for alerts. Connection, power and climate alerts have no voice announcement. Timers also work without phones.
+Open **Settings → Devices & services → Ramili Baby Monitor → Configure → Cameras and timers**. Choose a camera if prompted, then open a section and save. Each camera has independent settings. Checks and timers are off by default. Set up phones and choose recipients for alerts. Connection, power and climate alerts have no voice announcement. Timers also work without phones.
 
 ## Connection and power
 
-Open **Connection, power and alerts**. This section also has separate switches for [snapshots and notification buttons](alerts-settings.md#snapshots-and-actions). HA monitors the ONVIF camera entity and Tuya Local speaker volume separately. It checks HA availability without opening a stream. A frozen picture can go undetected. Both loss and recovery must last for the selected delay, from 15 seconds to 30 minutes. The default is two minutes. Connection and room checks pause during the first minute after startup, in privacy mode and during talkback. HA allows reconnection time after talkback.
+Open **Connection and power**. HA monitors the ONVIF camera entity and Tuya Local speaker volume separately. It checks HA availability without opening a stream. A frozen picture can go undetected. Both loss and recovery must last for the selected delay, from 15 seconds to 30 minutes. The default is two minutes. Connection and room checks pause during the first minute after startup, in privacy mode and during talkback. HA allows reconnection time after talkback.
 
 On the VRC400, turn on **Monitor external power** to report a sustained disconnection and recovery with the same delay. Monitoring starts once HA sees the camera on external power. An unplugged start or missing Tuya data alone does not trigger an alert.
 
-For battery alerts, enable low battery in **Phones and events**. Set a threshold of 10–50% or leave the field blank for the camera threshold. HA only alerts on a downward crossing while unplugged. The critical battery alert triggers at 10%. Crossing both levels in a single update produces one alert. The device setting stays unchanged.
+For battery alerts, enable low battery in **Notifications → Events**. Set a threshold of 10–50% or leave the field blank for the camera threshold. HA only alerts on a downward crossing while unplugged. The critical battery alert triggers at 10%. Crossing both levels in a single update produces one alert. The device setting stays unchanged.
 
 ### Frame checks
 
 **Check frames once a minute** requests a still image even when the dashboard is closed. Leave it off on a battery-powered VRC400 to conserve power. Three identical images in a row suggest a frozen picture. Three consecutive failures mean HA could not check the video. A change between consecutive images indicates recovery. The check pauses during talkback, in privacy mode or if camera controls are unavailable.
 
-The integration compares complete image files and keeps no snapshot archive. A still scene can produce identical files. A changing timestamp can hide a frozen picture. Check live video yourself if you receive an alert. See **Configure → Event log** for recent results.
+The integration compares complete image files and keeps no snapshot archive. A still scene can produce identical files. A changing timestamp can hide a frozen picture. Check live video yourself if you receive an alert. See the [event log](alerts-settings.md#event-log) for recent results.
 
 ## Temperature and humidity
 
@@ -118,7 +118,7 @@ For 24-hour graphs, open the **Ramili · Видеоняни** card editor, choos
 
 ![One-off timer with a countdown](../assets/timer.png)
 
-**Integration settings.** Under **Configure → Monitoring and timers**, choose the camera and open **Lullaby and night light timers**. The lullaby duration here is the same setting you change on the dashboard before playback.
+**Integration settings.** Under **Cameras and timers**, open **Lullaby and night light timers**. The lullaby duration here is the same setting you change on the dashboard before playback.
 
 Set the night light and lullaby durations independently from 1 to 720 minutes. Zero disables a timer. The night light fade lasts up to 60 minutes and must fit within the timer. A 30-minute timer with a five-minute fade starts dimming after 25 minutes. Dimming needs a steady light and a reported brightness. Adjusting brightness during the fade stops dimming but keeps the switch-off time. The camera may remember the reduced brightness.
 

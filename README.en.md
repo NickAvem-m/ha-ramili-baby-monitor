@@ -52,7 +52,7 @@ For step 3, open **Settings → Devices & services → Add integration → Ramil
 
 On **Prepare cameras**, confirm the profiles and blueprints. At **Profiles ready**, [add each camera in Tuya Local](docs/english.md#3-connect-the-controls). Use the same IPv4 address as ONVIF, select protocol **3.5** and match the profile to the camera label.
 
-Return to Ramili Baby Monitor. Choose the model, ONVIF camera and Tuya Local speaker volume for the same device. Use **Add another camera** for each additional camera, then **Save list**.
+Return to Ramili Baby Monitor. Under **Camera and speaker**, [check the suggested pair](docs/english.md#match-video-and-speaker) or select the matching ONVIF video and Tuya Local speaker. Confirm each pair, then choose **Save list**.
 
 ![Pairing video and speaker volume for a camera](assets/add-camera.png)
 
@@ -63,6 +63,12 @@ Refresh Home Assistant. On an editable dashboard, select **Add card → Ramili �
 | Card editor | Settings and diagnostics |
 |---|---|
 | ![View and camera selection](assets/editor.png) | ![Lullabies, night light, detection and diagnostics](assets/settings.png) |
+
+On the **Настройки** (Settings) card, administrators can set **Talkback volume** for each camera and open the [Event log](docs/english.md#event-log) at the bottom.
+
+| Minimum speaker level during talkback | Recent camera events |
+|---|---|
+| ![Talkback volume selector](assets/volume.png) | ![Event log with camera names and times](assets/journal.png) |
 
 Tap the video for a larger view. On RV100, [check the motor stop button](docs/english.md#rv100-pan-and-tilt) before using the joystick or swipes.
 
@@ -76,16 +82,19 @@ Expand **Рация и колыбельные** under the video to [set up talkb
 
 ## Phone alerts
 
-In **Settings → Devices & services → Ramili Baby Monitor → Configure → Phones and events**, [choose Companion phones and events](docs/english.md#4-select-phones-and-events). Link each phone to a person for home-only delivery. On the monitor card, choose all phones, people at home, one phone or off.
+Open **Settings → Devices & services → Ramili Baby Monitor → Configure → Notifications → Phones and names**. [Select Companion phones](docs/english.md#4-select-phones-and-events), name each one and choose events. Link each phone to a person for home-only delivery. On the monitor card, choose all phones, people at home, one phone or off.
 
-| Phones and events | Person linked to a phone | Delivery mode |
+| Phones and names | Person linked to a phone | Events |
 |---|---|---|
-| ![Phone selection](assets/phones.png) | ![Recipient name and presence](assets/owner.png) | ![Delivery options](assets/recipients.png) |
+| ![Phone selection](assets/phones.png) | ![Recipient name and presence](assets/owner.png) | ![Events for all cameras](assets/events.png) |
 
-- [Notification appearance](docs/english.md#notification-appearance) sets camera names and the dashboard view that opens when you tap an alert.
-- [Mobile alerts](docs/alerts-settings.md#mobile-alerts) include Android channels and speech, iOS sounds and priorities, quiet hours and per-phone exceptions.
-- [Monitoring and timers](docs/monitoring.md#monitoring-and-timers) include optional video checks, [snapshots and notification buttons](docs/alerts-settings.md#snapshots-and-actions) for each camera.
-- [Event log](docs/alerts-settings.md#event-log) lists up to 50 recent events. [Test one phone](docs/english.md#test-one-phone) to verify delivery.
+| Notifications | Snapshots and buttons | Delivery mode |
+|---|---|---|
+| ![Notification settings](assets/notifications.png) | ![Optional snapshot and actions for a camera](assets/attachments.png) | ![Delivery options](assets/recipients.png) |
+
+- In **Notifications**, set [camera names and the destination view](docs/english.md#notification-appearance), [snapshots and buttons](docs/alerts-settings.md#snapshots-and-actions), [Android and iPhone alerts](docs/alerts-settings.md#mobile-alerts) and quiet hours.
+- In **Cameras and timers**, set up [connection, video, battery and climate checks](docs/monitoring.md#monitoring-and-timers).
+- In **Checks and tests**, preview recipients or [send a test to one phone](docs/english.md#test-one-phone).
 
 > [!WARNING]
 > Keep an independent way to monitor your child. Video, alerts and motor controls can fail if a connection drops. Keep camera ports closed to the internet.

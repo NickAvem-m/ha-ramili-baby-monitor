@@ -113,60 +113,107 @@ class Options(unittest.IsolatedAsyncioTestCase):
         self.module.recipients.local_now = lambda: datetime(2026, 1, 1, 23, 30, tzinfo=timezone.utc)
         self.module.recipients.can_speak = lambda h, r, phone: phone == self.phones[1]
 
-    async def test_menu_and_volume_without_phones(self):
+        self.module.readiness.form_values = lambda hass, data: {}
+        self.enterContext(patch.dict(sys.modules, {"_ramili_options_test.readiness": self.module.readiness}))
+
+    async def test_add_same_model_repeatedly_with_a_manual_pair_in_between(self):
+        flow = self.module.config_flow.RamiliFlow()
+        flow.hass = self.flow.hass
+        cameras = [
+            {"model": model, "camera": f"camera.test{i}", "volume": f"number.speaker{i}"}
+            for i, model in enumerate(("RV100", "RV100", "VRC400", "RV100", "VRC400", "RV100"))
+        ]
+        def choices(hass, configured, editing):
+            return {f"key{i}": row for i, row in enumerate(cameras) if i >= len(configured)}
+
+        def values(hass, data):
+            return {slot.lower() + "_" + field: row[field]
+                    for slot, row in data["cameras"].items() for field in ("camera", "volume")}
+
+        def checked(hass, fields):
+            slots = dict.fromkeys(k.rsplit("_", 1)[0].upper() for k in fields)
+            return {"cameras": {s: {k: fields[s.lower() + "_" + k] for k in ("camera", "volume")}
+                                for s in slots}}
+
+        self.module.config_flow.suggestions = choices
+        self.module.config_flow.form_values = values
+        self.module.config_flow.make_config = checked
+        form = flow._begin()
+        self.assertEqual(form["step_id"], "camera_pair")
+        self.assertEqual(len(form["data_schema"]["pair"]["options"]), 7)
+        stale = await flow.async_step_camera_pair({"pair": "changed", **cameras[0]})
+        self.assertEqual(stale["errors"]["base"], "wrong_device")
+        self.assertEqual(flow._pairs, {})
+        for i, row in enumerate(cameras):
+            form = await flow.async_step_add_camera()
+            self.assertEqual(form["data_schema"]["pair"]["options"][-1]["value"], "manual")
+            request = ({"pair": "manual", **row} if i == 2 else
+                       {"pair": f"key{i}", "camera": "camera.wrong", "volume": "number.wrong"})
+            self.assertEqual((await flow.async_step_camera_pair(request))["step_id"], "camera_list")
+        self.assertEqual(list(flow._pairs),
+                         ["RV100", "RV100_2", "VRC400", "RV100_3", "VRC400_2", "RV100_4"])
+        self.assertEqual([r["camera"] for r in flow._pairs.values()], [r["camera"] for r in cameras])
+        self.assertNotIn("pair", (await flow.async_step_add_camera())["data_schema"])
+
+    async def test_three_sections_and_platforms_are_visible_without_phones(self):
         self.flow.config_entry.options = {}
         menu = (await self.flow.async_step_init())["menu_options"]
+        self.assertEqual(menu, ["monitor", "notifications", "readiness"])
+        notifications = (await self.flow.async_step_notifications())["menu_options"]
+        self.assertEqual(notifications, [
+            "phones", "events", "phone", "appearance", "attachments",
+            "android", "ios", "voice", "quiet", "init",
+        ])
         for file in ("strings.json", "translations/ru.json", "translations/en.json"):
             steps = json.loads((ROOT / file).read_text(encoding="utf-8"))["options"]["step"]
             self.assertEqual(list(steps["init"]["menu_options"]), menu)
-            self.assertTrue(set(menu) <= steps.keys())
+            self.assertEqual(list(steps["notifications"]["menu_options"]), notifications)
             self.assertEqual(set(steps["appearance"]["data"]), {
                 "rv100", "vrc400", "rv100_2", "vrc400_2", "dashboard_path", "navigation", "names"
             })
-        volume = self.flow.async_step_volume
-        self.assertEqual(list((await volume())["data_schema"]), ["navigation", "rv100"])
-        for invalid in (-1, 3.5, 11, True):
-            self.assertIn("rv100", (await volume({"rv100": invalid}))["errors"])
-        for value in (0, 7, 10):
-            self.assertEqual((await volume({"rv100": value}))["data"]["talk_volumes"],
-                             {"RV100": value})
+            self.assertNotIn("volume", steps)
+            self.assertNotIn("journal", steps)
+            self.assertNotIn("connections", steps)
+        for method in (self.flow.async_step_events, self.flow.async_step_voice):
+            result = await method()
+            self.assertEqual(result["step_id"], "choose_phones")
+            self.assertEqual(result["menu_options"], ["phones", "notifications", "init"])
+        result = await self.flow.async_step_test_notification()
+        self.assertEqual(result["menu_options"], ["phones", "readiness", "init"])
 
-    async def test_connections_only_reports_state_and_binding(self):
+    async def test_checks_include_connections_without_private_ids_or_side_effects(self):
         flow = self.flow
         flow.config_entry.data["cameras"]["VRC400"] = {}
         flow.hass.data["ramili_talk"] = Stub(
             pair=None, call=None, pairing_status=lambda model: model == "RV100"
         )
-        self.module.config_flow.form_values = lambda hass, data: {
+        self.module.readiness.form_values = lambda hass, data: {
             "rv100_camera": "camera.demo", "rv100_volume": "number.speaker",
             "vrc400_camera": "camera.other",
         }
         states = {"camera.demo": "idle", "number.speaker": "2", "camera.other": "unavailable"}
         flow.hass.states.get = lambda eid: Stub(state=states[eid])
         before = json.dumps(flow.config_entry.options)
-        result = await flow.async_step_connections()
-        self.assertEqual(result["menu_options"], ["readiness", "init"])
+        result = await flow.async_step_readiness()
+        self.assertEqual(result["menu_options"], ["routing", "test_notification", "test_voice", "init"])
         self.assertNotIn("data", result)
-        detail = result["description_placeholders"]["cameras"]
-        self.assertIn("ONVIF · available", detail)
-        self.assertIn("Tuya Local · available", detail)
-        self.assertIn("Smart Life · linked", detail)
-        self.assertIn("Smart Life · not linked", detail)
-        self.assertEqual(detail.count("· check"), 2)
+        detail = result["description_placeholders"]["report"]
+        self.assertIn("ONVIF ✓ · Tuya Local ✓ · Profile ✓ · Smart Life ✓", detail)
+        self.assertIn("ONVIF — · Tuya Local — · Profile ✓ · Smart Life —", detail)
+        self.assertIn("Check the volume entity", detail)
         for key in (*states, "first", "second"):
             self.assertNotIn(key, detail)
         self.assertEqual(json.dumps(flow.config_entry.options), before)
         self.module.recipients.send_test.assert_not_awaited()
 
-    async def test_connections_without_runtime_or_selected_second_camera(self):
+    async def test_checks_without_runtime_or_selected_second_camera(self):
         self.flow.hass.config.language = "ru"
-        self.module.config_flow.form_values = lambda hass, data: {}
-        result = await self.flow.async_step_connections()
-        detail = result["description_placeholders"]["cameras"]
+        result = await self.flow.async_step_readiness()
+        detail = result["description_placeholders"]["report"]
         self.assertIn("RV100", detail)
         self.assertNotIn("VRC400", detail)
-        self.assertIn("Smart Life · проверьте пару", detail)
-        self.assertNotIn("нет привязки", detail)
+        self.assertIn("Профиль —", detail)
+        self.assertNotIn("Smart Life ✓", detail)
         self.assertNotIn("data", result)
         self.module.recipients.send_test.assert_not_awaited()
 
@@ -174,9 +221,9 @@ class Options(unittest.IsolatedAsyncioTestCase):
         appearance = self.flow.async_step_appearance
         self.flow.config_entry.data["cameras"]["VRC400"] = {}
         self.prefs["voice_kinds"] = ["ring"]
-        self.assertIn("appearance", (await self.flow.async_step_init())["menu_options"])
+        self.assertIn("appearance", (await self.flow.async_step_notifications())["menu_options"])
         self.assertEqual(list((await appearance())["data_schema"]), [
-            "navigation", "rv100", "vrc400", "dashboard_path"
+            "rv100", "vrc400", "dashboard_path", "navigation"
         ])
         fields = {"rv100": "  Детская  1 ", "vrc400": "Room-2",
                   "dashboard_path": "/dashboard-cameras/monitor"}
@@ -193,7 +240,7 @@ class Options(unittest.IsolatedAsyncioTestCase):
             "camera_names": {"RV100": "Nursery"}, "dashboard_path": "/dashboard-cameras/monitor"
         }
         appearance = self.flow.async_step_appearance
-        self.assertEqual(list((await appearance())["data_schema"]), ["navigation", "rv100", "dashboard_path"])
+        self.assertEqual(list((await appearance())["data_schema"]), ["rv100", "dashboard_path", "navigation"])
         for fields in ({}, {"rv100": "", "dashboard_path": ""}):
             self.assertEqual((await appearance(fields))["data"], {
                 "camera_names": {"RV100": "RV100"}, "dashboard_path": "/lovelace/0",
@@ -307,7 +354,7 @@ class Options(unittest.IsolatedAsyncioTestCase):
 
     async def test_voice_is_optional_and_limited_to_enabled_events(self):
         voice = self.flow.async_step_voice
-        self.assertEqual(list((await voice())["data_schema"]), ["navigation", "voice_kinds", "voice_stream"])
+        self.assertEqual(list((await voice())["data_schema"]), ["voice_kinds", "voice_stream", "navigation"])
         for kind, stream in (("cry", "alarm_stream"), ("ring", "other")):
             result = await voice(dict(voice_kinds=[kind], voice_stream=stream))
             self.assertEqual(result["reason"], "changed")
@@ -317,9 +364,7 @@ class Options(unittest.IsolatedAsyncioTestCase):
                                              "voice_stream": "music_stream"})
 
     async def test_setup_check_is_read_only_and_links_to_settings(self):
-        self.module.readiness.form_values = lambda hass, data: {}
-        with patch.dict(sys.modules, {"_ramili_options_test.readiness": self.module.readiness}):
-            info = await self.flow.async_step_readiness()
+        info = await self.flow.async_step_readiness()
         self.assertIn("routing", info["menu_options"])
         self.assertIn("test_notification", info["menu_options"])
         self.assertIn("RV100", info["description_placeholders"]["report"])
@@ -547,6 +592,178 @@ class Options(unittest.IsolatedAsyncioTestCase):
             async_update_entry=update, async_schedule_reload=self.reloads.append
         )
 
+    def register_devices(self):
+        self.rows["owner"] = Stub(id="owner", entity_id="person.owner", disabled_by=None)
+        by_entity = {r.entity_id: r for r in self.rows.values()}
+        self.flow.hass.registry.async_get = lambda key: self.rows.get(key) or by_entity.get(key)
+        self.flow.hass.states.get = lambda eid: Stub(name=eid, state="unknown")
+        self.flow.hass.states.async_all = lambda domain: [
+            Stub(name=entity, entity_id=entity) for entity in by_entity if entity.startswith(domain + ".")
+        ]
+
+    async def test_first_recipients_require_events_and_explicit_delivery_selection(self):
+        self.install_entries()
+        self.register_devices()
+        f = self.flow
+        f.config_entry.options = {"talk_volumes": {"RV100": 2}}
+        f.hass.config.language = "ru"
+        start = await f.async_step_phones()
+        self.assertEqual(list(start["data_schema"]), ["phones", "navigation"])
+        data = {"navigation": "next", "phones": ["first", "second"]}
+        one = await f.async_step_phones(data)
+        self.assertEqual(one["step_id"], "recipient")
+        self.assertEqual(one["description_placeholders"]["index"], "1")
+        two = await f.async_step_recipient({"navigation":"next", "label":"A", "owner":"owner"})
+        self.assertEqual(two["description_placeholders"]["index"], "2")
+        last = {"navigation":"next", "label":"B", "owner":"none"}
+        pick = await f.async_step_recipient(last)
+        self.assertEqual(pick["step_id"], "initial_events")
+        back = await f.async_step_initial_events({"navigation":"back"})
+        self.assertEqual(back["description_placeholders"]["index"], "2")
+        pick = await f.async_step_recipient(last)
+        self.assertEqual(pick["step_id"], "initial_events")
+        errors = await f.async_step_initial_events({"navigation":"save", "kinds":[]})
+        self.assertEqual(errors["errors"], {"kinds":"missing_kind"})
+        self.assertEqual(self.reloads, [])
+        self.assertNotIn("phones", f.config_entry.options)
+        saved = await f.async_step_initial_events({"navigation":"save", "kinds":["ring", "sound"]})
+        self.assertEqual(saved["step_id"], "notifications")
+        self.assertIn("Уведомления и вызов", saved["description_placeholders"]["status"])
+        self.assertIn("Голос на Android", saved["description_placeholders"]["status"])
+        self.assertEqual(self.reloads, ["demo"])
+        prefs = f.config_entry.options
+        self.assertEqual(prefs["phones"], [
+            dict(self.phones[0], label="A", owner="owner"), dict(self.phones[1], label="B")
+        ])
+        self.assertEqual(prefs["kinds"], ["ring", "sound"])
+        self.assertEqual(prefs["voice_kinds"], [])
+        self.assertEqual(prefs["talk_volumes"], {"RV100": 2})
+        self.assertTrue(prefs["revision"])
+        self.module.recipients.send_test.assert_not_awaited()
+
+    async def test_events_never_reopen_recipient_wizard_or_reset_existing_registration(self):
+        self.install_entries()
+        f = self.flow
+        self.prefs.update(kinds=["ring", "motion"], voice_kinds=["motion", "ring"],
+                          phone_rules={"first":{"entry":"first","muted":["ring"]}},
+                          monitor={"RV100":{"binding":{},"status":{"snapshots":True}}})
+        initial = await f.async_step_events()
+        self.assertEqual(list(initial["data_schema"]), ["kinds", "navigation"])
+        choices = initial["data_schema"]["kinds"]["options"]
+        self.assertNotIn("battery", [v["value"] for v in choices])
+        invalid = await f.async_step_events(dict(navigation="save", kinds=["battery"]))
+        self.assertEqual(invalid["reason"], "changed")
+        missing = await f.async_step_events(dict(navigation="save", kinds=[]))
+        self.assertIn("kinds", missing["errors"])
+        back = await f.async_step_events(dict(navigation="back", kinds=["motion"]))
+        self.assertEqual(back["step_id"], "notifications")
+        self.assertEqual(self.reloads, [])
+        # No phone lookup is needed. Temporary unavailability must not drop a saved device.
+        self.rows.clear()
+        saved = await f.async_step_events(dict(navigation="save", kinds=["ring", "cry"]))
+        self.assertEqual(saved["step_id"], "notifications")
+        self.assertEqual(saved["description_placeholders"]["status"], "✓ Saved")
+        self.assertEqual(f.config_entry.options, {
+            **self.prefs, "kinds":["ring", "cry"], "voice_kinds":["ring"]
+        })
+        self.assertEqual(self.reloads, ["demo"])
+
+    async def test_saved_phones_keep_events_and_unchanged_settings_do_not_reload(self):
+        self.install_entries()
+        self.register_devices()
+        self.prefs["voice_kinds"] = ["ring"]
+        f = self.flow
+        for label in ("second", "renamed"):
+            await f.async_step_phones({"navigation":"next","phones":["first","second"]})
+            await f.async_step_recipient({"navigation":"next","label":"first","owner":"none"})
+            result = await f.async_step_recipient({"navigation":"next","label":label,"owner":"none"})
+            self.assertEqual(result["step_id"], "notifications")
+            self.assertEqual(f.config_entry.options["kinds"], ["ring"])
+            if label == "second":
+                self.assertEqual(f.config_entry.options, self.prefs)
+                self.assertEqual(self.reloads, [])
+            else:
+                self.assertIn("Select recipients", result["description_placeholders"]["status"])
+                self.assertEqual(f.config_entry.options["voice_kinds"], [])
+                self.assertNotEqual(f.config_entry.options["revision"], "original")
+                self.assertEqual(self.reloads, ["demo"])
+
+    async def test_single_camera_skips_picker_and_separate_pages_preserve_status_fields(self):
+        self.install_entries()
+        f = self.flow
+        old = {"seconds": 90, "onvif": True, "tuya": False, "frozen": True,
+               "actions": True, "snapshots": False}
+        self.prefs["monitor"] = {"RV100":{"binding":{}, "status":old, "timers":{"lullaby":30}}}
+        menu = await f.async_step_monitor()
+        self.assertEqual(menu["step_id"], "monitor_setup")
+        self.assertNotIn("monitor", menu["menu_options"])
+        status = await f.async_step_monitor_status()
+        self.assertNotIn("snapshots", status["data_schema"])
+        self.assertNotIn("actions", status["data_schema"])
+        form = await f.async_step_attachments()
+        self.assertEqual(form["step_id"], "monitor_attachments")
+        self.assertEqual(list(form["data_schema"]), ["snapshots", "actions", "navigation"])
+        result = await f.async_step_monitor_attachments({"navigation":"back","snapshots":True})
+        self.assertEqual(result["step_id"], "notifications")
+        self.assertEqual(self.reloads, [])
+        await f.async_step_attachments()
+        saved = await f.async_step_monitor_attachments(
+            {"navigation":"save","actions":False,"snapshots":True})
+        self.assertEqual(saved["step_id"], "notifications")
+        monitor = f.config_entry.options["monitor"]["RV100"]
+        self.assertEqual(monitor["status"], {**old, "snapshots":True, "actions":False})
+        self.assertEqual(monitor["timers"]["lullaby"], 30)
+        await f.async_step_monitor()
+        saved = await f.async_step_monitor_status({"navigation":"save","seconds":60,"tuya":True})
+        self.assertEqual(saved["step_id"], "monitor_setup")
+        self.assertEqual(f.config_entry.options["monitor"]["RV100"]["status"], {
+            "seconds":60, "snapshots":True, "actions":False, "tuya":True, "frozen":False,"onvif":False,
+        })
+        self.assertEqual(self.reloads, ["demo","demo"])
+        self.assertEqual(self.prefs["monitor"]["RV100"]["status"], old)
+
+    async def test_attachments_require_matching_camera_and_clear_stale_binding(self):
+        self.install_entries()
+        f = self.flow
+        f.config_entry.data["cameras"]["VRC400"] = {"entry":"new"}
+        self.prefs["monitor"] = {
+            "VRC400":{"binding":{"entry":"old"}, "status":{"actions":True,"power":True}}
+        }
+        pick = await f.async_step_attachments()
+        self.assertEqual(pick["step_id"], "attachments")
+        camera = await f.async_step_attachments({"navigation":"next","slot":"VRC400"})
+        self.assertEqual(camera["step_id"], "monitor_attachments")
+        self.assertEqual(camera["description_placeholders"]["camera"], "VRC400")
+        back = await f.async_step_monitor_attachments({"navigation":"back"})
+        self.assertEqual(back["step_id"], "attachments")
+        self.assertEqual((await f.async_step_attachments({"navigation":"back"}))["step_id"],"notifications")
+        self.assertEqual(self.reloads, [])
+        await f.async_step_attachments({"navigation":"next","slot":"VRC400"})
+        await f.async_step_monitor_attachments({"navigation":"save","snapshots":True})
+        self.assertEqual(f.config_entry.options["monitor"], {
+            "VRC400":{"binding":{"entry":"new"},"status":{"actions":False,"snapshots":True}}
+        })
+
+    async def test_navigation_dropdown_is_last_and_back_does_not_save_or_send(self):
+        self.install_entries()
+        self.register_devices()
+        f = self.flow
+        for name in ("phones", "events", "appearance", "voice", "phone", "android", "ios", "quiet",
+                     "test_voice", "test_notification"):
+            with self.subTest(step=name):
+                method = getattr(f, "async_step_" + name)
+                form = await method()
+                schema = form["data_schema"]
+                self.assertEqual(list(schema)[-1], "navigation")
+                self.assertEqual(schema["navigation"]["mode"], "dropdown")
+                self.assertEqual(schema["navigation"]["options"][-2:], ["back", "home"])
+                response = await method(dict(navigation="back", phone="second", confirm=True))
+                target = "readiness" if name.startswith("test_") else "notifications"
+                self.assertEqual(response["step_id"], target)
+        self.assertEqual(self.reloads, [])
+        self.module.recipients.send_test.assert_not_awaited()
+        self.module.recipients.test_event.assert_not_awaited()
+
     async def test_all_options_menus_have_real_handlers(self):
         for filename in ("strings.json", "translations/ru.json", "translations/en.json"):
             steps = json.loads((ROOT / filename).read_text(encoding="utf-8"))["options"]["step"]
@@ -625,7 +842,7 @@ class Options(unittest.IsolatedAsyncioTestCase):
         result = await f.async_step_android({
             "navigation":"save", "event_ring":{"ring":"Call", "ring_level":"high"}
         })
-        self.assertEqual(result["step_id"], "init")
+        self.assertEqual(result["step_id"], "notifications")
         self.assertEqual(f.config_entry.options["android_channels"], {"ring":"Call"})
         await f.async_step_monitor({"navigation":"next", "slot":"RV100"})
         climate = await f.async_step_monitor_climate()
@@ -646,14 +863,13 @@ class Options(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await f.async_step_monitor_climate(data))["reason"], "changed")
         self.assertIs(f.config_entry.options, stale)
 
-    async def test_many_cameras_have_names_and_volume_controls(self):
+    async def test_many_cameras_have_names_and_keep_volume_settings(self):
         self.install_entries()
         f = self.flow
         f.config_entry.data["cameras"].update({"RV100_3":{}, "RV100_11":{}, "VRC400_3":{}})
-        form = await f.async_step_volume()
-        self.assertIn("RV100 №11", form["data_schema"]["levels"]["fields"]["rv100_11"]["label"])
-        levels = dict(rv100=1, rv100_3=3, rv100_11=4, vrc400_3=5)
-        await f.async_step_volume(dict(navigation="save", levels=levels))
+        self.prefs["talk_volumes"].update({"RV100_3": 3, "RV100_11": 4, "VRC400_3": 5})
+        form = await f.async_step_appearance()
+        self.assertIn("RV100 №11", form["data_schema"]["names"]["fields"]["rv100_11"]["label"])
         names = dict(rv100_3="Moon", rv100_11="Sun")
         await f.async_step_appearance(dict(navigation="save", names=names))
         self.assertEqual(f.config_entry.options["camera_names"]["RV100_11"], "Sun")

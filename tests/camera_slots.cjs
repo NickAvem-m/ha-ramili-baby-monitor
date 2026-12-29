@@ -7,8 +7,11 @@ globalThis.customElements = {
 };
 class Element {
   attachShadow() { return this.shadowRoot = new Element(); }
-  replaceChildren() {}
-  append() {}
+  children = [];
+  replaceChildren(...items) { this.children = items; }
+  append(...items) { this.children.push(...items); }
+  showModal() { this.open = true; }
+  close() { this.open = false; this.onclose?.(); }
   replaceWith() {}
   listeners = {};
   addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
@@ -20,6 +23,7 @@ class Element {
       stopPropagation() {}, preventDefault() {}, ...data};
     for (const fn of this.listeners[type] || []) fn(event);
   }
+  dispatchEvent(event) { this.fire(event.type, {detail:event.detail}); }
   getRootNode() { return this; }
   getElementById(id) { return this[id] ??= Object.assign(new Element(), {id}); }
   querySelector(id) { return this.getElementById(id); }
@@ -55,13 +59,16 @@ for (const [i, slot] of slots.entries()) {
   };
   states[camera] = {state:"idle"};
 }
-async function render(config) {
+async function renderPanel(config, user) {
   const panel = new (tags.get("ramili-panel"))();
-  panel.ha = {states,callWS:async () => mapping};
+  panel.ha = {states, user, callWS:async () => mapping};
   panel.setConfig(config);
   panel.isConnected = true;
   await panel.load();
-  return panel.childrenHA.map(card => card.spec).filter(spec => spec.type === "vertical-stack");
+  return panel.childrenHA.map(card => card.spec);
+}
+async function render(config) {
+  return (await renderPanel(config)).filter(spec => spec.type === "vertical-stack");
 }
 function ptzCards({cards}) {
   const video = cards.find(card => card.type === "picture-elements");
@@ -196,6 +203,141 @@ async function testDynamicCards() {
     if (!slots.includes(model) && model !== "presets" && model !== "ptz") delete mapping[model];
   }
 }
+async function testAdminCards() {
+  const admin = {id:"admin",is_admin:true};
+  const member = {id:"user",is_admin:false};
+  const model = "RV100_2", camera = mapping[model].camera;
+  const config = {model, camera};
+  const volumeType = "custom:ramili-talk-volume";
+  const logType = "custom:ramili-event-log";
+  const counts = cards => [volumeType, logType].map(type =>
+    cards.flatMap(stack => stack.cards || stack).filter(spec => spec.type === type).length);
+  mapping[model].name = "Луна";
+  const all = await renderPanel({view:"settings"},admin);
+  assert.deepEqual(counts(all), [slots.length, 1]);
+  assert.deepEqual(all.at(-1), {type:logType});
+  const one = await renderPanel({view:"settings",model},admin);
+  assert.deepEqual(counts(one), [1,1]);
+  assert.deepEqual(one.at(-1), {type:logType,...config});
+  const audio = one[0].cards;
+  assert.equal(audio[0].heading, "Луна");
+  assert.equal(one[1].cards[0].heading, "Луна");
+  assert.deepEqual(audio[audio.findIndex(c=>c.entity===mapping[model].volume)+1],
+    {type:volumeType,...config,inline:true});
+  assert.deepEqual(counts(await renderPanel({view:"settings"},member)), [0,0]);
+  assert.deepEqual(counts(await renderPanel({view:"monitor"},admin)), [0,0]);
+  const overlay = async () => {
+    const [stack] = await render({model});
+    const image = stack.cards.find(c=>c.type==="picture-elements").elements[0];
+    return decodeURIComponent(image.image.split(",")[1]);
+  };
+  assert.match(await overlay(), />Луна<\/text>/);
+  mapping[model].name = "<script>alert(1)</script>&";
+  assert.match(await overlay(), /&lt;script&gt;alert\(1\)&lt;\/script&gt;&amp;/);
+  delete mapping[model].name;
+  assert.match(await overlay(), />RV100 №2<\/text>/);
+
+  const conn = new Element();
+  const calls = [];
+  let level = 7, revision = "0000000000000001";
+  let events = [];
+  const ha = {
+    connection:conn, user:admin, language:"ru", states,
+    callWS:async data => {
+      calls.push(data);
+      if (data.type === "ramili_talk/event_log") return {events};
+      if ("level" in data) {
+        if (data.revision !== revision || data.expected !== level) throw {code:"changed"};
+        level = data.level;
+        revision = String(Number(revision)+1).padStart(16,"0");
+      }
+      return {level, revision, name:"Луна"};
+    }
+  };
+  const Volume = tags.get(volumeType.slice(7)), Log = tags.get(logType.slice(7));
+  const card = new Volume(), log = new Log();
+  const read = {type:"ramili_talk/talk_volume",...config};
+  assert.throws(() => card.setConfig({model}));
+  assert.throws(() => log.setConfig({model:"RV100_1", camera}));
+  for (const control of [card,log]) {
+    control.setConfig(config);
+    control.hass = {...ha,user:member};
+    control.isConnected = true;
+    control.connectedCallback();
+    assert.equal(control.hidden,true);
+    control.preview = true;
+    control.hass = ha;
+  }
+  await card.request(0);
+  log.$("#open").onclick();
+  assert.deepEqual(calls, []);
+  for (const control of [card,log]) control.preview = false;
+  conn.fire("ready");
+  await Promise.resolve();
+  assert.deepEqual(calls.splice(0), [read]);
+  assert.equal(card.select.value, "7");
+  assert.match(card.$("span").textContent, /Луна/);
+  const old = revision;
+  for (const n of [0.2,-1,11,7,"5",null,NaN]) await card.request(n);
+  const first = card.request(0);
+  assert.equal(card.select.disabled, true);
+  await card.request(3);
+  await first;
+  assert.deepEqual(calls.splice(0), [{...read,level:0,expected:7,revision:old}]);
+  assert.match(card.$("small").textContent, /Не менять/);
+  await card.request(10);
+  assert.equal(card.select.value,"10");
+  assert.equal(calls.shift().expected,0);
+  // A concurrent edit triggers one new read, never a repeated write.
+  level=3;
+  await card.request(9);
+  assert.equal(level,3);
+  assert.equal(card.select.value,"3");
+  assert.equal(calls.length,2);
+  assert.deepEqual(calls.splice(0)[1],read);
+  conn.fire("disconnected");
+  await card.request(4);
+  assert.deepEqual(calls,[]);
+  conn.fire("ready");
+  await Promise.resolve();
+  assert.deepEqual(calls.splice(0),[read]);
+  let finish;
+  card.hass = {...ha, callWS:()=>new Promise(resolve=>{finish=resolve;})};
+  const pending = card.request(5);
+  card.hass = {...ha,user:member};
+  finish({level:5,revision});
+  await pending;
+  assert.equal(card.hidden,true);
+  assert.equal(card.level,null);
+  assert.doesNotMatch(card.$("span").textContent, /Луна/);
+
+  const event = {model,camera,name:"Луна",time:"29.12 12:34:56",label:"<b>Звук</b>"};
+  events = [event,{...event,camera:"camera.replaced"},{...event,model:"VRC400"}];
+  log.$("#open").onclick();
+  await Promise.resolve();
+  assert.deepEqual(calls.splice(0),[{type:"ramili_talk/event_log"}]);
+  assert.equal(log.$("ul").children.length,1);
+  assert.equal(log.$("ul").children[0].children[1].textContent,event.label);
+  events = Array(60).fill(event);
+  await log.request();
+  assert.equal(log.$("ul").children.length,50);
+  log.$("#close").onclick();
+  assert.equal(log.$("ul").children.length,0);
+  log.setConfig({});
+  log.hass = {...ha,language:"en",callWS:()=>new Promise(resolve=>{finish=resolve;})};
+  assert.equal(log.$("span").textContent,"Event log");
+  log.$("#open").onclick();
+  log.hass = {...ha,user:member};
+  finish({events});
+  await Promise.resolve();
+  assert.equal(log.dialog.open,false);
+  assert.equal(log.$("ul").children.length,0);
+  for (const control of [card,log]) {
+    control.isConnected = false;
+    control.disconnectedCallback();
+  }
+  assert.equal(conn.listeners.ready.length,0);
+}
 async function testPtz([bar, overlay], [second]) {
   const ws = [], services = [];
   const ha = {
@@ -327,6 +469,7 @@ async function testPtz([bar, overlay], [second]) {
   }
   await testPtz(ptzCards(automatic[0]), ptzCards(automatic[2]));
   await testDynamicCards();
+  await testAdminCards();
 
   const original = {ptz_script:"script.pad0", ptz_script_2:"script.pad2"};
   let rendered = await render(original);

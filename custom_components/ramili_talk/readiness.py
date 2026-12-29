@@ -3,7 +3,7 @@
 from homeassistant.helpers import entity_registry as er
 
 from .camera_slots import slot_label
-from .recipients import OFF, mobile
+from .recipients import OFF, camera_name, mobile
 from .settings import DOMAIN, form_values
 
 
@@ -46,7 +46,11 @@ def readiness(hass, entry):
             if not pair:
                 hints.append(translate("Для рации откройте «Рация и колыбельные» и отсканируйте QR-код в Smart Life.",
                                        "For talkback, open Talkback and lullabies and scan the QR code in Smart Life."))
-        rows.append(f"**{slot_label(slot)}**  \n" + " · ".join(line))
+        name = camera_name(entry.options, slot)
+        title = slot_label(slot)
+        if name not in (title, slot, slot.replace("_", " ", 1)):
+            title = f"{name} · {title}"
+        rows.append(f"**{title}**  \n" + " · ".join(line))
 
     phones = entry.options.get("phones", [])
     mode = getattr(getattr(manager, "notification_mode", None), "current_option", None)

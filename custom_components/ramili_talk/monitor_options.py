@@ -16,8 +16,9 @@ from .camera_slots import model_for, slot_label, valid_slot
 # The defaults below are suggestions only. Every new feature starts disabled.
 _STATUS = {
     "onvif": False, "tuya": False, "seconds": (15, 1800, 120, "s"),
-    "frozen": False, "snapshots": False, "actions": False,
+    "frozen": False,
 }
+_ATTACHMENTS = {"snapshots": False, "actions": False}
 _CLIMATE = {
     "temperature": False, "temperature_source": "temperature",
     "temperature_min": (-40, 60, 18, "°C"), "temperature_max": (-40, 60, 26, "°C"),
@@ -96,8 +97,15 @@ class MonitorOptionsMixin:
 
     _monitor_slot = None
 
-    @_navigable(action="next")
+    @_navigable(action="next", back=None)
     async def async_step_monitor(self, user_input=None):
+        return await self._choose_camera("monitor", user_input)
+
+    @_navigable(action="next")
+    async def async_step_attachments(self, user_input=None):
+        return await self._choose_camera("attachments", user_input)
+
+    async def _choose_camera(self, step_id, user_input):
         cameras = self.config_entry.data["cameras"]
         names = self.config_entry.options.get("camera_names", {})
         choices = []
@@ -110,14 +118,16 @@ class MonitorOptionsMixin:
                 choices.append({"value": slot, "label": label})
         if not choices:
             return self.async_abort(reason="no_cameras")
-        if user_input is not None:
-            slot = user_input.get("slot")
+        if user_input is not None or len(choices) == 1:
+            slot = choices[0]["value"] if user_input is None else user_input.get("slot")
             if not valid_slot(slot) or slot not in cameras:
                 return self.async_abort(reason="changed")
             self._monitor_slot = slot
+            if step_id == "attachments":
+                return await self.async_step_monitor_attachments()
             return await self.async_step_monitor_setup()
         return self.async_show_form(
-            step_id="monitor", data_schema=vol.Schema({
+            step_id=step_id, data_schema=vol.Schema({
                 vol.Required("slot", default=self._monitor_slot or choices[0]["value"]):
                     SelectSelector(SelectSelectorConfig(options=choices, mode=SelectSelectorMode.DROPDOWN))
             }),
@@ -137,10 +147,22 @@ class MonitorOptionsMixin:
         return self._monitor_menu()
 
     def _monitor_menu(self, status=""):
+        options = ["monitor_status", "monitor_climate", "monitor_timers"]
+        if len(self.config_entry.data["cameras"]) > 1:
+            options.append("monitor")
         return self.async_show_menu(
             step_id="monitor_setup", description_placeholders={**self._monitor_label(), "status": status},
-            menu_options=["monitor_status", "monitor_climate", "monitor_timers", "monitor", "init"],
+            menu_options=[*options, "init"],
         )
+
+    async def async_step_previous_attachment(self, user_input=None):
+        if len(self.config_entry.data["cameras"]) == 1:
+            return await self.async_step_notifications()
+        return await self.async_step_attachments()
+
+    @_navigable(back="previous_attachment")
+    async def async_step_monitor_attachments(self, user_input=None):
+        return self._monitor_page("attachments", _ATTACHMENTS, user_input)
 
     @_navigable(back="monitor_setup", saved="monitor_setup")
     async def async_step_monitor_status(self, user_input=None):
@@ -174,14 +196,18 @@ class MonitorOptionsMixin:
         previous = dict(options.get(slot, {}))
         if previous.get("binding") != record:
             previous = {"binding": dict(record)}
+        # Delivery options and health checks share the same stored status map.
+        # Save only the displayed fields so either page can be edited independently.
+        stored = "status" if group == "attachments" else group
+        current = previous.get(stored, {})
         errors = {}
         if user_input is not None:
             page, errors = _validate(fields, user_input, registry, self.hass.states)
             if not errors:
-                previous[group] = page
+                previous[stored] = {k: v for k, v in current.items() if k not in fields} | page
                 options[slot] = previous
                 return self._update(monitor=options)
-        schema, values = _schema(fields, previous.get(group, {}), registry)
+        schema, values = _schema(fields, current, registry)
         values = user_input if user_input is not None else values
         if group == "climate":
             groups, suggested = {}, {}
