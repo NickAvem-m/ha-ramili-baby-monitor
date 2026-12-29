@@ -1,10 +1,116 @@
 (() => {
   const TAG = "ramili-talk";
   if (customElements.get(TAG)) return;
+  const language = hass => /^ru(?:-|$)/i.test(hass?.language || hass?.locale?.language || hass?.config?.language || "") ? "ru" : "en";
+  const appLanguage = () => language(document.querySelector("home-assistant")?.hass);
+  const labels = {
+    title: ["Ramili · Talk", "Ramili · Рация"],
+    description: ["Talk, measure latency and play lullabies on an RV100 or VRC400.", "Рация, проверка задержки и колыбельные для выбранной видеоняни RV100 или VRC400."],
+    camera: ["Camera", "Камера"],
+    chooseCamera: ["Select a VRC400 or RV100.", "Выберите VRC400 или RV100."],
+    talkTitle: ["Talk", "Рация"],
+    talkMusic: ["Talk and lullabies", "Рация и колыбельные"],
+    speak: ["Talk", "Говорить"],
+    stop: ["Stop", "Стоп"],
+    busy: ["Busy", "Занято"],
+    ending: ["Ending", "Завершаю"],
+    refresh: ["Refresh", "Обновить"],
+    retry: ["Retry", "Повторить"],
+    cancel: ["Cancel", "Отмена"],
+    speakNow: ["Speak now", "Говорите"],
+    connecting: ["Connecting…", "Связь…"],
+    settings: ["Audio settings", "Параметры звука"],
+    duration: ["Packet duration", "Длительность пакета"],
+    defaultPacket: ["20 ms · default", "20 мс · стандарт"],
+    packet30: ["30 ms", "30 мс"],
+    packet10: ["10 ms", "10 мс"],
+    testInfo: ["Hold your phone close to the camera. The camera speaker will play two short beeps. The phone microphone is used only to measure latency.", "Поднесите телефон к камере. Динамик камеры издаст два коротких сигнала. Микрофон телефона используется только для замера."],
+    measure: ["Measure latency", "Измерить задержку"],
+    region: ["Smart Life region", "Регион Smart Life"],
+    eu: ["Europe · EU", "Европа · EU"],
+    we: ["Europe · WE", "Европа · WE"],
+    qrAlt: ["Smart Life sign-in QR code", "QR-код входа в Smart Life"],
+    lullaby: ["Lullaby", "Колыбельная"],
+    speaker: ["Speaker", "Динамик"],
+    play: ["Play", "Включить"],
+    stopMusic: ["Stop", "Выключить"],
+    melody: ["Melody", "Мелодия"],
+    mode: ["Mode", "Режим"],
+    volume: ["Volume", "Громкость"],
+    playing: ["Playing", "Играет"],
+    lullabyPlaying: ["Lullaby playing", "Играет колыбельная"],
+    unavailable: ["Unavailable", "Недоступно"],
+    notConfirmed: ["The camera did not confirm the change.", "Камера не подтвердила изменение."],
+    settingsChanged: ["Settings changed. Check the selected camera.", "Настройки изменились. Проверьте выбранную камеру."],
+    settingFailed: ["Could not change the setting. Try again.", "Не удалось изменить настройку. Попробуйте ещё раз."],
+    offline: ["Lost connection to Home Assistant.", "Связь с Home Assistant потеряна."],
+    checking: ["Checking status…", "Проверяю состояние…"],
+    checkingAccess: ["Checking camera access…", "Проверяю доступ к камере…"],
+    unavailableCamera: ["Camera unavailable. Refresh the dashboard and check your Ramili Baby Monitor settings and Home Assistant permissions.", "Камера недоступна. Обновите панель и проверьте настройки «Видеоняни Ramili» и права в Home Assistant."],
+    localTalk: ["Talk is active on this device.", "Рация активна на этом устройстве."],
+    anotherCamera: ["Another baby monitor is in use.", "Используется другая видеоняня."],
+    restoring: ["The camera is returning to normal operation…", "Камера возвращается в обычный режим…"],
+    talkBusy: ["Talk is in use. Tap Refresh when the conversation ends.", "Рация уже используется. После разговора нажмите «Обновить»."],
+    instructions: ["Tap Talk and wait for the connection. Tap Stop to finish. Talk sessions last up to 25 seconds. Sensor updates may pause during the call.", "Нажмите «Говорить» и дождитесь подключения. «Стоп» завершит разговор. Лимит 25 секунд. Датчики могут временно не обновляться."],
+    setup: ["Set up talk", "Настройте рацию"],
+    setupHint: ["Open the Talk card and link the selected cameras to Smart Life.", "Откройте карточку «Рация» и свяжите выбранные камеры со Smart Life."],
+    link: ["Link to Smart Life", "Связать со Smart Life"],
+    linkHint: ["Choose the region of your Smart Life account and request a QR code for the selected cameras.", "Выберите регион аккаунта Smart Life и запросите QR-код для выбранных камер."],
+    askAdmin: ["Ask an administrator to link the selected cameras to Smart Life.", "Попросите администратора связать выбранные камеры со Smart Life."],
+    talkOffline: ["Talk unavailable. Check your connection to Home Assistant.", "Рация недоступна. Проверьте подключение к Home Assistant."],
+    requestQR: ["Requesting a QR code from Tuya…", "Запрашиваю QR-код у Tuya…"],
+    linkFailed: ["Could not link the cameras. Check the Smart Life region.", "Не удалось связать камеры. Проверьте регион Smart Life."],
+    expired: ["Sign-in timed out. Request a new QR code.", "Время входа истекло. Запросите новый QR-код."],
+    scanQR: ["In Smart Life, tap + → Scan and confirm sign-in. HA saves the connection settings for the selected cameras. The Smart Life session lasts only during setup.", "В Smart Life нажмите «+» → «Сканировать» и подтвердите вход. HA сохранит параметры связи выбранных камер. Сеанс Smart Life хранится только во время настройки."],
+    accessChanged: ["The camera or your permissions changed. Reopen the card.", "Камера или права изменились. Откройте карточку заново."],
+    https: ["Open Home Assistant over HTTPS to use the microphone.", "Для доступа к микрофону откройте Home Assistant по HTTPS."],
+    micAccessFailed: ["Could not access the microphone.", "Не удалось получить доступ к микрофону."],
+    micAccess: ["Requesting microphone access…", "Запрашиваю доступ к микрофону…"],
+    micUnavailable: ["Microphone unavailable.", "Микрофон недоступен."],
+    micOff: ["Microphone disconnected.", "Микрофон отключён."],
+    cameraTimeout: ["The connection to the camera timed out.", "Истекло время подключения к камере."],
+    connectingCamera: ["Connecting to the camera…", "Соединяюсь с камерой…"],
+    retryCamera: ["Reconnecting to the camera…", "Повторяю соединение с камерой…"],
+    directFailed: ["No direct connection. Check that your phone is on your home Wi-Fi.", "Нет прямой связи. Убедитесь, что телефон подключён к домашнему Wi-Fi."],
+    waitForCall: ["Talk is in use. Wait for the call to end.", "Рация занята. Дождитесь окончания разговора."],
+    micFailed: ["The microphone did not start transmitting.", "Микрофон не начал передачу."],
+    speakerFailed: ["Could not activate the camera speaker.", "Не удалось включить динамик камеры."],
+    noAnswer: ["The camera is not responding.", "Камера не отвечает."],
+    cameraClosed: ["The camera closed the connection.", "Камера завершила соединение."],
+    callTimeout: ["The camera did not answer the call.", "Камера не ответила на приглашение."],
+    authFailed: ["The camera rejected the credentials.", "Камера отклонила авторизацию."],
+    linkFirst: ["Link to Smart Life first.", "Требуется привязка Smart Life."],
+    micPermission: ["Allow microphone access in the app and browser.", "Разрешите доступ к микрофону в приложении и браузере."],
+    codecs: ["The browser lacks the required H.264 or PCMU codec.", "Браузер не поддерживает необходимые кодеки H.264 и PCMU."],
+    connectionFailed: ["Could not connect to the camera. Check your home network.", "Не удалось соединиться с камерой. Проверьте домашнюю сеть."],
+    disconnected: ["Lost connection to the camera.", "Связь с камерой прервана."],
+    checkingAudio: ["Checking audio transmission…", "Проверяю передачу звука…"],
+    measuring: ["Measuring latency. Hold your phone close to the camera speaker.", "Измеряю задержку. Держите телефон у динамика камеры."],
+    testFailed: ["Could not detect both beeps. Move your phone closer and try again.", "Не удалось уверенно распознать оба сигнала. Поднесите телефон ближе и повторите."],
+    live: ["Speak now. You have up to 25 seconds.", "Говорите. Передача до 25 секунд."],
+    lastSample: ["Last measurement", "Последний замер"],
+    fallback: ["Fallback mode", "Запасной режим"],
+    audioOnly: ["Audio only", "Только звук"],
+    packet: ["packet ≈", "пакет ≈"],
+    queue: ["send queue", "очередь отправки"],
+    rtt: ["network (RTT)", "сеть (RTT)"],
+    jitter: ["camera jitter", "джиттер у камеры"],
+    ms: ["ms", "мс"]
+  };
+  const text = (key, lang) => labels[key][lang === "ru" ? 1 : 0];
+
+  // Tuya Local requires the original option value, including case, on write.
+  const profileLabels = [
+    ["Рапунцель", "Rapunzel"], ["Спокойных Снов", "Sweet dreams"], ["Белый шум", "White noise"],
+    ["По кругу", "Repeat all"], ["Повтор одной", "Repeat one"], ["Вперемешку", "Shuffle"]
+  ];
+  const profileLabel = (value, lang) =>
+    profileLabels.find(pair => pair.includes(value))?.[lang === "ru" ? 0 : 1] ?? value;
+
   const validSlot = slot => typeof slot === "string" &&
     /^(RV100|VRC400)(?:_(?:[2-9]|[1-9][0-9]+))?$/.test(slot);
-  const modelLabel = (slot, name) => typeof name === "string" && name.trim() && name !== slot
-    ? name.trim() : slot.replace("_", " №");
+  const modelLabel = (slot, name, lang) => typeof name === "string" && name.trim() && name !== slot
+    ? name.trim() : slot.replace("_", lang === "ru" ? " №" : " #");
   const domains = { play: "switch", melody: "select", mode: "select", volume: "number" };
 
   // Only HA knows which models and controls the current user can access.
@@ -74,12 +180,18 @@
     const packet = (outgoing.bytesSent - previous.bytesSent) / count / 8;
     const queue = 1000 * (outgoing.totalPacketSendDelay - previous.totalPacketSendDelay) / count;
     const rtt = 1000 * pair?.currentRoundTripTime;
-    const values = [call.withVideo ? "Запасной режим" : "Только звук"];
+    // Keep numbers only so changing the UI language never restarts a call.
     const remote = stats.get(outgoing.remoteId);
-    if (Number.isFinite(packet)) values.push("пакет ≈ " + Math.round(packet) + " мс");
-    if (Number.isFinite(queue)) values.push("очередь отправки " + Math.round(queue) + " мс");
-    if (Number.isFinite(rtt)) values.push("сеть (RTT) " + Math.round(rtt) + " мс");
-    if (Number.isFinite(remote?.jitter)) values.push("джиттер у камеры " + Math.round(remote.jitter * 1000) + " мс");
+    return { withVideo: call.withVideo, packet, queue, rtt, jitter: remote?.jitter * 1000 };
+  }
+
+  function formatStats(stats, lang) {
+    const values = [text(stats.withVideo ? "fallback" : "audioOnly", lang)];
+    for (const key of ["packet", "queue", "rtt", "jitter"]) {
+      if (Number.isFinite(stats[key])) {
+        values.push(text(key, lang) + " " + Math.round(stats[key]) + " " + text("ms", lang));
+      }
+    }
     return values.join(" · ");
   }
 
@@ -365,50 +477,49 @@
         <ha-card>
           <button type="button" id="expand" aria-controls="panel" aria-expanded="false">
             <span class="badge"><ha-icon icon="mdi:microphone-outline" aria-hidden="true"></ha-icon></span>
-            <span class="caption"><span id="heading">Рация</span><small id="playing" hidden></small></span>
+            <span class="caption"><span id="heading"></span><small id="playing" hidden></small></span>
             <ha-icon id="arrow" icon="mdi:chevron-down" aria-hidden="true"></ha-icon>
           </button>
           <div id="panel" hidden>
             <div class="section">
               <div class="row">
-                <strong><ha-icon icon="mdi:radio-handheld"></ha-icon>Рация</strong>
-                <button id="talk" type="button" disabled>Говорить</button>
+                <strong><ha-icon icon="mdi:radio-handheld"></ha-icon><span data-i18n="talkTitle"></span></strong>
+                <button id="talk" type="button" disabled></button>
               </div>
               <div id="status" role="status" aria-live="polite"></div>
               <details hidden>
-                <summary>Параметры звука</summary>
-                <label>Длительность пакета
+                <summary data-i18n="settings"></summary>
+                <label><span data-i18n="duration"></span>
                   <select id="packet">
-                    <option value="20">20 мс · стандарт</option>
-                    <option value="30">30 мс</option>
-                    <option value="10">10 мс</option>
+                    <option value="20" data-i18n="defaultPacket"></option>
+                    <option value="30" data-i18n="packet30"></option>
+                    <option value="10" data-i18n="packet10"></option>
                   </select>
                 </label>
                 <div id="metrics" hidden></div>
                 <div id="check">
-                  Поднесите телефон к камере. Динамик камеры издаст два коротких сигнала.
-                  Микрофон телефона используется только для замера.
-                  <br><button id="measure" type="button" disabled>Измерить задержку</button>
+                  <span data-i18n="testInfo"></span>
+                  <br><button id="measure" type="button" disabled data-i18n="measure"></button>
                   <output id="delay" aria-live="polite"></output>
                 </div>
               </details>
-              <select id="region" hidden aria-label="Регион Smart Life">
-                <option value="eu">Европа · EU</option>
-                <option value="we">Европа · WE</option>
+              <select id="region" hidden>
+                <option value="eu" data-i18n="eu"></option>
+                <option value="we" data-i18n="we"></option>
               </select>
-              <img hidden alt="QR-код входа в Smart Life">
+              <img hidden alt="">
             </div>
             <div class="section" id="music" hidden>
               <div class="row">
-                <strong><ha-icon icon="mdi:music-note-outline"></ha-icon><span id="music-label">Колыбельная</span></strong>
+                <strong><ha-icon icon="mdi:music-note-outline"></ha-icon><span id="music-label"></span></strong>
                 <button id="play" type="button" aria-pressed="false" disabled>
-                  <ha-icon icon="mdi:play" aria-hidden="true"></ha-icon><span>Включить</span>
+                  <ha-icon icon="mdi:play" aria-hidden="true"></ha-icon><span></span>
                 </button>
               </div>
               <div id="sleep-timer" hidden></div>
-              <label>Мелодия<select id="melody" disabled></select></label>
-              <label>Режим<select id="mode" disabled></select></label>
-              <label class="volume">Громкость<input id="volume" type="range" min="1" max="10" step="1" disabled><output id="level" for="volume">—</output></label>
+              <label><span data-i18n="melody"></span><select id="melody" disabled></select></label>
+              <label><span data-i18n="mode"></span><select id="mode" disabled></select></label>
+              <label class="volume"><span data-i18n="volume"></span><input id="volume" type="range" min="1" max="10" step="1" disabled><output id="level" for="volume">—</output></label>
               <div id="music-error" role="alert" hidden></div>
             </div>
           </div>
@@ -482,9 +593,36 @@
       };
       this.hide = () => this.reset();
       this.visibility = () => document.hidden ? this.hide() : this.refresh();
-      this.offline = () => this.reset("Связь с Home Assistant потеряна.");
+      this.offline = () => this.reset("offline");
       this.refresh = () => this.readStatus();
       this.sync = event => { if (event.detail !== this) this.refresh(); };
+      this.localize(appLanguage());
+    }
+
+    t(key) { return text(key, this.language); }
+
+    localize(lang) {
+      this.language = lang;
+      for (const node of this.shadowRoot.querySelectorAll("[data-i18n]")) {
+        node.textContent = this.t(node.dataset.i18n);
+      }
+      this.region.setAttribute("aria-label", this.t("region"));
+      this.qr.alt = this.t("qrAlt");
+      if (!this.lastStatus) this.button.textContent = this.t("speak");
+      if (!this.metrics.hidden && this.lastStats) this.renderStats();
+      if (this.delayResult.textContent) this.renderDelay();
+    }
+
+    renderStats() {
+      this.metrics.textContent = this.t("lastSample") + " · " + formatStats(this.lastStats, this.language);
+    }
+
+    renderDelay() {
+      const result = this.lastDelay;
+      this.delayResult.textContent = !result ? this.t("testFailed")
+        : this.language === "ru"
+          ? "До микрофона телефона ≈ " + result.ms + " мс. Разница двух замеров " + result.spread + " мс."
+          : "Latency to phone microphone ≈ " + result.ms + " ms. The two measurements differed by " + result.spread + " ms.";
     }
 
     setExpanded(open) {
@@ -505,11 +643,13 @@
     updateChoices(select, entity, blocked) {
       const options = entity?.attributes?.options || [];
       const available = options.includes(entity?.state);
-      const labels = available ? options : ["Недоступно"];
-      if (select.options.length !== labels.length || labels.some((s, i) => select.options[i].value !== s)) {
-        select.replaceChildren(...labels.map(s => new Option(s, s)));
+      const values = available ? options : [""];
+      const label = value => available ? profileLabel(value, this.language) : this.t("unavailable");
+      if (select.options.length !== values.length || values.some((value, i) =>
+          select.options[i].value !== value || select.options[i].text !== label(value))) {
+        select.replaceChildren(...values.map(value => new Option(label(value), value)));
       }
-      const value = available ? entity.state : labels[0];
+      const value = available ? entity.state : "";
       if (select.value !== value) select.value = value;
       select.disabled = blocked || !available;
     }
@@ -517,10 +657,10 @@
     updateMusic() {
       const states = this._hass?.states || {};
       const lullaby = !!(this.ids.play || this.ids.melody || this.ids.mode);
-      const name = modelLabel(this.model || "Ramili", this.ids.name);
-      this.heading.textContent = name + (lullaby ? " · Рация и колыбельные" : " · Рация");
-      if (this.hasAttribute("compact")) this.setAttribute("aria-label", "Рация · " + name);
-      this.musicLabel.textContent = lullaby ? "Колыбельная" : "Динамик";
+      const name = modelLabel(this.model || "Ramili", this.ids.name, this.language);
+      this.heading.textContent = name + " · " + this.t(lullaby ? "talkMusic" : "talkTitle");
+      if (this.hasAttribute("compact")) this.setAttribute("aria-label", this.t("talkTitle") + " · " + name);
+      this.musicLabel.textContent = this.t(lullaby ? "lullaby" : "speaker");
       this.music.hidden = !(lullaby || this.ids.volume);
       this.play.hidden = !this.ids.play;
       if (!this.panel.hidden && !this.hasAttribute("compact") && this.ids.play &&
@@ -556,11 +696,11 @@
       this.play.disabled = blocked || !["on", "off"].includes(state) ||
         (!playing && this.timerCard?.configuring);
       this.play.setAttribute("aria-pressed", String(playing));
-      this.playLabel.textContent = playing ? "Выключить" : "Включить";
+      this.playLabel.textContent = this.t(playing ? "stopMusic" : "play");
       this.playIcon.setAttribute("icon", playing ? "mdi:stop" : "mdi:play");
       this.playing.hidden = !playing;
       this.playing.textContent = playing && melody?.attributes?.options?.includes(melody.state)
-        ? "Играет · " + melody.state : "Играет колыбельная";
+        ? this.t("playing") + " · " + profileLabel(melody.state, this.language) : this.t("lullabyPlaying");
       this.updateChoices(this.melody, melody, blocked);
       this.updateChoices(this.mode, states[this.ids.mode], blocked);
       const volume = states[this.ids.volume];
@@ -604,25 +744,26 @@
         if (this.pending !== request) return;
         clearTimeout(request.timer);
         this.pending = null;
-        this.musicError.textContent = message;
+        this.musicError.dataset.i18n = message;
+        this.musicError.textContent = this.t(message);
         this.musicError.hidden = false;
         this.updateMusic();
       };
-      request.timer = setTimeout(() => failed("Камера не подтвердила изменение."), 8000);
+      request.timer = setTimeout(() => failed("notConfirmed"), 8000);
       this.updateMusic();
       try {
         const ids = (await targets(this._hass))[this.model];
         if (this.pending !== request) return;
         if (!this.allowed(ids) || id !== ids[control] || ids.camera !== this.ids.camera ||
             this.panel.hidden || document.hidden || localCall || this.busy || this.pairing) {
-          failed("Настройки изменились. Проверьте выбранную камеру.");
+          failed("settingsChanged");
           this.refresh();
           return;
         }
         await this._hass.callService(domain, service, data, { entity_id: id });
         this.updateMusic();
       } catch {
-        failed("Не удалось изменить настройку. Попробуйте ещё раз.");
+        failed("settingFailed");
       }
     }
 
@@ -640,7 +781,7 @@
     }
 
     setConfig(config) {
-      if (!validSlot(config.model)) throw Error("Выберите VRC400 или RV100.");
+      if (!validSlot(config.model)) throw Error(this.t("chooseCamera"));
       if (this.model === config.model && this.configPacket === config.packet_ms && this.expectedCamera === config.camera) return;
       this.reset();
       this.model = config.model;
@@ -670,6 +811,9 @@
     set hass(hass) {
       const previous = this._hass;
       this._hass = hass;
+      const lang = language(hass);
+      const languageChanged = this.language !== lang;
+      if (languageChanged) this.localize(lang);
       const userChanged = this.userId !== hass?.user?.id || this.admin !== hass?.user?.is_admin;
       this.userId = hass?.user?.id;
       this.admin = hass?.user?.is_admin;
@@ -677,7 +821,9 @@
         this.reset();
         this.listen();
         this.refresh();
-      } else if (Object.keys(domains).some(key => {
+      } else if (languageChanged && this.lastStatus) {
+        this.show(...this.lastStatus);
+      } else if (languageChanged || Object.keys(domains).some(key => {
         const id = this.ids[key];
         return id && previous?.states?.[id] !== hass?.states?.[id];
       })) {
@@ -733,7 +879,11 @@
       window.dispatchEvent(new CustomEvent(changed, { detail: this }));
     }
 
-    show(label, message, enabled = true) {
+    show(action, status, enabled = true) {
+      this.lastStatus = [action, status, enabled];
+      const label = this.t(action);
+      const message = typeof status === "string" ? this.t(status)
+        : status.language === this.language ? status.message : this.t("linkFailed");
       const active = this.sameCall();
       this.button.disabled = !enabled;
       this.button.classList.toggle("stop", Boolean(active));
@@ -744,8 +894,8 @@
         this.button.replaceChildren(icon);
         this.button.setAttribute("aria-label", label);
         this.button.title = label + " · " + message;
-        this.status.textContent = active ? (localCall.call?.live ? "Говорите" : "Связь…")
-          : label === "Говорить" && enabled ? "" : label;
+        this.status.textContent = active ? this.t(localCall.call?.live ? "speakNow" : "connecting")
+          : action === "speak" && enabled ? "" : label;
       } else {
         this.button.textContent = label;
         this.status.textContent = message;
@@ -762,20 +912,20 @@
       if (!this.isConnected || !this.model || !this._hass || document.hidden || this.call || this.pairing) return;
       const revision = ++this.revision;
       this.paired = undefined;
-      this.show("Говорить", "Проверяю доступ к камере…", false);
+      this.show("speak", "checkingAccess", false);
       try {
         const ids = (await targets(this._hass))[this.model];
         if (this.revision !== revision) return;
         if (!this.allowed(ids)) {
-          this.reset("Камера недоступна. Обновите панель и проверьте настройки «Видеоняни Ramili» и права в Home Assistant.");
+          this.reset("unavailableCamera");
           return;
         }
         this.ids = ids;
         if (localCall) {
           if (this.sameCall()) {
-            this.show("Стоп", "Рация активна на этом устройстве.");
+            this.show("stop", "localTalk");
           } else {
-            this.show("Занято", "Используется другая видеоняня.", false);
+            this.show("busy", "anotherCamera", false);
           }
           return;
         }
@@ -787,7 +937,7 @@
         for (const delay of [500, 1000, 1800]) {
           if (!info.busy || performance.now() >= recoveringUntil) break;
           this.busy = true;
-          this.show("Завершаю", "Камера возвращается в обычный режим…", false);
+          this.show("ending", "restoring", false);
           await wait(delay);
           if (this.revision !== revision) return;
           info = await getStatus();
@@ -796,19 +946,19 @@
         this.paired = info.paired === true;
         this.busy = !!info.busy;
         if (info.busy) {
-          this.show("Обновить", "Рация уже используется. После разговора нажмите «Обновить».");
+          this.show("refresh", "talkBusy");
         } else if (this.paired) {
-          this.show("Говорить", "Нажмите «Говорить» и дождитесь подключения. «Стоп» завершит разговор. Лимит 25 секунд. Датчики могут временно не обновляться.");
+          this.show("speak", "instructions");
         } else if (this.hasAttribute("compact")) {
-          this.show("Настройте рацию", "Откройте карточку «Рация» и свяжите выбранные камеры со Smart Life.", false);
+          this.show("setup", "setupHint", false);
           this.region.hidden = true;
         } else if (this._hass.user?.is_admin) {
-          this.show("Связать со Smart Life", "Выберите регион аккаунта Smart Life и запросите QR-код для выбранных камер.");
+          this.show("link", "linkHint");
         } else {
-          this.show("Говорить", "Попросите администратора связать выбранные камеры со Smart Life.", false);
+          this.show("speak", "askAdmin", false);
         }
       } catch {
-        if (this.revision === revision) this.reset("Рация недоступна. Проверьте подключение к Home Assistant.");
+        if (this.revision === revision) this.reset("talkOffline");
       }
     }
 
@@ -817,18 +967,19 @@
           localCall || !this.allowed(this.ids) || document.hidden || this.panel.hidden || !this.isConnected) return;
       const revision = ++this.revision;
       this.pairing = this._hass;
-      this.show("Отмена", "Запрашиваю QR-код у Tuya…");
-      const fail = error => {
+      this.show("cancel", "requestQR");
+      const fail = (error, language) => {
         if (revision !== this.revision) return;
         this.stop(error?.code === "pairing_failed" && error.message
-          ? error.message : "Не удалось связать камеры. Проверьте регион Smart Life.");
+          ? { message: error.message, language } : "linkFailed");
       };
-      const atEnd = () => this.stop("Время входа истекло. Запросите новый QR-код.");
+      const atEnd = () => this.stop("expired");
       this.limit = setTimeout(atEnd, 95000);
       const poll = async () => {
         if (revision !== this.revision) return;
+        const lang = this.language;
         try {
-          const result = await this._hass.callWS({ type: "ramili_talk/poll" });
+          const result = await this._hass.callWS({ type: "ramili_talk/poll", language: lang });
           if (revision !== this.revision) return;
           if (!result.paired) {
             this.pollTimer = setTimeout(poll, 2000);
@@ -838,18 +989,19 @@
           this.stop();
           this.notifyOthers();
         } catch (error) {
-          fail(error);
+          fail(error, lang);
         }
       };
+      const lang = this.language;
       try {
-        const result = await this._hass.callWS({ type: "ramili_talk/qr", region: this.region.value });
+        const result = await this._hass.callWS({ type: "ramili_talk/qr", region: this.region.value, language: lang });
         if (revision !== this.revision) return;
         this.qr.src = "data:image/png;base64," + result.image;
         this.qr.hidden = false;
-        this.show("Отмена", "В Smart Life нажмите «+» → «Сканировать» и подтвердите вход. HA сохранит параметры связи выбранных камер. Сеанс Smart Life хранится только во время настройки.");
+        this.show("cancel", "scanQR");
         this.pollTimer = setTimeout(poll, 2000);
       } catch (error) {
-        fail(error);
+        fail(error, lang);
       }
     }
 
@@ -859,7 +1011,7 @@
       if (this.call !== call) return false;
       if (!this.isConnected || document.hidden || this.panel.hidden || !this.allowed(current) ||
           current.camera !== call.camera) {
-        this.reset("Камера или права изменились. Откройте карточку заново.");
+        this.reset("accessChanged");
         return false;
       }
       return true;
@@ -871,7 +1023,7 @@
           localCall || this.call || this.pairing || this.busy || !this.paired || !this.allowed(this.ids) ||
           this.panel.hidden || document.hidden || !this.isConnected) return;
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-        this.stop("Для доступа к микрофону откройте Home Assistant по HTTPS.");
+        this.stop("https");
         return;
       }
       ++this.revision;
@@ -879,11 +1031,11 @@
       localCall = this;
       this.notifyOthers();
       this.metrics.hidden = true;
-      this.show("Стоп", "Проверяю доступ к камере…");
-      this.limit = setTimeout(() => this.stop("Не удалось получить доступ к микрофону."), 15000);
+      this.show("stop", "checkingAccess");
+      this.limit = setTimeout(() => this.stop("micAccessFailed"), 15000);
       try {
         if (!await this.confirmTarget(call)) return;
-        this.show("Стоп", "Запрашиваю доступ к микрофону…");
+        this.show("stop", "micAccess");
         if (test) {
           this.delayResult.textContent = "";
           call.test = createDelayTest();
@@ -900,22 +1052,22 @@
         const micTrack = microphone.getAudioTracks()[0];
         if (this.call !== call || !track || !micTrack || document.hidden) {
           stopTracks(microphone);
-          if (this.call === call) this.stop("Микрофон недоступен.");
+          if (this.call === call) this.stop("micUnavailable");
           return;
         }
         clearTimeout(this.limit);
         call.microphone = microphone;
         call.stream = stream;
-        track.onended = () => { if (this.call === call) this.stop("Микрофон отключён."); };
+        track.onended = () => { if (this.call === call) this.stop("micOff"); };
         micTrack.onended = track.onended;
-        this.limit = setTimeout(() => this.stop("Истекло время подключения к камере."), 32000);
-        this.show("Стоп", "Соединяюсь с камерой…");
+        this.limit = setTimeout(() => this.stop("cameraTimeout"), 32000);
+        this.show("stop", "connectingCamera");
         try {
           await this.connect(call, track, false);
         } catch (error) {
           if (this.call !== call) return;
           if (call.opening || !again.has(error.code)) throw error;
-          this.show("Стоп", "Повторяю соединение с камерой…");
+          this.show("stop", "retryCamera");
           await this.releasePeer(call);
           for (const delay of [350, 400, 600, 800]) {
             if (this.call !== call) return;
@@ -934,19 +1086,19 @@
       } catch (error) {
         if (this.call !== call) return;
         const messages = {
-          direct: "Нет прямой связи. Убедитесь, что телефон подключён к домашнему Wi-Fi.",
-          busy: "Рация занята. Дождитесь окончания разговора.",
-          mic: "Микрофон не начал передачу.",
-          speaker: "Не удалось включить динамик камеры.",
-          camera_offline: "Камера не отвечает.",
-          camera_closed: "Камера завершила соединение.",
-          timeout: "Камера не ответила на приглашение.",
-          authentication: "Камера отклонила авторизацию.",
-          pair_first: "Требуется привязка Smart Life."
+          direct: "directFailed",
+          busy: "waitForCall",
+          mic: "micFailed",
+          speaker: "speakerFailed",
+          camera_offline: "noAnswer",
+          camera_closed: "cameraClosed",
+          timeout: "callTimeout",
+          authentication: "authFailed",
+          pair_first: "linkFirst"
         };
-        const status = error.name === "NotAllowedError" ? "Разрешите доступ к микрофону в приложении и браузере."
-          : error.message === "codec" ? "Браузер не поддерживает необходимые кодеки H.264 и PCMU."
-          : messages[error.code] || "Не удалось соединиться с камерой. Проверьте домашнюю сеть.";
+        const status = error.name === "NotAllowedError" ? "micPermission"
+          : error.message === "codec" ? "codecs"
+          : Object.hasOwn(messages, error.code) ? messages[error.code] : "connectionFailed";
         this.stop(status);
       }
     }
@@ -996,7 +1148,7 @@
         if (this.call !== call || call.pc !== pc) return;
         const states = [pc.connectionState, pc.iceConnectionState];
         if (states.some(state => failed.includes(state) || state === "disconnected")) {
-          this.stop("Связь с камерой прервана.");
+          this.stop("disconnected");
         }
       };
       pc.onconnectionstatechange = pc.oniceconnectionstatechange = monitor;
@@ -1011,7 +1163,7 @@
       track.enabled = true;
       clearTimeout(this.limit);
       this.limit = setTimeout(() => this.stop(), 25000);
-      this.show("Стоп", "Проверяю передачу звука…");
+      this.show("stop", "checkingAudio");
       for (let sample = 0; sample < 10; sample++) {
         await wait(sample ? 100 : 60);
         if (this.call !== call) return;
@@ -1022,15 +1174,14 @@
           call.warmup = setTimeout(() => this.measure(call, pc), 350);
           call.sampleTimer = setInterval(() => this.measure(call, pc), 1000);
           if (call.test) {
-            this.show("Стоп", "Измеряю задержку. Держите телефон у динамика камеры.");
+            this.show("stop", "measuring");
             const result = await call.test.run(call.microphone);
             if (this.call !== call) return;
-            this.delayResult.textContent = result
-              ? "До микрофона телефона ≈ " + result.ms + " мс. Разница двух замеров " + result.spread + " мс."
-              : "Не удалось уверенно распознать оба сигнала. Поднесите телефон ближе и повторите.";
+            this.lastDelay = result;
+            this.renderDelay();
             this.stop();
           } else {
-            this.show("Стоп", "Говорите. Передача до 25 секунд.");
+            this.show("stop", "live");
           }
           return;
         }
@@ -1067,7 +1218,8 @@
       try {
         const metrics = audioStats(await pc.getStats(), call);
         if (metrics && this.call === call && call.pc === pc) {
-          this.metrics.textContent = "Последний замер · " + metrics;
+          this.lastStats = metrics;
+          this.renderStats();
           this.metrics.hidden = false;
         }
         return metrics;
@@ -1123,7 +1275,7 @@
       this.releasePeer(call);
       const retry = !!(call && error && this.paired && this._hass?.connection?.connected !== false);
       if (!retry) this.paired = undefined;
-      this.show(error ? (retry ? "Повторить" : "Обновить") : "Говорить", error || "Проверяю состояние…", !!error);
+      this.show(error ? (retry ? "retry" : "refresh") : "speak", error || "checking", !!error);
       if (refresh && !error && this.isConnected && !document.hidden) this.refresh();
     }
   }
@@ -1133,11 +1285,18 @@
       if (!this.select) return;
       const keys = new Set(this.keys || []);
       if (validSlot(this.config?.model)) keys.add(this.config.model);
-      this.select.replaceChildren(...[...keys].map(slot => new Option(modelLabel(slot, this.rows?.[slot]?.name), slot)));
+      this.querySelector("span").textContent = text("camera", this.language ?? appLanguage());
+      this.select.replaceChildren(...[...keys].map(slot => new Option(modelLabel(slot, this.rows?.[slot]?.name, this.language), slot)));
       this.select.value = this.config.model;
     }
     set hass(ha) {
-      if (this.conn === ha?.connection && this.user === ha?.user?.id) return;
+      const lang = language(ha);
+      const changed = this.language !== lang;
+      this.language = lang;
+      if (this.conn === ha?.connection && this.user === ha?.user?.id) {
+        if (changed) this.paint();
+        return;
+      }
       this.conn = ha?.connection;
       this.user = ha?.user?.id;
       this.keys = [];
@@ -1154,7 +1313,7 @@
     setConfig(config) {
       this.config = config;
       if (!this.select) {
-        this.innerHTML = '<label>Камера <select></select></label>';
+        this.innerHTML = '<label><span></span> <select></select></label>';
         this.select = this.querySelector("select");
         this.paint();
         this.select.onchange = () => this.dispatchEvent(new CustomEvent("config-changed", {
@@ -1170,8 +1329,8 @@
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: TAG,
-    name: "Ramili · Рация",
-    description: "Рация, проверка задержки и колыбельные для выбранной видеоняни RV100 или VRC400."
+    get name() { return text("title", appLanguage()); },
+    get description() { return text("description", appLanguage()); }
   });
 
   // Only a slot key travels in a notification. Resolve the current camera under

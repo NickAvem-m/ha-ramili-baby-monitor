@@ -1213,8 +1213,8 @@
   }
 };
   const isSlot = key => typeof key === "string" && /^(?:RV100|VRC400)(?:_(?:[2-9]|[1-9]\d+))?$/.test(key);
-  const label = (model, name) => typeof name === "string" && name.trim() && name !== model
-    ? name.trim() : model.replace("_", " №");
+  const label = (model, name, en = false) => typeof name === "string" && name.trim() && name !== model
+    ? name.trim() : model.replace("_", en ? " #" : " №");
   const cameraId = value => typeof value === "string" && /^camera\.[a-z0-9_]+$/.test(value);
   // Keep the original pairs side by side, including sparse and multi-digit slots.
   function slots(mapping) {
@@ -1223,7 +1223,171 @@
       return i.length - j.length || i.localeCompare(j) || m.localeCompare(n);
     });
   }
-  const english = ha => (ha?.language || ha?.config?.language || "ru").split("-")[0] !== "ru";
+  const english = ha => !/^ru(?:-|$)/i.test(ha?.language || ha?.locale?.language || ha?.config?.language || "");
+  const appEnglish = () => english(document.querySelector?.("home-assistant")?.hass ??
+    {language:document.documentElement?.lang || globalThis.navigator?.language});
+
+  // Translate only static layout text, before expanding any user-controlled values.
+  const captions = {
+    "Камеры · Видеоняни": "Cameras · Baby monitors",
+    "Уведомления и вызов": "Alerts and calls",
+    "Ночное видение · нажать для смены, удерживать для выбора": "Night vision · tap to cycle, hold to choose",
+    "ИК · ": "IR · ",
+    "Температура воздуха": "Temperature",
+    "Влажность воздуха": "Humidity",
+    "Ночник": "Night light",
+    "Звук": "Sound",
+    "Плач": "Crying",
+    "Движение": "Motion",
+    "Слежение": "Tracking",
+    "Колыбельная": "Lullaby",
+    "Мелодия": "Melody",
+    "Режим воспроизведения": "Playback mode",
+    "Громкость": "Volume",
+    "Ночное видение": "Night vision",
+    "Индикатор камеры": "Camera indicator",
+    "Время на видео": "Video timestamp",
+    "Обнаружение и оповещения": "Detection and alerts",
+    "Реакция на плач": "Cry detection",
+    "Реакция на звук": "Sound detection",
+    "Чувствительность к звуку": "Sound sensitivity",
+    "Реакция на движение": "Motion detection",
+    "Чувствительность к движению": "Motion sensitivity",
+    "Фильтр по людям": "People only",
+    "Автослежение": "Auto tracking",
+    "Диагностика": "Diagnostics",
+    "Доступ по ONVIF": "ONVIF access",
+    "Карта памяти": "Memory card",
+    "Заряд": "Battery",
+    "Заряд · подключено внешнее питание": "Battery · plugged in",
+    "Питание и диагностика": "Power and diagnostics",
+    "Заряд батареи": "Battery",
+    "Внешнее питание": "External power",
+    "Порог разряда": "Low battery threshold"
+  };
+  const englishLayout = JSON.parse(JSON.stringify(layout, (key, value) =>
+    typeof value === "string" && Object.hasOwn(captions, value) ? captions[value] : value));
+
+  const modes = [
+    ["Рапунцель","Rapunzel"], ["Спокойных Снов","Sweet dreams"], ["Белый шум","White noise"],
+    ["По кругу","Repeat all"], ["Повтор одной","Repeat one"], ["Вперемешку","Shuffle"],
+    ["Низкая","Low"], ["Высокая","High"], ["Постоянный свет","Steady"],
+    ["Дыхание","Breathing"], ["Перелив","Color cycle"]
+  ];
+  const modeName = (value, en) => modes.find(row => row.includes(value))?.[en ? 1 : 0] ?? value;
+  function recipientName(value, en) {
+    const fixed = [["Выключено","Off"], ["Только дома","Home only"], ["Все","All"]];
+    const known = fixed.find(row => row.includes(value));
+    if (known) return known[en ? 1 : 0];
+    if (en && value.startsWith("Только ")) return "Only " + value.slice(7);
+    if (!en && value.startsWith("Only ")) return "Только " + value.slice(5);
+    return value;
+  }
+
+  // Native HA controls show raw options for dynamic recipient names and for
+  // Tuya profiles installed in a different language. Keep every service value intact.
+  class LocalChoice extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({mode:"open"}).innerHTML = `
+        <style>
+          :host{display:block;min-width:0}
+          label{display:flex;align-items:center;gap:12px;min-height:54px;font-size:14px}
+          ha-card label{padding:0 12px;font-weight:500;min-height:58px}
+          ha-icon{color:var(--state-icon-color,var(--primary-color));padding:0 6px}
+          select{flex:1;min-width:40%;max-width:56%;margin-left:auto;padding:10px 8px;
+            color:var(--primary-text-color);background:var(--secondary-background-color);
+            font:inherit;font-weight:400;border:0;border-radius:10px;text-overflow:ellipsis}
+          select:disabled{opacity:.55}
+          small{color:var(--error-color)}
+        </style>
+        <label><ha-icon></ha-icon><span></span><select></select></label><small role="alert"></small>`;
+      this.select = this.shadowRoot.querySelector("select");
+      this.error = this.shadowRoot.querySelector("small");
+      this.select.onchange = () => this.change();
+    }
+    setConfig(cfg) {
+      this.cfg = cfg;
+      this.shadowRoot.querySelector("ha-icon").setAttribute("icon",cfg.icon);
+      this.shadowRoot.querySelector("span").textContent = cfg.name;
+      if (cfg.standalone && !this.shadowRoot.querySelector("ha-card")) {
+        const card = document.createElement("ha-card");
+        card.append(this.shadowRoot.querySelector("label"));
+        this.shadowRoot.append(card);
+      }
+      this.last = null;
+      this.paint();
+    }
+    set hass(ha) { this.ha = ha; this.paint(); }
+    paint() {
+      if (!this.cfg || !this.ha) return;
+      const state = this.ha.states[this.cfg.entity];
+      const en = english(this.ha);
+      if (state === this.last && en === this.en && this.pending === this.wasPending) return;
+      this.last = state;
+      this.en = en;
+      this.wasPending = this.pending;
+      const options = state?.attributes?.[this.cfg.effect ? "effect_list" : "options"] || [];
+      const value = this.cfg.effect ? state?.attributes?.effect : state?.state;
+      const available = !!state && !["unknown","unavailable"].includes(state.state) && options.length;
+      this.select.disabled = !available || !!this.pending;
+      const nodes = [];
+      if (!available || !options.includes(value)) {
+        const placeholder = document.createElement("option");
+        placeholder.disabled = placeholder.selected = true;
+        placeholder.textContent = available ? (en ? "Choose…" : "Выбрать…") : (en ? "Unavailable" : "Недоступно");
+        nodes.push(placeholder);
+      }
+      if (available) for (const raw of options) {
+        const option = document.createElement("option");
+        option.value = raw;
+        option.selected = value === raw;
+        option.textContent = this.cfg.alerts ? recipientName(raw, en) : modeName(raw, en);
+        nodes.push(option);
+      }
+      this.select.replaceChildren(...nodes);
+    }
+    async change() {
+      if (this.pending || this.select.disabled) return;
+      const {entity, effect} = this.cfg;
+      const raw = this.select.value;
+      const options = this.ha.states[entity]?.attributes?.[effect ? "effect_list" : "options"];
+      if (!raw || !options?.includes(raw)) return;
+      this.pending = true;
+      this.error.textContent = "";
+      this.paint();
+      try {
+        if (effect) await this.ha.callService("light","turn_on",{entity_id:entity,effect:raw});
+        else await this.ha.callService("select","select_option",{entity_id:entity,option:raw});
+      } catch {
+        this.error.textContent = this.en ? "Unable to apply selection" : "Не удалось изменить настройку";
+      } finally {
+        this.pending = false;
+        this.paint();
+      }
+    }
+  }
+  customElements.define("ramili-choice", LocalChoice);
+
+  function localizeModes(cards, ids, en) {
+    // Replace rows only for a mixed-language installation. HA already translates
+    // the built-in options for motion sensitivity, night vision and SD status.
+    if (!!ids.english_profile === en) return;
+    for (const card of cards) {
+      for (const row of card.entities || []) {
+        if (row.entity && [ids.melody,ids.repeat,ids.sound_sensitivity].includes(row.entity))
+          row.type = "custom:ramili-choice";
+      }
+      const tile = card.type === "conditional" ? card.card : card;
+      if (ids.nightlight && tile?.entity === ids.nightlight && tile.features?.some(f => f.type === "light-effect")) {
+        tile.features = tile.features.filter(f => f.type !== "light-effect");
+        const effect = {type:"custom:ramili-choice",entity:ids.nightlight, standalone:true, effect:true,
+          icon:"mdi:creation",name:en ? "Light effect" : "Эффект ночника"};
+        if (tile === card) cards.push(effect);
+        else card.card = {type:"vertical-stack",cards:[tile,effect]};
+      }
+    }
+  }
   const ptzField = {RV100:"ptz_script", RV100_2:"ptz_script_2"};
 
   // Lovelace may load the optional PTZ resource after the first dashboard render.
@@ -1273,7 +1437,7 @@
     return out;
   }
 
-  function presetCard(ids, tokens) {
+  function presetCard(ids, tokens, en) {
     // Keep the state condition on the card after loading the saved positions,
     // so enabling privacy later also removes the controls.
     return {
@@ -1282,12 +1446,12 @@
         {condition:"state",entity:ids.camera,state_not:["unknown","unavailable"]}
       ],
       card:{type:"grid", square:false, columns:3, cards:tokens.map((preset, i) => ({
-        type:"button", name:"Позиция " + (i + 1), show_icon:false,
+        type:"button", name:(en ? "Position " : "Позиция ") + (i + 1), show_icon:false,
         hold_action:{action:"none"}, double_tap_action:{action:"none"},
         tap_action:{
           action:"perform-action", perform_action:"onvif.ptz",
           target:{entity_id:ids.camera}, data:{move_mode:"GotoPreset", preset},
-          confirmation:{text:"Повернуть " + ids.label + " в позицию " + (i + 1) + " (" + preset + ")?"}
+          confirmation:{text:(en ? "Move " + ids.label + " to position " : "Повернуть " + ids.label + " в позицию ") + (i + 1) + " (" + preset + ")?"}
         }
       }))}
     };
@@ -1802,7 +1966,7 @@
       status.textContent = en ? "Loading…" : "Загрузка…";
       this.$("ul").replaceChildren();
       try {
-        const {events} = await this.ha.callWS({type:"ramili_talk/event_log"});
+        const {events} = await this.ha.callWS({type:"ramili_talk/event_log",language:en ? "en" : "ru"});
         if (generation !== this.generation || !this.dialog.open) return;
         if (!Array.isArray(events)) throw Error();
         const rows = events.filter(row => isSlot(row?.model) && cameraId(row.camera) &&
@@ -1812,7 +1976,7 @@
         for (const row of rows) {
           const item = document.createElement("li");
           const info = document.createElement("small");
-          info.textContent = row.time + " · " + label(row.model, row.name);
+          info.textContent = row.time + " · " + label(row.model, row.name, en);
           const text = document.createElement("span");
           text.textContent = row.label;
           item.append(info, text);
@@ -1852,14 +2016,18 @@
     if (sensors.length) cards.splice(1, 0, {type:"horizontal-stack", cards:sensors});
   }
 
-  const editorFields = [
+  const editorFields = en => [
     {name:"view", required:true, selector:{select:{mode:"dropdown",options:[
-      {value:"monitor",label:"Монитор"}, {value:"settings",label:"Настройки"}
+      {value:"monitor",label:en ? "Monitor" : "Монитор"}, {value:"settings",label:en ? "Settings" : "Настройки"}
     ]}}},
     {name:"live", selector:{boolean:{}}},
     {name:"climate_graphs", selector:{boolean:{}}},
     ...Object.values(ptzField).map(name => ({name, selector:{entity:{filter:[{domain:"script"}]}}}))
   ];
+  const englishLabels = {
+    view:"View", model:"Camera", live:"Show live video", climate_graphs:"Temperature and humidity graphs",
+    ptz_script:"RV100 PTZ script", ptz_script_2:"RV100 #2 PTZ script"
+  };
   const labels = {
     view:"Вид", model:"Камера", live:"Показывать живое видео", climate_graphs:"Графики температуры и влажности",
     ptz_script:"Сценарий поворота RV100", ptz_script_2:"Сценарий поворота RV100 №2"
@@ -1872,14 +2040,14 @@
       this.names = {};
       this.generation = 0;
       this.reload = () => this.fetchSlots();
-      this.form.computeLabel = field => field.name === "climate_graphs" && english(this.ha)
-        ? "Temperature and humidity graphs" : labels[field.name];
+      this.form.computeLabel = field => (english(this.ha) ? englishLabels : labels)[field.name];
       this.form.computeHelper = field => {
         if (field.name === "climate_graphs") return english(this.ha)
           ? "Last 24 hours. Choose sensors under Cameras and timers."
           : "За 24 часа. Датчики можно выбрать в разделе «Камеры и таймеры».";
         return field.name.startsWith("ptz_script")
-          ? "Очистите поле, чтобы перейти на встроенное управление поворотом." : "";
+          ? (english(this.ha) ? "Clear this field to use built-in pan and tilt controls."
+            : "Очистите поле, чтобы перейти на встроенное управление поворотом.") : "";
       };
       this.form.addEventListener("value-changed", event => {
         event.stopPropagation();
@@ -1908,7 +2076,9 @@
     }
     set hass(value) {
       const changed = this.ha?.connection !== value?.connection || this.ha?.user?.id !== value?.user?.id;
+      const languageChanged = english(this.ha) !== english(value);
       this.ha = this.form.hass = value;
+      if (languageChanged && !changed && this.config) this.setConfig(this.config);
       if (changed) {
         this.choices = [];
         this.names = {};
@@ -1946,18 +2116,19 @@
         ptz_script:config.ptz_script, ptz_script_2:config.ptz_script_2};
       const choices = [...this.choices];
       if (isSlot(config.model) && !choices.includes(config.model)) choices.push(config.model);
-      const fields = editorFields.filter(({name}) => {
+      const en = english(this.ha);
+      const fields = editorFields(en).filter(({name}) => {
         if (name === "view") return true;
         if (this.data.view === "settings") return name === "climate_graphs";
         // Only existing cards with an explicit script need the legacy selector.
         return name === "live" || (config[name] &&
           (this.data.model === "all" || ptzField[this.data.model] === name));
       });
-      const key = JSON.stringify([choices, this.names, fields.map(f => f.name)]);
+      const key = JSON.stringify([en, choices, this.names, fields.map(f => f.name)]);
       if (key !== this.schemaKey) {
         this.schemaKey = key;
         fields.splice(1,0,{name:"model",required:true,selector:{select:{mode:"dropdown",options:[
-          {value:"all",label:"Все подключённые"}, ...choices.map(value => ({value,label:label(value,this.names[value])}))
+          {value:"all",label:en ? "All cameras" : "Все подключённые"}, ...choices.map(value => ({value,label:label(value,this.names[value],en)}))
         ]}}});
         this.form.schema = fields;
       }
@@ -1986,18 +2157,18 @@
       this.pending = [];
       this.generation = 0;
       this.retry = () => this.load();
-      this.offline = () => this.clear("Home Assistant недоступен.");
+      this.offline = () => this.clear(english(this.ha) ? "Home Assistant is unavailable." : "Home Assistant недоступен.");
     }
 
     setConfig(config) {
       const view = config.view || "monitor";
       if (!["monitor", "settings"].includes(view) ||
           (config.model && !isSlot(config.model))) {
-        throw Error("Выберите monitor или settings и модель RV100 или VRC400.");
+        throw Error(appEnglish() ? "Select monitor or settings and a valid RV100 or VRC400 camera." : "Выберите monitor или settings и модель RV100 или VRC400.");
       }
       for (const [key, domain] of [["ptz_script","script"],["ptz_script_2","script"],["notifications","input_select"]]) {
         if (config[key] && !new RegExp("^"+domain+"[.][a-z0-9_]+$").test(config[key])) {
-          throw Error("Проверьте поле " + key);
+          throw Error((appEnglish() ? "Check the field " : "Проверьте поле ") + key);
         }
       }
       this.config = {...config,view};
@@ -2006,7 +2177,8 @@
 
     set hass(value) {
       const changed = this.ha?.connection !== value?.connection ||
-        this.ha?.user?.id !== value?.user?.id || this.ha?.user?.is_admin !== value?.user?.is_admin;
+        this.ha?.user?.id !== value?.user?.id || this.ha?.user?.is_admin !== value?.user?.is_admin ||
+        english(this.ha) !== english(value);
       this.ha = value;
       if (changed) {
         this.watch();
@@ -2040,7 +2212,7 @@
       let active = true;
       const subscription = this.conn.subscribeMessage(event => {
         if (!active || event?.item?.url?.split("?")[0] !== "/ramili_talk/panel.js") return;
-        if (event.change_type === "removed") this.clear("Интеграция «Видеоняни Ramili» недоступна.");
+        if (event.change_type === "removed") this.clear(english(this.ha) ? "Ramili Baby Monitor is unavailable." : "Интеграция «Видеоняни Ramili» недоступна.");
         if (event.change_type === "added") this.load();
       }, {type:"frontend/subscribe_extra_js"}).catch(() => undefined);
       this.unsubscribe = () => {
@@ -2059,7 +2231,7 @@
       const p = document.createElement("p");
       p.textContent = message + " ";
       const btn = document.createElement("button");
-      btn.textContent = "Обновить";
+      btn.textContent = english(this.ha) ? "Retry" : "Обновить";
       btn.onclick = this.retry;
       p.append(btn);
       this.shadowRoot.append(p);
@@ -2075,10 +2247,12 @@
         ]);
         if (id !== this.generation) return;
         const cfg = this.config;
+        const en = english(this.ha);
+        const template = en ? englishLayout : layout;
         const available = slots(mapping);
         const chosen = available.filter(m => !cfg.model || m === cfg.model);
         const multiplePads = available.filter(m => m.startsWith("RV100")).length > 1;
-        if (!chosen.length) return this.clear("Выберите доступную камеру в настройках «Видеоняни Ramili».");
+        if (!chosen.length) return this.clear(en ? "Choose an available camera in Ramili Baby Monitor settings." : "Выберите доступную камеру в настройках «Видеоняни Ramili».");
         const style = document.createElement("style");
         style.textContent = ":host{display:block;min-width:0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,324px),1fr));gap:12px;align-items:start}.grid>*{min-width:0}.wide{grid-column:1/-1}";
         const grid = document.createElement("div");
@@ -2086,7 +2260,7 @@
         let waiting;
         if (!chosen.some(m => this.ha.states[mapping[m].camera])) {
           waiting = document.createElement("p");
-          waiting.textContent = "Ожидаем данные камер от Home Assistant…";
+          waiting.textContent = en ? "Waiting for camera data from Home Assistant…" : "Ожидаем данные камер от Home Assistant…";
           grid.append(waiting);
         }
         const append = (spec,wide=false,entity) => {
@@ -2107,17 +2281,24 @@
           else mount();
         };
         if (cfg.view === "monitor") {
-          append(layout.heading,true);
+          append(template.heading,true);
           // A configured Ramili mode takes precedence over the optional legacy helper.
           const alerts = mapping.notifications || cfg.notifications;
-          if (alerts) append(expand(layout.selector, {alerts}),true,alerts);
+          if (alerts) {
+            const spec = expand(template.selector, {alerts});
+            if (mapping.notifications && en !== (mapping.recipient_language === "en")) {
+              append({type:"custom:ramili-choice",alerts:true,standalone:true,entity:alerts,
+                icon:spec.icon,name:spec.name},true,alerts);
+            } else append(spec,true,alerts);
+          }
         }
         for (const part of cfg.view === "monitor" ? ["monitor"] : ["audio","detection"]) {
           for (const slot of chosen) {
             const model = slot.split("_")[0];
-            const name = label(slot, mapping[slot].name);
+            const name = label(slot, mapping[slot].name, en);
             const ids = {...mapping[slot], slot, label:name,
-              subtitle:name, nightlight_name:"Ночник · " + name};
+              subtitle:name, nightlight_name:(en ? "Night light · " : "Ночник · ") + name,
+              english_profile:mapping.english_profiles?.includes(slot)};
             if (part === "monitor") ids.overlay = videoOverlay(name);
             let mismatch = false;
             if (model === "RV100" && part === "monitor") {
@@ -2131,16 +2312,22 @@
                 else waitingForPtz.add(this);
               }
             }
-            const cards = expand(layout[model][part],ids);
+            const cards = expand(template[model][part],ids);
+            if (part === "monitor" && en) {
+              for (const card of cards.filter(c => c.type === "glance")) {
+                for (const row of card.entities) if (row.entity === ids.nightlight) row.name = "Light";
+              }
+            }
+            localizeModes(cards, ids, en);
             if (part === "audio") addAudioControls(cards, ids,
               cfg.climate_graphs === true && (mapping.climate_graphs?.[slot] || {}),
               english(this.ha), this.ha.user?.is_admin === true);
             if (mismatch) cards.push({type:"markdown",
-              content:"Проверьте сценарий поворота и кнопку остановки для " +
-                (/^[\p{L}\p{Nd} №-]+$/u.test(name) ? name : label(slot)) + "."});
+              content:(en ? "Check the PTZ script and stop button for " : "Проверьте сценарий поворота и кнопку остановки для ") +
+                (/^[\p{L}\p{Nd} №-]+$/u.test(name) ? name : label(slot, null, en)) + "."});
             const tokens = mapping.presets?.[slot];
             if (part === "monitor" && model === "RV100" && ids.privacy &&
-                Array.isArray(tokens) && tokens.length) cards.push(presetCard(ids, tokens));
+                Array.isArray(tokens) && tokens.length) cards.push(presetCard(ids, tokens, en));
             if (cfg.live === false) {
               for (const card of cards) if (card.type === "picture-elements") card.camera_view = "auto";
             }
@@ -2153,13 +2340,13 @@
         }
         this.shadowRoot.append(style,grid);
       } catch {
-        if (this.generation === id) this.clear("Проверьте подключение «Видеоняни Ramili» и права доступа.");
+        if (this.generation === id) this.clear(english(this.ha) ? "Check your Ramili Baby Monitor connection and permissions." : "Проверьте подключение «Видеоняни Ramili» и права доступа.");
       }
     }
   }
 
   customElements.define(TAG,RamiliPanel);
   window.customCards = window.customCards || [];
-  window.customCards.push({type:TAG, name:"Ramili · Видеоняни",
-    description:"Видео, рация и настройки камер RV100 и VRC400.", preview:false});
+  window.customCards.push({type:TAG, name:appEnglish() ? "Ramili · Baby monitors" : "Ramili · Видеоняни",
+    description:appEnglish() ? "Video, talkback and settings for RV100 and VRC400 cameras." : "Видео, рация и настройки камер RV100 и VRC400.", preview:false});
 })();

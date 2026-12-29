@@ -167,7 +167,7 @@ class RamiliCoordinator:
             result["name"] = name
         return result
 
-    def _event_log(self, entry, conn):
+    def _event_log(self, entry, conn, language=None):
         """Return accepted events from current, permitted cameras in HA local time."""
         from homeassistant.auth.permissions.const import POLICY_READ
         from homeassistant.util import dt as dt_util
@@ -180,7 +180,7 @@ class RamiliCoordinator:
             "image_failed": ("Кадр недоступен", "Image unavailable"),
             "video_ok": ("Кадры обновляются", "Frames updating"),
         }
-        en = self.hass.config.language != "ru"
+        en = (language or self.hass.config.language or "en").lower().split("-")[0] != "ru"
         visible = self.visible_targets(conn)
         events = []
         for stamp, slot, binding, kind in journal(self.hass, entry):
@@ -491,7 +491,7 @@ class RamiliCoordinator:
                 raise LanError("unavailable")
             if action == "talk_volume":
                 return self._talk_volume(entry, conn, msg)
-            return self._event_log(entry, conn)
+            return self._event_log(entry, conn, msg.get("language"))
         if action == "lullaby_timer":
             from homeassistant.auth.permissions.const import POLICY_READ
             slot = msg["model"]
@@ -559,6 +559,8 @@ class RamiliCoordinator:
             if (panel and mode and mode.entity_id and check(mode.entity_id, POLICY_READ)
                     and check(mode.entity_id, POLICY_CONTROL)):
                 panel["notifications"] = mode.entity_id
+                if mode._prefs.get("recipient_language") == "en":
+                    panel["recipient_language"] = "en"
             graphs = {}
             for slot, sources in self.climate_graphs.items():
                 if slot not in panel:
@@ -573,6 +575,10 @@ class RamiliCoordinator:
                         graphs.setdefault(slot, {})[field] = item.entity_id
             if graphs:
                 panel["climate_graphs"] = graphs
+            english_profiles = [slot for slot in panel if slot in self.cameras
+                                and self.cameras[slot].get("profile_language") == "en"]
+            if english_profiles:
+                panel["english_profiles"] = english_profiles
             panel["ptz"] = pads
             return panel
         if action == "targets":
@@ -632,18 +638,23 @@ class RamiliCoordinator:
 
 
 async def dispatch(hass, conn, msg):
+    language = msg.get("language") or getattr(getattr(hass, "config", None), "language", None) or "en"
+    en = language.lower().split("-")[0] != "ru"
     try:
         result = await hass.data[DOMAIN].handle(conn, msg)
     except LanError as exc:
-        message = {
+        message = ({
+            "ptz": "Pan and tilt unavailable", "lullaby_timer": "Timer unavailable",
+            "talk_volume": "Volume control unavailable", "event_log": "Event log unavailable",
+        } if en else {
             "ptz": "Поворот недоступен", "lullaby_timer": "Таймер недоступен",
             "talk_volume": "Настройка громкости недоступна", "event_log": "Журнал недоступен",
-        }.get(msg["type"].split("/")[-1], "Рация недоступна")
+        }).get(msg["type"].split("/")[-1], "Talkback unavailable" if en else "Рация недоступна")
         conn.send_error(msg["id"], str(exc), message + " · " + str(exc))
     except PairingError as exc:
-        conn.send_error(msg["id"], "pairing_failed", str(exc))
+        conn.send_error(msg["id"], "pairing_failed", exc.localized("en" if en else "ru"))
     except Exception:
-        conn.send_error(msg["id"], "ramili_error", "Ошибка связи с видеоняней")
+        conn.send_error(msg["id"], "ramili_error", "Camera connection error" if en else "Ошибка связи с видеоняней")
     else:
         conn.send_result(msg["id"], result)
 
@@ -672,7 +683,8 @@ async def async_setup(hass, config):
     session = {vol.Required("session"): vol.All(str, vol.Length(min=32,max=32))}
     register(hass, "targets", {})
     register(hass, "panel", {})
-    register(hass, "event_log", {})
+    locale = {vol.Optional("language"): vol.In(("en", "ru"))}
+    register(hass, "event_log", locale)
     register(hass, "talk_volume", {
         **model, vol.Required("camera"): cv.entity_id,
         vol.Inclusive("level", "change"): vol.All(int, vol.Range(min=0, max=10)),
@@ -692,8 +704,8 @@ async def async_setup(hass, config):
         vol.Required("large"): bool,
     })
     register(hass, "status", model)
-    register(hass, "qr", {vol.Required("region"): vol.In(("eu","we"))})
-    register(hass, "poll", {})
+    register(hass, "qr", {**locale, vol.Required("region"): vol.In(("eu","we"))})
+    register(hass, "poll", locale)
     register(hass, "cancel", {})
     register(hass, "open", {**model, vol.Optional("camera"): cv.entity_id,
                             vol.Required("sdp"): vol.All(str, vol.Length(max=60000))})

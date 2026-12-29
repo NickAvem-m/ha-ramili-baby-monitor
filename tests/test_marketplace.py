@@ -29,6 +29,52 @@ class Marketplace(unittest.TestCase):
         self.rv = self.devices / "ramili_rv100.yaml"
         self.vrc = self.devices / "ramili_vrc400.yaml"
 
+    def test_language_selection_and_recovery(self):
+        for language in ("en", "en-GB", "fr", "de"):
+            with self.subTest(language=language):
+                self.assertEqual(guard.prepare(self.root, False, language)[0], "prepare")
+                self.assertFalse(self.rv.exists() or self.vrc.exists())
+                self.assertEqual(guard.prepare(self.root, True, language), ("ready", ""))
+                for rel in guard._BLUEPRINTS:
+                    dest = self.root / "blueprints" / rel
+                    self.assertEqual(dest.read_bytes(), (self.talk / "bundled/en/blueprints" / rel).read_bytes())
+                for file in (self.rv, self.vrc):
+                    self.assertEqual(file.read_bytes(), (self.talk / "bundled/en/profiles" / file.name).read_bytes())
+                self.assertEqual(guard.prepare(self.root, True, "ru"), ("ready", ""))
+                self.assertIn("Baby monitor", self.rv.read_text())
+                self.rv.unlink()
+                self.vrc.unlink()
+                result = guard._restore_installed(self.root, ["RV100"], {"RV100"})
+                self.assertEqual(result, {"RV100": "restored", "VRC400": "restored"})
+                self.assertIn("Baby monitor", self.rv.read_text())
+                self.assertIn("Baby monitor", self.vrc.read_text())
+                self.rv.unlink()
+                self.vrc.unlink()
+                shutil.rmtree(self.root / "blueprints")
+
+    def test_no_implicit_conversion_or_overwrite(self):
+        self.assertEqual(guard.prepare(self.root, True, "ru-RU"), ("ready", ""))
+        old = self.rv.read_bytes()
+        self.assertEqual(guard.prepare(self.root, True, "en"), ("ready", ""))
+        self.assertEqual(old, (ROOT / "profiles" / self.rv.name).read_bytes())
+        self.assertEqual(self.rv.read_bytes(), old)
+        self.vrc.unlink()
+        self.rv.write_bytes(old + b"# user changes")
+        self.assertEqual(guard.prepare(self.root, True, "en"), ("conflict", self.rv.name))
+        self.assertFalse(self.vrc.exists())
+        self.assertEqual(self.rv.read_bytes(), old + b"# user changes")
+
+    def test_english_profile_pin_and_path(self):
+        ref = self.talk / "bundled/en/profiles" / self.rv.name
+        ref.write_bytes(ref.read_bytes() + b"# changed")
+        self.assertEqual(guard.prepare(self.root, True, "en"), ("reference", self.rv.name))
+        self.assertFalse(self.rv.exists() or self.vrc.exists())
+        path = self.talk / "bundled/en"
+        path.rename(self.root / "redirect")
+        path.symlink_to(self.root / "redirect", target_is_directory=True)
+        self.assertEqual(guard.prepare(self.root, True, "en")[0], "reference")
+        self.assertFalse(self.rv.exists() or self.vrc.exists())
+
     def test_update_before_pairing_second_model(self):
         self.assertEqual(guard.prepare(self.root, True), ("ready", ""))
         self.rv.unlink()

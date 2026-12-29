@@ -1,0 +1,132 @@
+blueprint:
+  name: Ramili RV100 · Single step
+  description: >-
+    Move one step using Tuya Local. Choose five distinct
+    buttons and the privacy switch on the same RV100 using the Ramili profile.
+    Keep the default icons. Test the stop button before moving the camera.
+  domain: script
+  input:
+    up_button:
+      name: PTZ up
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: tuya_local
+    left_button:
+      name: PTZ left
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: tuya_local
+    down_button:
+      name: PTZ down
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: tuya_local
+    right_button:
+      name: PTZ right
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: tuya_local
+    stop_button:
+      name: PTZ stop
+      description: Keep the default mdi:stop-circle-outline icon for this button.
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: tuya_local
+    privacy_switch:
+      name: Privacy mode
+      description: Movement is blocked when privacy mode is on or unavailable.
+      selector:
+        entity:
+          filter:
+            - domain: switch
+              integration: tuya_local
+    step_ms:
+      name: Time before stopping
+      description: Delay in HA. The angle depends on the camera and network latency.
+      default: 60
+      selector:
+        number:
+          min: 40
+          max: 180
+          step: 10
+          unit_of_measurement: ms
+          mode: slider
+
+# Do not cancel a pending stop or queue additional movements.
+mode: single
+max_exceeded: silent
+icon: mdi:pan
+fields:
+  direction:
+    name: Direction
+    required: true
+    selector:
+      select:
+        options:
+          - {value: up, label: Up}
+          - {value: left, label: Left}
+          - {value: down, label: Down}
+          - {value: right, label: Right}
+sequence:
+  - variables:
+      arrows:
+        up: !input up_button
+        left: !input left_button
+        down: !input down_button
+        right: !input right_button
+      stop_key: !input stop_button
+      privacy_key: !input privacy_switch
+      interval: !input step_ms
+  - alias: Check privacy mode
+    condition: state
+    entity_id: !input privacy_switch
+    state: "off"
+  - alias: Check button assignments, device identity and stop control
+    condition: template
+    value_template: >-
+      {% set move = arrows.get(direction | default('') | string) %}
+      {% set buttons = (arrows.values() | list) + [stop_key] %}
+      {% set camera_id = device_id(privacy_key) %}
+      {{ move is not none and camera_id is not none
+         and buttons | unique | list | count == 5
+         and (buttons | map('device_id') | unique | list) == [camera_id]
+         and is_state_attr(privacy_key, 'icon', 'mdi:incognito')
+         and not is_state_attr(privacy_key, 'restored', true)
+         and is_state_attr(arrows.up, 'icon', 'mdi:arrow-up')
+         and is_state_attr(arrows.left, 'icon', 'mdi:arrow-left')
+         and is_state_attr(arrows.down, 'icon', 'mdi:arrow-down')
+         and is_state_attr(arrows.right, 'icon', 'mdi:arrow-right')
+         and states[move] is not none and states[stop_key] is not none
+         and not is_state(move, 'unavailable')
+         and not is_state(stop_key, 'unavailable')
+         and not is_state_attr(move, 'restored', true)
+         and not is_state_attr(stop_key, 'restored', true)
+         and is_state_attr(stop_key, 'icon', 'mdi:stop-circle-outline') }}
+  - alias: Send direction
+    action: button.press
+    continue_on_error: true
+    target:
+      entity_id: "{{ arrows[direction] }}"
+  - delay:
+      milliseconds: "{{ [40, [180, interval | int(60)] | min] | max }}"
+  - alias: Stop the motor
+    action: button.press
+    continue_on_error: true
+    target:
+      entity_id: !input stop_button
+  - delay:
+      milliseconds: 105
+  - alias: Repeat stop command
+    action: button.press
+    target:
+      entity_id: !input stop_button

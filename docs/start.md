@@ -1,6 +1,6 @@
 # Первое видео с камеры
 
-[Установка](install.md) · [Датчики и кнопки](profiles.md) · [Помощь](help.md)
+**Русский** · [English](en/start.md) · [Все разделы](../README.ru.md) · [Датчики и кнопки](profiles.md) · [Помощь](help.md)
 
 Для видео используется встроенная интеграция [ONVIF](https://www.home-assistant.io/integrations/onvif/). Если камера уже подключена через ONVIF, сразу [проверьте видео](start.md#проверьте-видео).
 

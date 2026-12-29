@@ -1,6 +1,10 @@
 # Версии
 
-[Установка](docs/install.md) · [Обновление](docs/help.md#обновление-интеграции) · [Все выпуски на GitHub](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases)
+[English](CHANGELOG.en.md) · [Установка](docs/install.md) · [Обновление](docs/help.md#обновление-интеграции) · [Все выпуски на GitHub](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases)
+
+## [0.9.0](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.9.0) · Два языка интерфейса
+
+Камеры, рация, поворот, журнал и настройки на русском и английском. Выбор языка текста для озвучки отдельно на каждом телефоне Android. Английские профили Tuya Local и чертежи для новых установок.
 
 ## [0.8.0](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.8.0) · Настройки камер и уведомлений
 

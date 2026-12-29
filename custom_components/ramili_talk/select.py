@@ -11,21 +11,27 @@ from .settings import DOMAIN
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([RecipientMode(entry)])
+    async_add_entities([RecipientMode(entry, hass.config.language)])
 
 
 class RecipientMode(SelectEntity, RestoreEntity):
-    _attr_name = "Ramili · Уведомления и вызов"
     _attr_icon = "mdi:bell-outline"
     _attr_should_poll = False
 
-    def __init__(self, entry):
+    def __init__(self, entry, language="ru"):
+        ru = (language or "en").lower().split("-")[0] == "ru"
+        self._attr_name = "Ramili · Уведомления и вызов" if ru else "Ramili · Alerts and calls"
         self._entry = entry
         self.last_sent = {}
         self._prefs = entry.options
         self._attr_unique_id = entry.entry_id + "_recipients"
-        self._attr_options = choices(self._prefs["phones"])
-        self._attr_current_option = OFF
+        phones = self._prefs["phones"]
+        routing = choices(phones)
+        self._attr_options = routing
+        if self._prefs.get("recipient_language") == "en":
+            self._attr_options = ["Off", "Home only", "All", *("Only " + phone["label"] for phone in phones)]
+        self._routing = dict(zip(self._attr_options, routing, strict=True))
+        self._attr_current_option = self._attr_options[0]
         self._attr_extra_state_attributes = {"settings_revision": self._prefs["revision"]}
 
     async def async_added_to_hass(self):
@@ -55,7 +61,7 @@ class RecipientMode(SelectEntity, RestoreEntity):
         if (manager is None or not manager.available or manager.notification_mode is not self
                 or self._prefs != self._entry.options):
             return OFF
-        return self.current_option
+        return self._routing.get(self.current_option, OFF)
 
     async def _deliver(self, model, kind, title, message, tag):
         if model in self._entry.data["cameras"]:

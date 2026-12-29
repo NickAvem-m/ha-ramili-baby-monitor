@@ -35,9 +35,10 @@ def _view_paths(panel, views):
             seen.add(slug)
 
 
-async def dashboard_choices(hass, current):
+async def dashboard_choices(hass, current, *, ru=None):
     """Keep the saved value even if a dashboard is temporarily unavailable."""
-    ru = hass.config.language == "ru"
+    if ru is None:
+        ru = (hass.config.language or "en").lower().split("-")[0] == "ru"
     default = clean_path("")
     choices = {}
     data = hass.data.get(LOVELACE_DATA)

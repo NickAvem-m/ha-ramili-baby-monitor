@@ -63,6 +63,26 @@ class CameraRegistry(unittest.IsolatedAsyncioTestCase):
         for n, slot in enumerate(SLOTS, start=1):
             self.register_pair(n, slot)
 
+    def test_bind_profile_language_by_registry_not_display_name(self):
+        local = self.entries["local1"]
+        self.register(local, "switch.custom", local.unique_id + "-switch_lullaby")
+        self.register(local, "select.custom", local.unique_id + "-select_melody")
+        self.register(local, "select.other", local.unique_id + "-select_melodiia")
+        records = self.settings.make_config(self.hass, self.values)["cameras"]
+        self.assertEqual(records["RV100"]["profile_language"], "en")
+        self.assertNotIn("profile_language", records["RV100_2"])
+        entities = self.settings.resolve(self.hass, "RV100", records["RV100"])[0]
+        self.assertEqual(entities["melody"], "select.custom")
+        self.assertEqual(entities["play"], "switch.custom")
+        self.rows["switch.custom"].device_id = "unrelated"
+        records = self.settings.make_config(self.hass, self.values)["cameras"]
+        self.assertEqual(records["RV100"]["profile_language"], "en")
+        self.rows["select.custom"].device_id = "unrelated"
+        records = self.settings.make_config(self.hass, self.values)["cameras"]
+        self.assertNotIn("profile_language", records["RV100"])
+        self.assertEqual(self.settings.resolve(self.hass, "RV100", records["RV100"])[0]["melody"],
+                         "select.other")
+
     def register_pair(self, n, slot):
         host = f"cam{n}.invalid"
         uid = str(n) * 22
@@ -314,4 +334,9 @@ class TestSlots(CameraRegistry):
     @unittest.skipUnless(shutil.which("node"), "Node.js is optional for the card test")
     def test_rendered_cards(self):
         subprocess.run(["node", str(ROOT / "tests" / "camera_slots.cjs")],
+                       check=True, cwd=ROOT, timeout=15)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is optional for the card test")
+    def test_control_languages(self):
+        subprocess.run(["node", str(ROOT / "tests" / "controls_i18n.cjs")],
                        check=True, cwd=ROOT, timeout=15)

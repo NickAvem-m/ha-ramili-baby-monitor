@@ -7,9 +7,10 @@ from .recipients import OFF, camera_name, mobile
 from .settings import DOMAIN, form_values
 
 
-def readiness(hass, entry):
+def readiness(hass, entry, *, ru=None):
     """Suggest a next step from local records. Do not start video, pairing or tests."""
-    ru = hass.config.language == "ru"
+    if ru is None:
+        ru = (hass.config.language or "en").lower().split("-")[0] == "ru"
     manager = hass.data.get(DOMAIN)
     values = form_values(hass, entry.data)
     rows = []
@@ -45,7 +46,7 @@ def readiness(hass, entry):
             line.append("Smart Life " + ("✓" if pair else "—"))
             if not pair:
                 hints.append(translate("Для рации откройте «Рация и колыбельные» и отсканируйте QR-код в Smart Life.",
-                                       "For talkback, open Talkback and lullabies and scan the QR code in Smart Life."))
+                                       "For talkback, open Talk and lullabies and scan the QR code in Smart Life."))
         name = camera_name(entry.options, slot)
         title = slot_label(slot)
         if name not in (title, slot, slot.replace("_", " ", 1)):
@@ -53,7 +54,8 @@ def readiness(hass, entry):
         rows.append(f"**{title}**  \n" + " · ".join(line))
 
     phones = entry.options.get("phones", [])
-    mode = getattr(getattr(manager, "notification_mode", None), "current_option", None)
+    selector = getattr(manager, "notification_mode", None)
+    mode = selector._active() if selector else OFF
     if phones:
         registry = er.async_get(hass)
         registered = sum(mobile(registry, p["phone"], p["entry"]) is not None for p in phones)

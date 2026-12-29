@@ -61,7 +61,7 @@ for (const [i, slot] of slots.entries()) {
 }
 async function renderPanel(config, user) {
   const panel = new (tags.get("ramili-panel"))();
-  panel.ha = {states, user, callWS:async () => mapping};
+  panel.ha = {states, user, language:"ru", callWS:async () => mapping};
   panel.setConfig(config);
   panel.isConnected = true;
   await panel.load();
@@ -74,6 +74,54 @@ function ptzCards({cards}) {
   const video = cards.find(card => card.type === "picture-elements");
   return [...cards, ...video.elements].filter(card => card.type.startsWith("custom:ramili-ptz-"));
 }
+async function testLocalization() {
+  const panel = new (tags.get("ramili-panel"))();
+  const data = {RV100:{camera:"camera.cam0",name:"Звук",melody:"select.melody",repeat:"select.repeat",
+    volume:"number.volume",nightlight:"light.night",lullaby:"switch.lullaby"},notifications:"select.alerts"};
+  const modes = ["Выключено","Только дома","Все","Только Мама"];
+  const calls = [];
+  const ha = {states:{...states,"select.alerts":{state:modes[2],attributes:{options:modes}}},
+    locale:{language:"fr"},config:{language:"ru"},callWS:async()=>data,
+    callService:async(...args)=>calls.push(args)};
+  panel.ha = ha;
+  panel.isConnected = true;
+  panel.setConfig({view:"monitor"});
+  await panel.load();
+  const [heading, alerts] = panel.childrenHA.map(c=>c.spec);
+  assert.equal(heading.heading, "Cameras · Baby monitors");
+  assert.equal(alerts.type, "custom:ramili-choice");
+  const choice = new (tags.get("ramili-choice"))();
+  choice.setConfig(alerts);
+  choice.hass = ha;
+  assert.deepEqual(choice.select.children.map(o=>o.textContent),["Off","Home only","All","Only Мама"]);
+  choice.select.value = modes[3];
+  await choice.change();
+  assert.deepEqual(calls.splice(0), [["select","select_option",{entity_id:"select.alerts",option:"Только Мама"}]]);
+  choice.select.value = "Only Мама";
+  await choice.change();
+  assert.deepEqual(calls, []);
+  panel.setConfig({view:"settings"});
+  await panel.load();
+  let cards = panel.childrenHA[0].spec.cards;
+  assert.equal(cards[0].heading,"Звук"); // user name that also occurs as a caption
+  assert.ok(cards.some(c => c.name === "Lullaby"));
+  assert.equal(cards.find(c=>c.type==="entities").entities[0].type,"custom:ramili-choice");
+  panel.hass = {...ha, language:"ru-RU"};
+  await panel.load();
+  cards = panel.childrenHA[0].spec.cards;
+  assert.ok(cards.some(c => c.name === "Колыбельная"));
+  assert.equal(cards.find(c=>c.type==="entities").entities[0].type,undefined);
+  data.english_profiles = ["RV100"];
+  await panel.load();
+  assert.equal(panel.childrenHA[0].spec.cards.find(c=>c.type==="entities").entities[0].type,"custom:ramili-choice");
+  const editor = new (tags.get("ramili-panel-editor"))();
+  editor.setConfig({view:"monitor"});
+  editor.hass = ha;
+  assert.equal(editor.form.schema[0].selector.select.options[0].label,"Monitor");
+  editor.hass = {...ha,language:"ru"};
+  assert.equal(editor.form.schema[0].selector.select.options[0].label,"Монитор");
+}
+
 async function testTimer(spec) {
   const timer = new (tags.get("ramili-lullaby-timer"))();
   const calls = [];
@@ -315,7 +363,7 @@ async function testAdminCards() {
   events = [event,{...event,camera:"camera.replaced"},{...event,model:"VRC400"}];
   log.$("#open").onclick();
   await Promise.resolve();
-  assert.deepEqual(calls.splice(0),[{type:"ramili_talk/event_log"}]);
+  assert.deepEqual(calls.splice(0),[{type:"ramili_talk/event_log",language:"ru"}]);
   assert.equal(log.$("ul").children.length,1);
   assert.equal(log.$("ul").children[0].children[1].textContent,event.label);
   events = Array(60).fill(event);
@@ -341,7 +389,7 @@ async function testAdminCards() {
 async function testPtz([bar, overlay], [second]) {
   const ws = [], services = [];
   const ha = {
-    states:{...states},
+    language:"ru", states:{...states},
     callWS:async data => { ws.push(data); return {ok:true}; },
     callService:async (...args) => { services.push(args); }
   };
@@ -453,6 +501,7 @@ async function testPtz([bar, overlay], [second]) {
   legacy.disconnectedCallback();
 }
 (async () => {
+  await testLocalization();
   mapping.ptz = ["RV100", "RV100_2"];
   const automatic = await render({});
   for (const [i, stack] of automatic.entries()) {

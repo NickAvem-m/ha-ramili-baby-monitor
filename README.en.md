@@ -1,12 +1,12 @@
 # Ramili Baby Monitor for Home Assistant
 
-[Русский](README.md) · **English** · [Setup guide](docs/english.md) · [Screenshots](docs/gallery.md) · [Troubleshooting](docs/english.md#troubleshooting) · [MIT](LICENSE)
+[Русский](README.ru.md) · [English overview](README.md) · [Setup guide](docs/english.md) · [Screenshots](docs/en/gallery.md) · [Troubleshooting](docs/english.md#troubleshooting) · [MIT](LICENSE)
 
-[Installation](#install-in-marketplace) · [Dashboard](#dashboard) · [Talkback](docs/english.md#talkback) · [Pan and tilt](docs/english.md#rv100-pan-and-tilt) · [PiP](docs/english.md#picture-in-picture-on-android) · [Timers](docs/monitoring.md#sleep-timers) · [Phone alerts](#phone-alerts) · [Monitoring](docs/monitoring.md#monitoring-and-timers) · [Updates](docs/english.md#update-the-integration)
+[Installation](#install-in-marketplace) · [Dashboard](#dashboard) · [Talkback](docs/english.md#talkback) · [Pan and tilt](docs/english.md#rv100-pan-and-tilt) · [PiP](docs/english.md#picture-in-picture-on-android) · [Timers](docs/en/monitoring.md#sleep-timers) · [Phone alerts](#phone-alerts) · [Monitoring](docs/en/monitoring.md#monitoring-and-timers) · [Updates](docs/english.md#update-the-integration)
 
 Watch **RV100** and **VRC400** cameras in Home Assistant, talk through their speakers and receive alerts on your phone.
 
-![Monitor card with video, room readings and camera controls](assets/monitor.png)
+![Monitor card with video, room readings and camera controls](assets/en/monitor.png)
 
 | Features | RV100 | VRC400 |
 |---|:---:|:---:|
@@ -54,31 +54,31 @@ On **Prepare cameras**, confirm the profiles and blueprints. At **Profiles ready
 
 Return to Ramili Baby Monitor. Under **Camera and speaker**, [check the suggested pair](docs/english.md#match-video-and-speaker) or select the matching ONVIF video and Tuya Local speaker. Confirm each pair, then choose **Save list**.
 
-![Pairing video and speaker volume for a camera](assets/add-camera.png)
+![Pairing video and speaker volume for a camera](assets/en/add-camera.png)
 
 ## Dashboard
 
-Refresh Home Assistant. On an editable dashboard, select **Add card → Ramili · Видеоняни**. Choose **Вид → Монитор** for live video or **Вид → Настройки** for camera settings. Under **Камера**, select a camera or **Все подключённые** (all connected cameras). [Dashboard instructions](docs/english.md#5-add-the-dashboard-and-check-delivery)
+Refresh Home Assistant. On an editable dashboard, select **Add card → Ramili · Baby monitors**. Choose **View → Monitor** for live video or **View → Settings** for camera settings. Under **Camera**, select a camera or **All cameras**. [Dashboard instructions](docs/english.md#5-add-the-dashboard-and-check-delivery)
 
 | Card editor | Settings and diagnostics |
 |---|---|
-| ![View and camera selection](assets/editor.png) | ![Lullabies, night light, detection and diagnostics](assets/settings.png) |
+| ![View and camera selection](assets/en/editor.png) | ![Lullabies, night light, detection and diagnostics](assets/en/settings.png) |
 
-On the **Настройки** (Settings) card, administrators can set **Talkback volume** for each camera and open the [Event log](docs/english.md#event-log) at the bottom.
+On the **Settings** card, administrators can set **Talkback volume** for each camera and open the [Event log](docs/english.md#event-log) at the bottom.
 
 | Minimum speaker level during talkback | Recent camera events |
 |---|---|
-| ![Talkback volume selector](assets/volume.png) | ![Event log with camera names and times](assets/journal.png) |
+| ![Talkback volume selector](assets/en/volume.png) | ![Event log with camera names and times](assets/en/journal.png) |
 
 Tap the video for a larger view. On RV100, [check the motor stop button](docs/english.md#rv100-pan-and-tilt) before using the joystick or swipes.
 
-![RV100 fullscreen video with pan and tilt controls](assets/large-player.jpg)
+![RV100 fullscreen video with pan and tilt controls](assets/en/large-player.jpg)
 
-Expand **Рация и колыбельные** under the video to [set up talkback](docs/english.md#talkback) or play music. Pick a [timer](docs/monitoring.md#sleep-timers) before tapping **Включить** (Play) to set the duration for each playback. During playback, timer changes apply only to the current session.
+Expand **Talk and lullabies** under the video to [set up talkback](docs/english.md#talkback) or play music. Pick a [timer](docs/en/monitoring.md#sleep-timers) before tapping **Play** to set the duration for each playback. During playback, timer changes apply only to the current session.
 
 | Talkback | Lullaby timer |
 |---|---|
-| ![Talkback and music controls](assets/talk.png) | ![Duration before playback](assets/timer-start.png) |
+| ![Talkback and music controls](assets/en/talk.png) | ![Duration before playback](assets/en/timer-start.png) |
 
 ## Phone alerts
 
@@ -86,17 +86,18 @@ Open **Settings → Devices & services → Ramili Baby Monitor → Configure →
 
 | Phones and names | Person linked to a phone | Events |
 |---|---|---|
-| ![Phone selection](assets/phones.png) | ![Recipient name and presence](assets/owner.png) | ![Events for all cameras](assets/events.png) |
+| ![Phone selection](assets/en/phones.png) | ![Recipient name and presence](assets/en/owner.png) | ![Events for all cameras](assets/en/events.png) |
 
 | Notifications | Snapshots and buttons | Delivery mode |
 |---|---|---|
-| ![Notification settings](assets/notifications.png) | ![Optional snapshot and actions for a camera](assets/attachments.png) | ![Delivery options](assets/recipients.png) |
+| ![Notification settings](assets/en/notifications.png) | ![Optional snapshot and actions for a camera](assets/en/attachments.png) | ![Delivery options](assets/en/recipients.png) |
 
-- In **Notifications**, set [camera names and the destination view](docs/english.md#notification-appearance), [snapshots and buttons](docs/alerts-settings.md#snapshots-and-actions), [Android and iPhone alerts](docs/alerts-settings.md#mobile-alerts) and quiet hours.
-- In **Cameras and timers**, set up [connection, video, battery and climate checks](docs/monitoring.md#monitoring-and-timers).
+- In **Notifications**, set [camera names and the destination view](docs/english.md#notification-appearance), [snapshots and buttons](docs/en/alerts-settings.md#snapshots-and-actions), [Android and iPhone alerts](docs/en/alerts-settings.md#mobile-alerts) and quiet hours.
+- For Android, [choose a speech language](docs/en/recipients.md#speech-language) for each phone. Written alerts follow the HA server language.
+- In **Cameras and timers**, set up [connection, video, battery and climate checks](docs/en/monitoring.md#monitoring-and-timers).
 - In **Checks and tests**, preview recipients or [send a test to one phone](docs/english.md#test-one-phone).
 
 > [!WARNING]
 > Keep an independent way to monitor your child. Video, alerts and motor controls can fail if a connection drops. Keep camera ports closed to the internet.
 
-[Gallery with sample images and readings](docs/gallery.md) · [Security](SECURITY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Release notes](CHANGELOG.md)
+[Gallery with sample images and readings](docs/en/gallery.md) · [Security](SECURITY.en.md) · [Third-party notices](THIRD_PARTY_NOTICES.en.md) · [Release notes](CHANGELOG.en.md)

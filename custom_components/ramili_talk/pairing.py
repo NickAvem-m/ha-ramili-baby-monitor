@@ -25,6 +25,13 @@ _QR = "/api/login/security/QCtoken"
 class PairingError(RuntimeError):
     """Only fixed messages may cross the integration boundary."""
 
+    def __init__(self, ru, en):
+        super().__init__(en)
+        self._ru = ru
+
+    def localized(self, language):
+        return self._ru if (language or "en").lower().split("-")[0] == "ru" else str(self)
+
 
 def _png(token: str) -> str:
     image = io.BytesIO()
@@ -35,9 +42,15 @@ def _png(token: str) -> str:
 
 def _voice_config(cfg: object, device_id: str, uid: str) -> dict[str, str]:
     if not isinstance(cfg, dict) or cfg.get("id") != device_id:
-        raise PairingError("Tuya не подтвердила выбранную камеру.")
+        raise PairingError(
+            "Tuya не подтвердила выбранную камеру.",
+            "Tuya could not verify the selected camera.",
+        )
     if cfg.get("supportsWebrtc") is not True:
-        raise PairingError("Камера не заявила поддержку WebRTC.")
+        raise PairingError(
+            "Камера не заявила поддержку WebRTC.",
+            "The camera did not report WebRTC support.",
+        )
     p2p = cfg.get("p2pConfig")
     if not isinstance(p2p, dict):
         p2p = {}
@@ -50,7 +63,10 @@ def _voice_config(cfg: object, device_id: str, uid: str) -> dict[str, str]:
         or len(moto) > 256
         or any(c in auth + moto for c in "\r\n\x00")
     ):
-        raise PairingError("Tuya не выдала параметры голосового канала.")
+        raise PairingError(
+            "Tuya не выдала параметры голосового канала.",
+            "Tuya did not provide the talkback settings.",
+        )
     return {"uid": uid, "auth": auth, "moto_id": moto}
 
 
@@ -59,7 +75,7 @@ class Pairing:
 
     def __init__(self, region: str, ids: dict[str, str]) -> None:
         if region not in _ORIGINS:
-            raise PairingError("Неизвестный регион Smart Life.")
+            raise PairingError("Неизвестный регион Smart Life.", "Unknown Smart Life region.")
         if (
             not ids or not all(map(valid_slot, ids))
             or any(
@@ -68,7 +84,10 @@ class Pairing:
             )
             or len(set(ids.values())) != len(ids)
         ):
-            raise PairingError("Проверьте привязку выбранных камер в Tuya Local.")
+            raise PairingError(
+                "Проверьте привязку выбранных камер в Tuya Local.",
+                "Check the selected cameras in Tuya Local.",
+            )
         self._origin = _ORIGINS[region]
         self._ids = ids.copy()
         self._session: aiohttp.ClientSession | None = None
@@ -76,7 +95,7 @@ class Pairing:
 
     async def _post(self, path: str, data: dict | None = None) -> object:
         if self._session is None:
-            raise PairingError("Сеанс входа завершён.")
+            raise PairingError("Сеанс входа завершён.", "The sign-in session has ended.")
         headers = {
             "Origin": self._origin,
             "Referer": self._origin + ("/playback" if path == _CONFIG else "/login"),
@@ -88,22 +107,37 @@ class Pairing:
                 self._origin + path, json=data, headers=headers, allow_redirects=False
             ) as response:
                 if response.status != 200:
-                    raise PairingError("Сервис Smart Life отклонил запрос.")
+                    raise PairingError(
+                        "Сервис Smart Life отклонил запрос.",
+                        "Smart Life rejected the request.",
+                    )
                 body = bytearray()
                 async for chunk in response.content.iter_chunked(16384):
                     if len(body) + len(chunk) > 262144:
-                        raise PairingError("Слишком большой ответ Smart Life.")
+                        raise PairingError(
+                            "Слишком большой ответ Smart Life.",
+                            "The Smart Life response was too large.",
+                        )
                     body.extend(chunk)
                 result = json.loads(body)
         except (aiohttp.ClientError, OSError, ValueError, RecursionError):
-            raise PairingError("Нет корректного ответа Smart Life.") from None
+            raise PairingError(
+                "Нет корректного ответа Smart Life.",
+                "No valid response from Smart Life.",
+            ) from None
         if not isinstance(result, dict):
-            raise PairingError("Неизвестный формат ответа Smart Life.")
+            raise PairingError(
+                "Неизвестный формат ответа Smart Life.",
+                "Unexpected response format from Smart Life.",
+            )
         if result.get("success") is not True:
             # The portal also uses success=false while waiting for the owner.
             if path == _POLL and result.get("success") is False:
                 return None
-            raise PairingError("Smart Life не подтвердил запрос.")
+            raise PairingError(
+                "Smart Life не подтвердил запрос.",
+                "Smart Life did not confirm the request.",
+            )
         return result.get("result")
 
     async def qr(self) -> str:
@@ -117,7 +151,7 @@ class Pairing:
                 or not 10 <= len(token) <= 512
                 or any(c in token for c in "\r\n\x00&?#")
             ):
-                raise PairingError("Smart Life не выдал QR-код.")
+                raise PairingError("Smart Life не выдал QR-код.", "Smart Life did not return a QR code.")
             image = await asyncio.to_thread(_png, token)
             self._token = token
             return image
@@ -128,7 +162,7 @@ class Pairing:
     async def poll(self) -> dict[str, dict[str, str]] | None:
         """Return selected RTC configurations together, or None while awaiting consent."""
         if not self._token:
-            raise PairingError("Запросите новый QR-код.")
+            raise PairingError("Запросите новый QR-код.", "Request a new QR code.")
         waiting = False
         try:
             login = await self._post(_POLL, {"token": self._token})
@@ -137,7 +171,10 @@ class Pairing:
                 return None
             uid = login["uid"]
             if not isinstance(uid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", uid):
-                raise PairingError("Вход в Smart Life не подтверждён.")
+                raise PairingError(
+                    "Вход в Smart Life не подтверждён.",
+                    "Smart Life sign-in was not confirmed.",
+                )
             access = {}
             for model in self._ids:
                 device_id = self._ids[model]

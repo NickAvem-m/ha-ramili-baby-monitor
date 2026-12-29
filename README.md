@@ -1,40 +1,40 @@
-![Видеоняни Ramili в Home Assistant. RV100 и VRC400](assets/cover.svg)
+# Ramili Baby Monitor for Home Assistant
 
-**Русский** · [English](README.en.md) · [Установка](docs/install.md) · [Все экраны](docs/gallery.md) · [Телефоны](docs/recipients.md) · [Помощь](docs/help.md)
+**English** · [Русский](README.ru.md) · [Installation](docs/en/install.md) · [Gallery](docs/en/gallery.md) · [Phone alerts](docs/en/recipients.md) · [Troubleshooting](docs/en/help.md)
 
 <details>
-<summary><strong>Все разделы</strong></summary>
+<summary><strong>All guides</strong></summary>
 
-- **Начало** · [Установка](docs/install.md) · [Первое видео](docs/start.md) · [Профили Tuya Local](docs/profiles.md) · [Панель](docs/dashboard.md)
-- **Управление** · [Рация](docs/talk.md) · [Крестовина и свайпы](docs/ptz.md) · [PiP](docs/pip.md) · [Дополнительные камеры](docs/extra-cameras.md) · [Камеры и таймеры](docs/monitoring.md)
-- **Оповещения** · [Выбор телефонов](docs/recipients.md) · [Голос на Android](docs/recipients.md#голос-на-android) · [Каналы Android, iPhone и паузы](docs/alerts-settings.md) · [Переход по нажатию](docs/recipients.md#оформление-уведомлений) · [Чертежи автоматизаций](docs/notifications.md)
-- **Справка** · [Возможности моделей](#возможности-моделей) · [Галерея](docs/gallery.md) · [Проверка после установки](docs/testing.md) · [Обновление и восстановление](docs/help.md#обновление-и-восстановление) · [HA MCP](docs/assistant.md) · [English setup](docs/english.md)
-- **Проект** · [Версии](CHANGELOG.md) · [Безопасность](SECURITY.md) · [Участие](CONTRIBUTING.md) · [Лицензия](LICENSE) · [Источники фото](THIRD_PARTY_NOTICES.md)
+- **Get started** · [Install](docs/en/install.md) · [First video](docs/en/start.md) · [Tuya Local profiles](docs/en/profiles.md) · [Dashboard cards](docs/en/dashboard.md) · [Single-page guide](docs/english.md)
+- **Camera controls** · [Talkback](docs/en/talk.md) · [Pan, tilt and swipes](docs/en/ptz.md) · [PiP](docs/en/pip.md) · [Add or replace cameras](docs/en/extra-cameras.md) · [Monitoring and timers](docs/en/monitoring.md)
+- **Notifications** · [Choose phones](docs/en/recipients.md) · [Speech on Android](docs/en/recipients.md#voice-on-android) · [Android channels, iPhone and pauses](docs/en/alerts-settings.md) · [Open a camera](docs/en/recipients.md#notification-appearance) · [Automation blueprints](docs/en/notifications.md)
+- **Reference** · [Features](#camera-features) · [Gallery](docs/en/gallery.md) · [Checks after setup](docs/en/testing.md) · [Updates and recovery](docs/en/help.md#updates-and-recovery) · [HA MCP](docs/en/assistant.md)
+- **Project** · [Release notes](CHANGELOG.en.md) · [Security](SECURITY.en.md) · [Contributing](CONTRIBUTING.en.md) · [License](LICENSE) · [Credits and photos](THIRD_PARTY_NOTICES.en.md)
 
 </details>
 
-# Видеоняни Ramili в Home Assistant
+Stream video from **RV100** and **VRC400** cameras in Home Assistant, talk through the cameras and receive phone alerts. Show a single camera or all connected cameras on one dashboard.
 
-Видео, рация, управление камерами и уведомления для **RV100** и **VRC400**. В карточке «Монитор» можно показать одну камеру или все подключённые.
+![Two camera streams, sensor readings and controls](assets/en/monitor.png)
 
-## Установка
+*The examples use [CC0 photographs](THIRD_PARTY_NOTICES.en.md#photos-and-interface) and demo readings.*
 
-Для Home Assistant **2026.12+**. Создайте резервную копию HA и [подключите видео по ONVIF](docs/start.md). Проверьте, что камера передаёт H.264.
+## Install in Marketplace
 
-| Порядок действий | Открыть в Home Assistant |
+Use Home Assistant Core **2026.12 or later**. Sign in as an administrator, back up Home Assistant and [check H.264 video over ONVIF](docs/en/start.md).
+
+| Step | Open in Home Assistant |
 |---|---|
-| 1. Установить **Tuya Local** | [![Открыть Tuya Local от make-all в Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration) |
-| 2. Установить **Ramili Baby Monitor** | [![Открыть Ramili Baby Monitor в Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration) |
-| 3. Настроить **Видеоняни Ramili** | [![Запустить мастер настройки видеонянь Ramili](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk) |
+| 1. Install **Tuya Local** by make-all | [![Open Tuya Local in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration) |
+| 2. Install **Ramili Baby Monitor** | [![Open Ramili Baby Monitor in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NickAvem-m&repository=ha-ramili-baby-monitor&category=integration) |
+| 3. Prepare the camera profiles | [![Set up Ramili Baby Monitor](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk) |
 
-После установки обеих интеграций откройте «Видеоняни Ramili» и подтвердите подготовку профилей. [Добавьте камеру в Tuya Local](docs/profiles.md) с протоколом **3.5**. В Ramili проверьте предложенную пару видео ONVIF и динамика Tuya Local или выберите их вручную. Нажмите **Сохранить список**.
-
-**[Пошаговая инструкция со скриншотами](docs/install.md)** · [Добавить ещё одну камеру](docs/extra-cameras.md) · [Обновить интеграцию](docs/help.md#обновление-интеграции)
+Install the integrations in order, skipping any you already use. If Marketplace asks you to connect GitHub, confirm the code and follow the same link again. Restart Home Assistant if prompted.
 
 <details>
-<summary>Если кнопки не открывают Home Assistant</summary>
+<summary>If the Marketplace buttons do not open</summary>
 
-В **Настройки → Marketplace → Добавить по ссылке** по очереди установите две интеграции.
+Open **Settings → Marketplace → Add from link**. Add and install each repository in order. Choose **Integration** if prompted.
 
 ```text
 https://github.com/make-all/tuya-local
@@ -44,149 +44,139 @@ https://github.com/make-all/tuya-local
 https://github.com/NickAvem-m/ha-ramili-baby-monitor
 ```
 
-Затем откройте **Настройки → Устройства и службы → Добавить интеграцию → Видеоняни Ramili**.
+For step 3, open **Settings → Devices & services → Add integration → Ramili Baby Monitor**.
 
 </details>
 
-## Возможности моделей
+On **Prepare cameras**, confirm the profiles and blueprints. At **Profiles ready**, [add each camera in Tuya Local](docs/en/profiles.md). Use the same IPv4 address as ONVIF, select protocol **3.5** and match the profile to the camera label.
 
-| Функция | RV100 | VRC400 |
+Return to Ramili Baby Monitor. Under **Camera and speaker**, [check the suggested pair](docs/en/install.md#match-video-and-speaker) or select the matching ONVIF video and Tuya Local speaker. Confirm each pair, then choose **Save list**.
+
+[Step-by-step installation](docs/en/install.md) · [Add another camera](docs/en/extra-cameras.md) · [Update Ramili](docs/en/help.md#update-ramili)
+
+## Camera features
+
+| Features | RV100 | VRC400 |
 |---|:---:|:---:|
-| [Видео со звуком](docs/start.md), полный экран и [PiP на Android](docs/pip.md) | ✓ | ✓ |
-| [Рация](docs/talk.md) и вызов кнопкой на камере | ✓ | ✓ |
-| Ночник с выбором цвета, эффектами и плавным затемнением | ✓ | ✓ |
-| Колыбельные, громкость, повтор, [таймеры музыки и ночника](docs/monitoring.md#таймеры) | ✓ | ✓ |
-| Движение, плач, звук, чувствительность, ночное видение | ✓ | ✓ |
-| [Уведомления на Android и iPhone](docs/recipients.md), снимки и кнопки действий | ✓ | ✓ |
-| Температура, влажность, графики за сутки и [контроль порогов](docs/monitoring.md) | ✓ | ✓ |
-| Проверка связи и смены кадров, журнал событий | ✓ | ✓ |
-| [Поворот, джойстик, свайпы](docs/ptz.md) и автослежение | ✓ | — |
-| Заряд, внешнее питание и [предупреждения о разряде](docs/recipients.md#низкий-заряд-vrc400) | — | ✓ |
+| Live video with audio, fullscreen and Android picture-in-picture | ✓ | ✓ |
+| Talkback with a minimum speaker volume per camera | ✓ | ✓ |
+| Call button, motion, crying and sound alerts | ✓ | ✓ |
+| Night light color and effects, lullabies, volume, repeat and timers | ✓ | ✓ |
+| Temperature and humidity readings, 24-hour graphs and alerts | ✓ | ✓ |
+| Connection monitoring and optional frozen image checks | ✓ | ✓ |
+| Pan, tilt, joystick, swipes and automatic tracking | ✓ | — |
+| Battery level, low battery alerts and external power monitoring | — | ✓ |
 
-![Монитор с двумя камерами, рацией и управлением](assets/monitor.png)
+**Motion, crying and sound settings sync between Home Assistant and the parent monitor.** To silence only your phones, change the [delivery mode](#phone-alerts).
 
-*На скриншотах использованы [демонстрационные фотографии CC0](THIRD_PARTY_NOTICES.md#фотографии-и-интерфейс).*
+## Dashboard
 
-> [!IMPORTANT]
-> **«Движение», «Плач» и «Звук» синхронизируются с родительским монитором в обе стороны.** Если отключить событие в HA, оповещения о нём отключатся и на мониторе. Для паузы только на телефонах выберите **Уведомления и вызов → Выключено**.
+Refresh HA. Choose **Edit → Add card → Ramili · Baby monitors**. Select **View → Monitor** for live video or **View → Settings** for controls and diagnostics. Choose a camera or **All cameras** and save. [Dashboard examples](docs/en/dashboard.md)
 
-## Карточки на панели
-
-Добавьте [карточку «Ramili · Видеоняни»](docs/dashboard.md). Вид **Монитор** показывает видео и кнопки управления. Вид **Настройки** открывает параметры камеры и диагностику.
-
-| Выбор вида карточки | Добавление камеры |
+| Card editor | Camera and speaker |
 |---|---|
-| ![Редактор карточки](assets/editor.png) | ![Модель, видео и динамик](assets/add-camera.png) |
+| ![Choose a view and camera](assets/en/editor.png) | ![Match the camera and its speaker](assets/en/add-camera.png) |
 
-![Настройки камер](assets/settings.png)
+![Camera settings and diagnostics](assets/en/settings.png)
 
-### Ночник и колыбельная
+### Night light and lullabies
 
-Выберите цвет и эффект ночника, мелодию, режим повтора и громкость. Набор эффектов зависит от прошивки камеры.
+Choose a night light color and effect, a melody, repeat mode and speaker volume. Available effects depend on firmware.
 
-![Ночник и колыбельная](assets/light.png)
+![Night light and lullaby controls](assets/en/light.png)
 
-В меню **Рация и колыбельные** выберите **30 мин** и нажмите **Включить**. HA будет выключать музыку через полчаса при каждом запуске. Во время воспроизведения [изменить таймер](docs/monitoring.md#таймеры) можно на один раз.
+Open **Talk and lullabies**, choose **30 min** and tap **Play**. HA will stop the music after half an hour on each start. During playback [timer changes](docs/en/monitoring.md#sleep-timers) affect only the current session.
 
-![Таймер перед запуском колыбельной](assets/timer-start.png)
+![Choosing a timer before playback](assets/en/timer-start.png)
 
-### Обнаружение и диагностика
+### Detection and diagnostics
 
-| RV100 · чувствительность и слежение | VRC400 · заряд, питание и диагностика |
+| RV100 detection and tracking | VRC400 battery and external power |
 |---|---|
-| ![Обнаружение на RV100](assets/detection.png) | ![Питание и диагностика VRC400](assets/battery.png) |
+| ![Sensitivity and tracking](assets/en/detection.png) | ![Battery, power and diagnostics](assets/en/battery.png) |
 
-## Крестовина и полный экран
+## Fullscreen and pan controls
 
-В горизонтальном режиме крестовина RV100 находится справа, в вертикальном — под видео. Красный квадрат останавливает поворот. Перед первым использованием [проверьте остановку камеры](docs/ptz.md#3-проверьте-остановку).
+Tap the picture to open the player. On RV100, [check motor stop](docs/en/ptz.md#check-motor-stop) before using the arrows. The red square stops movement.
 
-![RV100 на полном экране](assets/large-player.jpg)
+![RV100 landscape video and directional pad](assets/en/large-player.jpg)
 
-| Окно камеры | Вертикальный полный экран |
+| Camera window | Portrait fullscreen |
 |---|---|
-| ![Окно камеры](assets/dialog.jpg) | ![Вертикальный полный экран](assets/portrait-player.jpg) |
+| ![Camera player](assets/en/dialog.jpg) | ![Portrait view](assets/en/portrait-player.jpg) |
 
-Стрелка в углу скрывает крестовину. Кнопка с четырьмя стрелками возвращает её. На поддерживаемых устройствах свайп вниз по видео закрывает полный экран, когда рация выключена и изображение не увеличено.
+Hide the directional pad with the corner arrow and restore it with the four-arrow button. On supported devices swipe down to exit fullscreen after ending talkback and resetting zoom.
 
-![Свёрнутая крестовина](assets/folded.jpg)
+![Collapsed directional pad](assets/en/folded.jpg)
 
-### VRC400
+Tap an arrow for a step or hold to move farther. Choose **Swipes** for the joystick. Use **Done** to return or wait 20 seconds without input.
 
-На полном экране доступны микрофон, звук и PiP.
+![Joystick over the picture](assets/en/swipes.png)
 
-![Полный экран VRC400](assets/portable.jpg)
+![RV100 controls](assets/en/thin.png)
 
-### Поворот и свайпы RV100
+VRC400 offers sound, talkback and PiP in fullscreen.
 
-Коснитесь стрелки для короткого шага или удерживайте для поворота. Кнопка **Свайпы** включает джойстик поверх видео. Кнопка **Готово** или 20 секунд бездействия выключают этот режим.
+![Portable camera fullscreen](assets/en/portable.jpg)
 
-![Джойстик на видео](assets/swipes.png)
+## Picture-in-picture
 
-![Кнопки RV100 крупным планом](assets/thin.png)
+Tap **PiP** for a floating window on supported Android devices. Hold for a movable mini-player inside HA. Pinch to resize it. [Android setup](docs/en/pip.md)
 
-## Картинка в картинке
+![In-app mini-player](assets/en/mini-player.jpg)
 
-Короткое нажатие **PiP** открывает системное окно на совместимых устройствах Android. Удержание открывает мини-окно внутри HA. Его можно перемещать и менять размер двумя пальцами. [Настройка PiP](docs/pip.md)
+## Talkback
 
-![Мини-окно на панели](assets/mini-player.jpg)
+Connect to your home network. Expand **Talk and lullabies → [Link to Smart Life](docs/en/talk.md)**. After pairing, tap **Talk**, wait for **Speak now** and tap **Stop** to finish.
 
-## Рация
+![Talk and lullabies](assets/en/talk.png)
 
-Откройте **Рация и колыбельные → [Связать со Smart Life](docs/talk.md)**. После привязки нажмите **Говорить** и дождитесь подсказки **Говорите**. Красная кнопка **Стоп** завершает разговор.
+![Speaking in fullscreen](assets/en/speaking.jpg)
 
-![Рация и колыбельные](assets/talk.png)
+![Active talkback on the dashboard](assets/en/active.png)
 
-![Разговор на полном экране](assets/speaking.jpg)
-
-![Разговор в карточке](assets/active.png)
-
-| Привязка Smart Life | Параметры звука |
+| Smart Life pairing | Audio settings |
 |---|---|
-| ![Привязка рации](assets/enroll.png) | ![Громкость и проверка звука](assets/audio.png) |
+| ![Select the account region](assets/en/enroll.png) | ![Latency measurement](assets/en/audio.png) |
 
-На карточке **Настройки** под ползунком громкости администратор задаёт [минимум на время разговора](docs/talk.md#громкость-рации) для каждой камеры. По умолчанию рация поднимает уровень до **7 из 10**, если он ниже. После разговора она пытается вернуть исходную громкость. Значение **0** отключает регулировку.
+On the **Settings** card, administrators can set [Talkback volume](docs/en/talk.md#talkback-volume) for each camera. By default HA raises lower levels to **7 out of 10** during calls and tries to restore the previous volume afterwards. Choose **0** to leave the level unchanged.
 
-![Громкость рации на карточке камеры](assets/volume.png)
+![Minimum speaker level during calls](assets/en/volume.png)
 
-Во время разговора обмен с Tuya Local этой камеры приостанавливается. Часть событий может быть пропущена.
+During a call, HA pauses Tuya Local communication with that camera. Some events may be missed.
 
-## Вызов и уведомления
+## Phone alerts
 
-Откройте **Настройки → Устройства и службы → Видеоняни Ramili → Настроить → Уведомления**. В разделе **[Телефоны и имена](docs/recipients.md)** выберите устройства. Для режима **Только дома** укажите владельца каждого телефона. В разделе **События** отметьте, о чём сообщать.
+Open **Settings → Devices & services → Ramili Baby Monitor → Configure → Notifications → Phones and names**. [Select Companion phones](docs/en/recipients.md), name each one and choose events. Link each phone to a person for home-only delivery. On the monitor card, choose all phones, people at home, one phone or off.
 
-| Телефоны | Имя и владелец | События |
+| Phones and names | Person linked to a phone | Events |
 |---|---|---|
-| ![Выбор телефонов](assets/phones.png) | ![Связь телефона с человеком из HA](assets/owner.png) | ![Список событий](assets/events.png) |
+| ![Phone selection](assets/en/phones.png) | ![Recipient name and presence](assets/en/owner.png) | ![Events for all cameras](assets/en/events.png) |
 
-Над видео выберите получателей — **Все**, **Только дома** или отдельный телефон. По умолчанию рассылка выключена.
+| Notifications | Snapshots and buttons | Delivery mode |
+|---|---|---|
+| ![Notification settings](assets/en/notifications.png) | ![Optional snapshot and actions for a camera](assets/en/attachments.png) | ![Delivery options](assets/en/recipients.png) |
 
-![Выбор получателей](assets/recipients.png)
+- In **Notifications**, set [camera names and the destination view](docs/en/recipients.md#notification-appearance), [snapshots and buttons](docs/en/alerts-settings.md#snapshots-and-actions), [Android and iPhone alerts](docs/en/alerts-settings.md#mobile-alerts) and quiet hours.
+- For Android, [choose a speech language](docs/en/recipients.md#speech-language) for each phone. Written alerts follow the HA server language.
+- In **Cameras and timers**, set up [connection, video, battery and climate checks](docs/en/monitoring.md#monitoring-and-timers).
+- In **Checks and tests**, preview recipients or [send a test to one phone](docs/en/recipients.md#test-one-phone).
 
-- [Нажатие на уведомление](docs/recipients.md#оформление-уведомлений) открывает нужную камеру на выбранной вкладке. Микрофон остаётся выключенным.
-- [Снимки и кнопки](docs/alerts-settings.md#снимки-и-кнопки) включаются отдельно для каждой камеры. Из уведомления можно включить ночник или приостановить сообщения о движении и звуке на 15 минут.
-- Для событий можно выбрать [каналы Android и звуки iPhone](docs/alerts-settings.md). На Android доступна [озвучка](docs/recipients.md#голос-на-android) с громкостью мультимедиа или будильника.
-- [Ночной режим](docs/alerts-settings.md) приостанавливает сообщения о движении и звуке. Вызовы, плач и предупреждения о заряде остаются включёнными, если выбраны в настройках.
+Administrators can open the [Event log](docs/en/alerts-settings.md#event-log) at the bottom of **Settings** to see up to 50 recent camera events since HA started. Verify phone delivery separately.
 
-Кнопка **[Журнал событий](docs/alerts-settings.md#журнал-событий)** внизу карточки **Настройки** открывает для администратора до 50 последних событий с момента запуска HA.
+![Recent events for the selected cameras](assets/en/journal.png)
 
-![Журнал событий двух камер](assets/journal.png)
+## Check the setup
 
-## Проверка настройки
+Open **Ramili Baby Monitor → Configure → Checks and tests**. Check ONVIF, Tuya Local and the Smart Life link. **Who would receive an alert now?** previews recipients and speech without sending a message. Use **Test notification** or **Test voice** to [test one phone](docs/en/recipients.md#test-one-phone).
 
-Откройте **Видеоняни Ramili → Настроить → Проверка и тесты**. Здесь видны доступность видео ONVIF и динамика Tuya Local, а также состояние привязки Smart Life.
-
-| Меню интеграции | Уведомления |
+| Camera status | Recipient preview |
 |---|---|
-| ![Меню настроек](assets/options.png) | ![Параметры доставки](assets/notifications.png) |
+| ![Setup checks](assets/en/setup-check.png) | ![Current recipients](assets/en/routing.png) |
 
-**Кому придёт сейчас?** показывает выбранных получателей и озвучку без отправки. [Тест уведомления и тест голоса](docs/recipients.md#проверка-одного-телефона) запускаются для одного телефона.
+[Verification checklist](docs/en/testing.md) · [Tuya Local profile recovery](docs/en/help.md#tuya-local-updates) · [Troubleshooting](docs/en/help.md)
 
-| Состояние камер | Проверка получателей |
-|---|---|
-| ![Проверка настройки](assets/setup-check.png) | ![Кому придёт сейчас](assets/routing.png) |
+> [!WARNING]
+> Keep an independent way to monitor your child. Video, alerts and motor controls can fail if a connection drops. Keep camera ports closed to the internet.
 
-[Проверка после установки](docs/testing.md) · [Восстановление профилей Tuya Local](docs/help.md#обновление-tuya-local) · [Помощь](docs/help.md)
-
-Видеоняня и уведомления зависят от питания и связи. Сохраните второй способ присмотра за ребёнком.
-
-[Версии](CHANGELOG.md) · [Безопасность](SECURITY.md) · [Участие в проекте](CONTRIBUTING.md) · [Лицензии и фотографии](THIRD_PARTY_NOTICES.md)
+[Gallery with sample images and readings](docs/en/gallery.md) · [Security](SECURITY.en.md) · [Third-party notices](THIRD_PARTY_NOTICES.en.md) · [Release notes](CHANGELOG.en.md)

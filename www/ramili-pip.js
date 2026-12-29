@@ -10,7 +10,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 // SPDX-License-Identifier: MIT
-// Ramili · Картинка в картинке · Android Companion
+// Ramili · Picture-in-picture · Android Companion
 // Companion enters system PiP on Home from the WebView's fullscreen view.
 // Leave native browser PiP, unrelated cameras and the dashboard tiles alone.
 (() => {
@@ -30,6 +30,22 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
     if (managed) window[installed].manage?.();
     return;
   }
+  const language = hass => /^ru(?:-|$)/i.test(hass?.language || hass?.locale?.language || hass?.config?.language || "") ? "ru" : "en";
+  const labels = {
+    connecting: ["Connecting…", "Подключение…"],
+    expand: ["Expand camera", "Развернуть камеру"],
+    close: ["Close mini window", "Закрыть мини-окно"],
+    unmute: ["Unmute", "Включить звук"],
+    mute: ["Mute", "Выключить звук"],
+    offline: ["Disconnected", "Нет связи"],
+    talk: ["End the talk session first", "Сначала завершите разговор по рации"],
+    home: ["Swipe up to go Home and open PiP", "Для мини-окна сделайте жест «Домой»"],
+    fullscreen: ["Could not enter fullscreen", "Не удалось открыть полный экран"],
+    unavailable: ["Mini window unavailable", "Мини-окно недоступно"],
+    exit: ["Exit fullscreen first", "Сначала выйдите из полного экрана"],
+    pip: ["System PiP · hold for a mini window in HA", "Системный PiP · удерживайте для мини-окна в HA"]
+  };
+  const text = (key, lang) => key ? labels[key][lang === "ru" ? 1 : 0] : "";
   const clients = new Set();
   window[installed] = {
     manage() {
@@ -112,9 +128,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
       </style>
       <div id="win">
         <ha-camera-stream></ha-camera-stream>
-        <div id="status" role="status">Подключение…</div>
-        <button id="open" aria-label="Развернуть камеру"></button>
-        <button id="close" aria-label="Закрыть мини-окно"><svg viewBox="0 0 24 24"><path d="M6 6L18 18M6 18L18 6"/></svg></button>
+        <div id="status" role="status"></div>
+        <button id="open"></button>
+        <button id="close"><svg viewBox="0 0 24 24"><path d="M6 6L18 18M6 18L18 6"/></svg></button>
         <button id="sound" hidden><svg viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z"/>
           <path class="off" d="M16 10L21 15M21 10L16 15"/>
           <path class="on" d="M16 9Q19 12 16 15M19 6Q25 12 19 18"/></svg></button>
@@ -173,10 +189,19 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
       app.removeController?.(watch);
       host.remove();
     }
+    let lang, status = "connecting";
+    function localize() {
+      lang = language(app.hass);
+      open.setAttribute("aria-label", text("expand", lang));
+      el("close").setAttribute("aria-label", text("close", lang));
+      audio.setAttribute("aria-label", text(stream.muted ? "unmute" : "mute", lang));
+      el("status").textContent = text(status, lang);
+    }
     function update() {
       const state = app.hass?.states?.[id];
       if (!state || app.hass.user?.id !== user || !host.isConnected ||
           app.hass.connection !== connection || connection?.connected === false) return close();
+      if (language(app.hass) !== lang) localize();
       if (stream.stateObj !== state) stream.stateObj = state;
     }
     const watch = {hostUpdated:update,hostDisconnected:close};
@@ -184,7 +209,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
     function setMuted(value) {
       stream.muted = value;
       audio.setAttribute("aria-pressed", String(!value));
-      audio.setAttribute("aria-label", value ? "Включить звук" : "Выключить звук");
+      audio.setAttribute("aria-label", text(value ? "unmute" : "mute", lang));
       const video = stream.videoElement;
       if (video) {
         video.muted = value;
@@ -196,13 +221,14 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
     el("close").onclick = close;
     stream.addEventListener("camera-stream-status-changed", e => {
       const s = e.detail;
-      el("status").textContent = s.unavailable || s.disconnected ? "Нет связи" :
-        s.connecting ? "Подключение…" : "";
+      status = s.unavailable || s.disconnected ? "offline" : s.connecting ? "connecting" : "";
+      el("status").textContent = text(status, lang);
       audio.hidden = !s.hasAudio;
       if (!el("status").textContent) requestAnimationFrame(() => {
         if (host.isConnected) setMuted(stream.muted);
       });
     });
+    localize();
     stream.fitMode = "contain";
     stream.stateObj = app.hass.states[id];
     setMuted(muted);
@@ -326,6 +352,14 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
     }
     let frame, button, note, style, controller, timer, entering, current;
     let homeTimer, fallback, deadline = 0;
+    let lang, noteKey;
+    // The player can stay mounted when the HA profile language changes.
+    function localize() {
+      if (!button || lang === language(hass())) return;
+      lang = language(hass());
+      button.label = button.title = text("pip", lang);
+      note.textContent = text(noteKey, lang);
+    }
     // Companion routes a fixed intent: link on this phone to Android's Home screen.
     const home = "intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.HOME;launchFlags=0x10000000;end";
     function cancelHome() {
@@ -339,6 +373,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
       clearTimeout(timer);
       clearTimeout(entering);
       entering = undefined;
+      noteKey = "";
       if (note) note.textContent = "";
       frame?.removeAttribute("data-ramili-ready");
     }
@@ -353,7 +388,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
     }
     function tell(message, delay) {
       clearTimeout(timer);
-      note.textContent = message;
+      noteKey = message;
+      note.textContent = text(message, lang);
       timer = setTimeout(clear, delay);
     }
     function talking() {
@@ -364,7 +400,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
     }
     function prepare(alreadyFull = false) {
       if (!valid() || !full() || Date.now() > deadline) return clear();
-      if (talking()) return tell("Сначала завершите разговор по рации", 3500);
+      if (talking()) return tell("talk", 3500);
       frame.removeAttribute("data-ramili-touch");
       frame.setAttribute("data-ramili-ready", "");
       // Wait for the native fullscreen view to attach and register for PiP.
@@ -378,13 +414,13 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
         }
         if (talking()) {
           clear();
-          tell("Сначала завершите разговор по рации", 3500);
+          tell("talk", 3500);
           return;
         }
         deadline = 0;
         const manual = () => {
           if (valid() && full() && !document.hidden && frame.hasAttribute("data-ramili-ready"))
-            tell("Для мини-окна сделайте жест «Домой»", 5000);
+            tell("home", 5000);
           else clear();
         };
         fallback = setTimeout(manual, 1300);
@@ -402,7 +438,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
       event.stopPropagation();
       if (!event.isTrusted || !valid() || document.hidden || entering || deadline) return;
       clear();
-      if (talking()) return tell("Сначала завершите разговор по рации", 3500);
+      if (talking()) return tell("talk", 3500);
       deadline = Date.now() + 2600;
       if (full()) return prepare(true);
       const fs = button.nextElementSibling;
@@ -412,7 +448,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
         entering = undefined;
         if (!frame) return;
         if (full()) prepare();
-        else tell("Не удалось открыть полный экран", 3000);
+        else tell("fullscreen", 3000);
       }, 1800);
       fs.click();
     }
@@ -420,16 +456,16 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
       event.stopPropagation();
       if (!event.isTrusted || !valid() || document.hidden || entering || deadline) return;
       clear();
-      if (talking()) return tell("Сначала завершите разговор по рации",3500);
+      if (talking()) return tell("talk",3500);
       const dialog = event.composedPath().find(n=>n.localName==="ha-more-info-dialog");
       const app = document.querySelector("home-assistant");
       const id = current;
       if (!dialog?.closeDialog || !app?.shadowRoot || !app.hass?.states?.[id])
-        return tell("Мини-окно недоступно",2500);
+        return tell("unavailable",2500);
       const muted = root.querySelector("ha-camera-stream")?.muted ?? true;
       if (full()) {
         try { await document.exitFullscreen(); }
-        catch { if (valid()) tell("Сначала выйдите из полного экрана",3000); return; }
+        catch { if (valid()) tell("exit",3000); return; }
       }
       if (!valid() || current !== id || !dialog.isConnected || dialog._open === false ||
           (dialog._entityId && dialog._entityId !== id) || talking()) return;
@@ -505,7 +541,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
         if (frame) remove();
         return;
       }
-      if (frame === next && current === player.stateObj.entity_id && button?.parentNode === controls) return;
+      if (frame === next && current === player.stateObj.entity_id && button?.parentNode === controls) return localize();
       remove();
       current = player.stateObj.entity_id;
       frame = next;
@@ -514,12 +550,19 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
       button = document.createElement("ha-icon-button");
       button.className = "control";
       button.dataset.ramiliPip = "";
-      button.label = button.title = "Системный PiP · удерживайте для мини-окна в HA";
       button.path = "M2 4H22V20H2ZM4 6V18H20V6ZM11 11H18V16H11Z";
       bindGestures(options);
       note = document.createElement("div");
       note.className = "ramili-pip-note";
       note.setAttribute("role","status");
+      lang = undefined;
+      localize();
+      const app = document.querySelector("home-assistant");
+      if (app?.addController && app.removeController) {
+        const observer = {hostUpdated: localize};
+        app.addController(observer);
+        controller.signal.addEventListener("abort", () => app.removeController(observer), {once:true});
+      }
       style = document.createElement("style");
       style.textContent = `
         .ramili-pip-note {
@@ -563,6 +606,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
         if (!frame.hasAttribute("data-ramili-ready")) return;
         cancelHome();
         clearTimeout(timer);
+        noteKey = "";
         note.textContent = "";
       }, options);
       window.addEventListener("focus", () => {

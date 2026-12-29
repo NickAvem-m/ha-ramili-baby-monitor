@@ -9,7 +9,8 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
-GUIDES = [*ROOT.glob("*.md"), *(ROOT / "docs").glob("*.md")]
+DOCS = ROOT / "docs"
+GUIDES = [*ROOT.glob("*.md"), *DOCS.rglob("*.md")]
 
 
 class Package(unittest.TestCase):
@@ -17,7 +18,7 @@ class Package(unittest.TestCase):
         for guide in GUIDES:
             links = re.findall(r"\[[^\]]*\]\(([^)]+)\)", guide.read_text(encoding="utf-8"))
             for link in links:
-                with self.subTest(page=guide.name, target=link):
+                with self.subTest(page=guide.relative_to(ROOT), target=link):
                     parsed = urlsplit(link)
                     if parsed.scheme:
                         self.assertEqual(parsed.scheme, "https")
@@ -34,9 +35,40 @@ class Package(unittest.TestCase):
                         }
                         self.assertIn(unquote(parsed.fragment), anchors)
 
+    def test_bilingual_navigation(self):
+        english = (ROOT / "README.md").read_text(encoding="utf-8")
+        russian = (ROOT / "README.ru.md").read_text(encoding="utf-8")
+        self.assertIn("[Русский](README.ru.md)", english)
+        self.assertIn("[English](README.md)", russian)
+        # docs/english.md is the single-page English walkthrough.
+        names = {path.name for path in DOCS.glob("*.md")} - {"english.md"}
+        self.assertEqual(names, {path.name for path in (DOCS / "en").glob("*.md")})
+        for name in sorted(names):
+            with self.subTest(page=name):
+                self.assertIn(f"(docs/{name}", russian)
+                self.assertIn(f"(docs/en/{name}", english)
+                ru = (DOCS / name).read_text(encoding="utf-8")
+                en = (DOCS / "en" / name).read_text(encoding="utf-8")
+                self.assertIn(f"[English](en/{name})", ru)
+                self.assertIn(f"[Русский](../{name})", en)
+                self.assertIn("(../README.ru.md)", ru)
+                self.assertIn("(../../README.md)", en)
+
+    def test_english_screenshots(self):
+        pages = [ROOT / "README.md", ROOT / "README.en.md", DOCS / "english.md",
+                 *(DOCS / "en").glob("*.md")]
+        for page in pages:
+            text = page.read_text(encoding="utf-8")
+            for path in re.findall(r"!\[[^\]]*\]\(([^)]+\.(?:png|jpg))\)", text):
+                with self.subTest(page=page.relative_to(ROOT), image=path):
+                    image = (page.parent / path).resolve()
+                    self.assertEqual(image.parent, ROOT / "assets" / "en")
+                    self.assertTrue((ROOT / "assets" / image.name).is_file())
+
     def test_marketplace_install_order(self):
         expected = ["make-all/tuya-local", "NickAvem-m/ha-ramili-baby-monitor"]
-        for page in ["README.md", "README.en.md", "docs/install.md", "docs/english.md"]:
+        for page in ["README.md", "README.en.md", "README.ru.md", "docs/install.md",
+                     "docs/english.md", "docs/en/install.md"]:
             with self.subTest(page=page):
                 text = (ROOT / page).read_text(encoding="utf-8")
                 projects = []

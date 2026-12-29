@@ -99,7 +99,7 @@ class Actions(unittest.IsolatedAsyncioTestCase):
             "homeassistant.helpers": Stub(entity_registry=Stub(async_get=lambda _: self.registry)),
             "homeassistant.auth.permissions.const": Stub(POLICY_READ="read", POLICY_CONTROL="control"),
             "homeassistant.util": Stub(slugify=lambda name: name.lower()),
-            "_actions_test.settings": Stub(DOMAIN="ramili_talk"),
+            "_actions_test.settings": Stub(DOMAIN="ramili_talk", profile_suffix=lambda record, suffix: suffix),
             "_actions_test.transport": Stub(LanError=ValueError),
             "_actions_test.recipients": recipients,
         }

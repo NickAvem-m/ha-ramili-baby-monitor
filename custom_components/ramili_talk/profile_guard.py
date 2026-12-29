@@ -16,6 +16,10 @@ _DIGEST = {
     "RV100": "9b0a0689ea92fee9e6c8736235472fd4079811faeac8e9a4d3168ffc4b791ede",
     "VRC400": "a0238af20635ac106e5d387211a68ef8062a84ae2e8db5aaf01a31bdda726389",
 }
+_EN_DIGEST = {
+    "RV100": "3d84a2b8a998976ff6caad8b12a1feee68727dc242223c4a5f62629517542a2c",
+    "VRC400": "8c48091c294895291d7ea62973511af87f0b901694854cd5f8401cee8b487ed8",
+}
 _LIMIT = 128 * 1024
 
 
@@ -38,14 +42,15 @@ def _publish(target, data):
             os.unlink(tmp.name)
 
 
-def restore(config_dir, models, *, preview=False):
+def restore(config_dir, models, *, preview=False, english=False):
     """Run in the executor. Only allow the two exact shipped profiles."""
     models = set(models).intersection(_DIGEST)
     if not models:
         return {}
     components = Path(config_dir) / "custom_components"
     talk = components / "ramili_talk"
-    source = talk / "profiles"
+    source = talk / ("bundled/en/profiles" if english else "profiles")
+    pins = _EN_DIGEST if english else _DIGEST
     local = components / "tuya_local"
     dest = local / "devices"
     try:
@@ -61,10 +66,11 @@ def restore(config_dir, models, *, preview=False):
     for model in sorted(models):
         filename = f"ramili_{model.lower()}.yaml"
         try:
-            if talk.is_symlink() or source.is_symlink():
+            if talk.is_symlink() or source.is_symlink() or (english and (
+                    (talk / "bundled").is_symlink() or source.parent.is_symlink())):
                 raise ValueError
             data = _read(source / filename).replace(b"\r\n", b"\n")
-            if sha256(data).hexdigest() != _DIGEST[model]:
+            if sha256(data).hexdigest() != pins[model]:
                 raise ValueError
         except (OSError, ValueError):
             results[model] = "reference"
@@ -82,7 +88,8 @@ def restore(config_dir, models, *, preview=False):
                     created = True
                 except FileExistsError:
                     pass
-            if _read(target).replace(b"\r\n", b"\n") != data:
+            if sha256(_read(target).replace(b"\r\n", b"\n")).hexdigest() not in (
+                    _DIGEST[model], _EN_DIGEST[model]):
                 results[model] = "conflict"
             else:
                 results[model] = "restored" if created else "ok"
@@ -116,14 +123,16 @@ def _path(root, relative, create=False):
     return leaf
 
 
-def prepare(config_dir, install=False):
+def prepare(config_dir, install=False, language="ru"):
     """Check all six destinations first. Publish only missing files on confirmation."""
     root = Path(config_dir)
     component = root / "custom_components" / "ramili_talk"
     bundle = component / "bundled"
     if not bundle.exists() and not bundle.is_symlink():
         return ("reference", "bundled") if (component / "brand").exists() else ("manual", "")
-    profiles = restore(root, _DIGEST, preview=True)
+    # Tuya Local derives entity IDs from names. Never translate installed files.
+    english = (language or "en").lower().split("-")[0] != "ru"
+    profiles = restore(root, _DIGEST, preview=True, english=english)
     missing = []
     for model, result in profiles.items():
         name = "ramili_" + model.lower() + ".yaml"
@@ -135,7 +144,8 @@ def prepare(config_dir, install=False):
     for rel in _BLUEPRINTS:
         filename = "blueprints/" + rel
         try:
-            data = _read(_path(component, "bundled/" + filename)).replace(b"\r\n", b"\n")
+            prefix = "bundled/en/" if english else "bundled/"
+            data = _read(_path(component, prefix + filename)).replace(b"\r\n", b"\n")
             if not data.startswith(b"blueprint:"):
                 return "reference", filename
         except (OSError, ValueError):
@@ -143,8 +153,11 @@ def prepare(config_dir, install=False):
         try:
             dest = _path(root, filename)
             if dest.exists():
-                if _read(dest).replace(b"\r\n", b"\n") != data:
-                    return "conflict", filename
+                current = _read(dest).replace(b"\r\n", b"\n")
+                if current != data:
+                    other = "bundled/" if english else "bundled/en/"
+                    if current != _read(_path(component, other + filename)).replace(b"\r\n", b"\n"):
+                        return "conflict", filename
             else:
                 copies[filename] = data
                 missing.append(filename)
@@ -154,7 +167,7 @@ def prepare(config_dir, install=False):
         return "ready", ""
     if not install:
         return "prepare", "\n".join(f"- {name}" for name in missing)
-    for model, result in restore(root, _DIGEST).items():
+    for model, result in restore(root, _DIGEST, english=english).items():
         if result not in ("restored", "ok"):
             return result, "ramili_" + model.lower() + ".yaml"
     for filename, data in copies.items():
@@ -171,14 +184,19 @@ def prepare(config_dir, install=False):
     return "ready", ""
 
 
-def _restore_installed(config_dir, linked):
+def _restore_installed(config_dir, linked, english_models=()):
     """Restore the packaged profiles for enabled camera installations."""
     if not linked:
         return {}
     bundle = Path(config_dir) / "custom_components" / "ramili_talk" / "bundled"
     # Without a bundle, only the explicitly linked models are managed.
     managed = bundle.is_dir() and not bundle.is_symlink()
-    return restore(config_dir, _DIGEST if managed else linked)
+    models = set(_DIGEST if managed else linked)
+    en = models.intersection(english_models)
+    if set(linked).issubset(en):
+        # Also keep the unused model ready in the same language.
+        en = models
+    return {**restore(config_dir, models - en), **restore(config_dir, en, english=True)}
 
 
 def _linked(hass, entry):
@@ -203,6 +221,15 @@ _MESSAGES = {
     "access": "Проверьте файл и права на папку tuya_local/devices.",
     "conflict": "Файл отличается от комплекта. Он сохранён без изменений. Сравните обе версии.",
     "setup": "Профиль на месте. Проверьте ошибку подключения камеры в Tuya Local.",
+}
+
+
+_EN_MESSAGES = {
+    "integration": "Check the Tuya Local installation and its devices folder.",
+    "reference": "Download Ramili Baby Monitor again from Marketplace.",
+    "access": "Check the file and permissions on tuya_local/devices.",
+    "conflict": "The installed profile differs from the bundled file. Compare the files before replacing it.",
+    "setup": "The profile is installed. Check the camera connection error in Tuya Local.",
 }
 
 
@@ -253,9 +280,13 @@ def watch(hass, entry):
             results = await hass.async_add_executor_job(
                 _restore_installed, hass.config.config_dir,
                 tuple(dict.fromkeys(slot.partition("_")[0] for slot in linked)),
+                {slot.partition("_")[0] for slot, binding in entry.data["cameras"].items()
+                 if binding.get("profile_language") == "en"},
             )
             if inactive():
                 return
+            english = (getattr(hass.config, "language", None) or "en").lower().split("-")[0] != "ru"
+            messages = _EN_MESSAGES if english else _MESSAGES
             issues = []
             for model, result in results.items():
                 if result == "restored":
@@ -279,12 +310,13 @@ def watch(hass, entry):
                         if local.state not in (State.LOADED, State.SETUP_RETRY):
                             result = "setup"
                 if result in _MESSAGES:
-                    issues.append(f"ramili_{model.lower()}.yaml — {_MESSAGES[result]}")
+                    issues.append(f"ramili_{model.lower()}.yaml — {messages[result]}")
             if inactive():
                 return
             if issues:
                 persistent_notification.async_create(
-                    hass, "\n\n".join(issues), "Ramili · Проверьте профили Tuya Local", _NOTICE
+                    hass, "\n\n".join(issues),
+                    "Ramili · Check Tuya Local profiles" if english else "Ramili · Проверьте профили Tuya Local", _NOTICE
                 )
             else:
                 persistent_notification.async_dismiss(hass, _NOTICE)

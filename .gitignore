@@ -33,5 +33,7 @@ downloads/
 
 !assets/*.png
 !assets/*.jpg
+!assets/en/*.png
+!assets/en/*.jpg
 !custom_components/ramili_talk/brand/*.png
 !custom_components/ramili_talk/icons/*.png

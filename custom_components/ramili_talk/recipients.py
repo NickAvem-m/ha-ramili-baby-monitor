@@ -233,18 +233,29 @@ async def _speak(hass, registry, phone, stream, text, *, timeout=15):
     return True
 
 
-async def send_test(hass, registry, phone: dict, kind: str, stream: str) -> bool:
+def russian(language):
+    """Treat Russian locale variants alike. Default all other languages to English."""
+    return (language or "en").lower().split("-")[0] == "ru"
+
+
+def _english_speech(hass, prefs, phone):
+    """Only override spoken text for this exact Companion registration."""
+    language = phone_settings(prefs, phone).get("voice_language")
+    return not russian(language if language in ("en", "ru") else hass.config.language)
+
+
+async def send_test(hass, registry, phone: dict, kind: str, stream: str, *, prefs=None) -> bool:
     """Test one explicitly chosen phone, regardless of the live delivery mode."""
     target = _destination(phone, ALL, registry, hass.states)
     if not target:
         return False
-    english = hass.config.language == "en"
     if kind == "notification":
+        english = not russian(hass.config.language)
         title = "Ramili Baby Monitor · Test" if english else "Видеоняни Ramili · Тест"
         message = "Test notification." if english else "Проверка уведомлений."
         return bool(await _notify(hass, target, title, message))
     if kind == "voice":
-        text = "Ramili. Voice test." if english else "Рамили. Проверка голоса."
+        text = "Ramili. Voice test." if _english_speech(hass, prefs or {}, phone) else "Рамили. Проверка голоса."
         return await _speak(hass, registry, phone, stream, text)
     return False
 
@@ -262,6 +273,8 @@ def _event_text(kind, name, message, en):
             header = "Battery critical" if en else "Критический заряд"
         if en:
             message = (f"{level}% remaining. " if level is not None else "") + "Connect the charger."
+        else:
+            message = (f"Осталось {level} %. " if level is not None else "") + "Подключите камеру к питанию."
         spoken = f"{name}. {header}. {message}"
     else:
         header = "Baby monitors" if en else "Видеоняни"
@@ -290,7 +303,13 @@ def _click_path(prefs, model):
     return f"{path}?ramili-view={model}"
 
 
-def _android_data(kind, model, tag, prefs, en):
+def default_channel(hass, prefs=None):
+    """Preserve existing Android channel IDs and their phone-side sound settings."""
+    language = (prefs or {}).get("recipient_language", hass.config.language)
+    return "Baby monitors" if language == "en" else "Видеоняни"
+
+
+def _android_data(kind, model, tag, prefs, channel):
     data = {"priority": "high", "tag": tag, "clickAction": _click_path(prefs, model)}
     if kind in _ICONS:
         icon, color = _ICONS[kind]
@@ -299,7 +318,7 @@ def _android_data(kind, model, tag, prefs, en):
         data.update(channel="alarm_stream", importance="high", ttl=0,
                     vibrationPattern="0, 900", alert_once=True)
     else:
-        data.update(channel="Baby monitors" if en else "Видеоняни",
+        data.update(channel=channel,
                     group="ramili", ttl=300 if kind == "battery" else 60)
     if valid_channel(channel := prefs.get("android_channels", {}).get(kind)):
         data["channel"] = channel
@@ -338,7 +357,7 @@ def camera_name(prefs, model):
 def _payload(hass, registry, phone, kind, model, tag, prefs):
     platform, route = _mobile_route(hass, registry, phone)
     if platform == "android":
-        return route, _android_data(kind, model, tag, prefs, hass.config.language == "en")
+        return route, _android_data(kind, model, tag, prefs, default_channel(hass, prefs))
     if platform in ("ios", "ipados"):
         return route, _ios_data(kind, model, tag, prefs)
     return None, None
@@ -354,7 +373,7 @@ async def test_event(hass, registry, prefs, phone, kind, model):
     if not route:
         # A plain notification would misleadingly report a successful route test.
         return False
-    en = hass.config.language == "en"
+    en = not russian(hass.config.language)
     label = "Test" if en else "Тест"
     title = f"{label} · {camera_name(prefs, model)} · {EVENTS[kind][en]}"
     message = "Tap to open the camera." if en else "Нажмите, чтобы открыть камеру."
@@ -425,21 +444,22 @@ async def push(hass, registry, prefs, selection, kind, title, message, *, model=
     if kind not in EVENTS or kind not in prefs.get("kinds", ()):
         return
     model = model or title.rpartition(" · ")[2]
-    spoken = message
+    speech = (message, message)
     if valid_slot(model):
-        title, message, spoken = _event_text(
-            kind, camera_name(prefs, model), message, hass.config.language == "en"
-        )
+        name = camera_name(prefs, model)
+        texts = [_event_text(kind, name, message, en) for en in (False, True)]
+        title, message, _ = texts[not russian(hass.config.language)]
+        speech = (texts[0][2], texts[1][2])
         if not tag:
             tag = f"ramili_{model.lower()}_{kind}"
             if kind == "ring":
                 tag += "_" + uuid4().hex
     await _dispatch(hass, registry, prefs, selection, kind, title, message, model, tag,
-                    spoken=spoken, sent=sent, extras=extras)
+                    speech=speech, sent=sent, extras=extras)
 
 
 async def _dispatch(hass, registry, prefs, selection, kind, title, message, model, tag,
-                    *, spoken=None, sent=None, extras=None):
+                    *, speech=None, sent=None, extras=None):
     async def send(phone, target):
         def active():
             return _destination(phone, selection(), registry, hass.states) == target
@@ -451,7 +471,9 @@ async def _dispatch(hass, registry, prefs, selection, kind, title, message, mode
             # Reserve before awaiting the transport so concurrent events cannot race.
             key = phone["phone"], model, kind
             reservation = sent[key] = monotonic()
-        voice = spoken is not None and has_voice(prefs, phone, kind)
+        voice = speech is not None and has_voice(prefs, phone, kind)
+        if voice:
+            spoken = speech[_english_speech(hass, prefs, phone)]
         stream = prefs.get("voice_stream", "music_stream")
         if voice and kind == "ring":
             # Never delay a call more than three seconds for a slow TTS request.

@@ -46,6 +46,14 @@ def humidity(value):
     return state(value, device_class="humidity", unit_of_measurement="%")
 
 
+class NightLight(unittest.TestCase):
+    def test_fade_only_for_steady_light_on_either_camera_profile(self):
+        for effect in (None, "Steady", "Постоянный свет", "Candle"):
+            timer = monitoring._Timer(0, 1, 1, entity="light.demo")
+            self.assertEqual(timer.brightness(state("on", brightness=200, effect=effect), 30),
+                             None if effect == "Candle" else 100)
+
+
 class Battery(unittest.TestCase):
     def test_local_threshold_does_not_follow_replaced_camera(self):
         events = load("events")

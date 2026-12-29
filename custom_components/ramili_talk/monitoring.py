@@ -108,7 +108,7 @@ class _Timer:
             return None
         current = state.attributes.get("brightness")
         if (type(current) is not int or not 1 <= current <= 255
-                or state.attributes.get("effect") not in (None, "Постоянный свет")
+                or state.attributes.get("effect") not in (None, "Постоянный свет", "Steady")
                 or (self.last is not None and abs(current - self.last) > 2)):
             self.fade = 0
             return None
@@ -316,7 +316,7 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
                 if alarm.update(target, now, delay):
                     notices.setdefault(target, []).append(phone)
             for change, targets in notices.items():
-                title, body = _messages(key, value, change, hass.config.language != "ru")
+                title, body = _messages(key, value, change, (hass.config.language or "en").lower().split("-")[0] != "ru")
                 tag = f"ramili_{slot.lower()}_{key}"
                 if len(targets) == len(phones):
                     spawn(mode.async_deliver_monitor(slot, kind, title, body, tag))

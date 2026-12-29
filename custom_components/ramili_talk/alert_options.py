@@ -112,9 +112,11 @@ def _navigable(*, back="notifications", action="save", saved="notifications"):
 class AlertOptionsMixin:
     """Only save explicit user edits. Opening these screens never sends anything."""
 
+    _user_language = None
+
     @property
     def _ru(self):
-        return self.hass.config.language == "ru"
+        return recipients.russian(self._user_language or self.hass.config.language)
 
     @_navigable()
     async def async_step_android(self, user_input=None):
@@ -129,7 +131,8 @@ class AlertOptionsMixin:
         android = platform == "android"
         if android:
             text_key, level_key = "android_channels", "android_importance"
-            choices = ["alarm_stream", "Видеоняни" if self._ru else "Baby monitors"]
+            # A channel name is an Android identifier, independent of the admin's UI locale.
+            choices = ["alarm_stream", recipients.default_channel(self.hass, prefs)]
             validate = recipients.valid_channel
             levels = {"low": "Низкая", "default": "Обычная", "high": "Высокая", "max": "Максимальная"} if self._ru else {
                 "low": "Low", "default": "Normal", "high": "High", "max": "Maximum",
@@ -248,7 +251,8 @@ class AlertOptionsMixin:
         rules = dict(recipients.phone_settings(prefs, phone))
         events = {k: v for k, v in self._events().items() if k in prefs.get("kinds", ())}
         speech = {}
-        if ref in self._targets("voice"):
+        can_speak = ref in self._targets("voice")
+        if can_speak:
             speech = {k: v for k, v in events.items() if k in prefs.get("voice_kinds", ())}
         now = recipients.local_now()
         remaining = rules.get("pause_until", 0) - now.timestamp()
@@ -256,6 +260,21 @@ class AlertOptionsMixin:
                   "0": "Завершить паузу" if self._ru else "End pause"}
         pauses.update({str(n): f"{n} мин" if self._ru else f"{n} min" for n in (15, 30, 60)})
         fields = {vol.Required("pause", default="keep"): _select(pauses)}
+        languages = ["auto", "en", "ru"]
+        if can_speak:
+            fields[vol.Required("voice_language", default=rules.get("voice_language", "auto"))] = (
+                SelectSelector(SelectSelectorConfig(
+                    options=languages, mode=SelectSelectorMode.DROPDOWN, translation_key="voice_language",
+                ))
+            )
+        if user_input is not None and "voice_language" in user_input:
+            language = user_input["voice_language"]
+            if not can_speak or language not in languages:
+                return self.async_abort(reason="changed")
+            if language == "auto":
+                rules.pop("voice_language", None)
+            else:
+                rules["voice_language"] = language
         values = {}
         for key, kinds in (("muted", events), ("silent", speech)):
             if not kinds:

@@ -68,6 +68,8 @@ def load_options():
         ),
         "homeassistant.core": Stub(callback=lambda fn: fn),
         "homeassistant.components.lovelace": Stub(LOVELACE_DATA="lovelace"),
+        "homeassistant.components.frontend.storage": Stub(async_user_store=AsyncMock()),
+        "homeassistant.components.http": Stub(KEY_HASS_USER="hass_user", current_request=Stub(get=lambda: None)),
         "homeassistant.exceptions": Stub(HomeAssistantError=RuntimeError),
         "homeassistant.helpers": Stub(entity_registry=Stub(async_get=lambda h: h.registry)),
         "homeassistant.helpers.selector": Stub(
@@ -424,6 +426,128 @@ class Options(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["repeat_seconds"], {"motion": 60, "sound": 5})
         self.assertEqual((await step({"enabled": False}))["data"]["quiet_hours"], {})
 
+    async def test_ui_language_does_not_change_the_server_or_android_channels(self):
+        flow = self.flow
+        module = self.module.config_flow
+        flow.hass.config.language = "ru"
+        module.current_request.get = lambda: {"hass_user": Stub(id="viewer")}
+        store = module.async_user_store
+        store.return_value = Stub(data={"language": {"language": "en"}})
+        await flow.async_step_init()
+        store.assert_awaited_once_with(flow.hass, "viewer")
+        self.assertIn("Call button", flow._events().values())
+        self.assertEqual(flow._streams()["alarm_stream"], "Alarm")
+        self.assertEqual(flow.hass.config.language, "ru")
+        self.assertEqual(self.module.recipients.default_channel(flow.hass), "Видеоняни")
+        report = (await flow.async_step_readiness())["description_placeholders"]["report"]
+        self.assertIn("Profile", report)
+        self.assertNotRegex(report, "[А-Яа-яЁё]")
+        choices = (await flow.async_step_appearance())["data_schema"]["dashboard_path"]["options"]
+        self.assertIn("Enter a path manually…", [v["label"] for v in choices])
+        store.return_value = Stub(data={"language": {"language": "de"}})
+        await flow.async_step_init()
+        self.assertIn("Call button", flow._events().values())
+        store.side_effect = OSError()
+        await flow.async_step_init()
+        self.assertIn("Вызов кнопкой на камере", flow._events().values())
+        store.side_effect = None
+        store.return_value = Stub(data={"language": {"language": "ru-RU"}})
+        flow.hass.config.language = "en"
+        await flow.async_step_init()
+        self.assertEqual(flow._streams()["alarm_stream"], "Будильник")
+        self.assertEqual(self.module.recipients.default_channel(flow.hass), "Baby monitors")
+        self.assertNotIn("language", str(self.prefs))
+
+    async def test_first_non_russian_recipient_setup_preserves_english_channel_and_off_status(self):
+        flow = self.flow
+        flow.hass.config.language = "de"
+        flow._user_language = "ru"
+        flow.config_entry.options = {}
+        flow._rows = self.phones
+        flow._kinds = ["ring"]
+        prefs = flow._save()["data"]
+        self.assertEqual(prefs["recipient_language"], "en")
+        self.assertEqual(self.module.recipients.default_channel(flow.hass, prefs), "Baby monitors")
+        self.assertEqual(self.module.recipients.default_channel(flow.hass, self.prefs), "Видеоняни")
+        flow.config_entry.options = prefs
+        flow.hass.config.language = "ru"
+        flow._user_language = "en"
+        selector = Stub(current_option="Off", _active=lambda: self.module.recipients.OFF)
+        flow.hass.data["ramili_talk"] = Stub(call=None, pair=None, notification_mode=selector,
+                                            pairing_status=lambda slot: True)
+        form = await flow.async_step_android()
+        choices = form["data_schema"]["event_motion"].schema["motion"]["options"]
+        self.assertIn("Baby monitors", choices)
+        self.assertNotIn("Видеоняни", choices)
+        report = (await flow.async_step_readiness())["description_placeholders"]["report"]
+        self.assertIn("Select recipients", report)
+
+    async def test_setup_language_and_profile_language_are_independent(self):
+        module = self.module.config_flow
+        wizard = module.RamiliFlow()
+        wizard.hass = self.flow.hass
+        wizard.hass.config.config_dir = "dummy"
+        wizard.hass.async_add_executor_job = AsyncMock(return_value=("ready", ""))
+        wizard._async_current_entries = lambda: []
+        wizard._has_devices = lambda: True
+        module.current_request.get = lambda: {"hass_user": Stub(id="viewer")}
+        module.async_user_store.return_value = Stub(data={"language": {"language": "ru"}})
+        module._ready = AsyncMock(return_value=True)
+        module.suggestions = lambda *args: {}
+        form = await wizard.async_step_prepare({})
+        self.assertEqual(form["description_placeholders"]["slot"], "Новая камера")
+        wizard.hass.async_add_executor_job.assert_awaited_once_with(module.prepare, "dummy", True, "en")
+
+    async def test_speech_language_is_available_only_for_android_even_before_enabling_speech(self):
+        step = self.flow.async_step_phone
+        save = self.flow.async_step_phone_rules
+        self.assertNotIn("voice_language", (await step({"phone": "first"}))["data_schema"])
+        self.assertEqual((await save({"voice_language": "ru"}))["reason"], "changed")
+        form = (await step({"phone": "second"}))["data_schema"]
+        self.assertNotIn("silent", form)
+        self.assertEqual(form["voice_language"]["options"], ["auto", "en", "ru"])
+        self.assertEqual(form["voice_language"]["translation_key"], "voice_language")
+        self.assertEqual((await save({"voice_language": "other"}))["reason"], "changed")
+        selected = (await save({"voice_language": "ru"}))["data"]
+        self.assertEqual(selected["phone_rules"], {
+            "second": {"entry": "second", "voice_language": "ru", "muted": []}
+        })
+        self.assertEqual(selected["revision"], "original")
+        self.assertNotIn("voice_kinds", selected)
+        self.prefs.update(selected)
+        kept = (await save({"pause": "15"}))["data"]
+        self.assertEqual(kept["phone_rules"]["second"]["voice_language"], "ru")
+        auto = (await save({"voice_language": "auto"}))["data"]
+        self.assertNotIn("voice_language", auto["phone_rules"]["second"])
+        self.module.recipients.send_test.assert_not_awaited()
+
+    def test_translation_files_cover_the_same_options_and_placeholders(self):
+        import re
+
+        def structure(value):
+            if isinstance(value, dict):
+                return {k: structure(v) for k, v in value.items()}
+            return sorted(re.findall(r"{[a-z_]+}", value))
+
+        en = json.loads((ROOT / "translations/en.json").read_text(encoding="utf-8"))
+        ru = json.loads((ROOT / "translations/ru.json").read_text(encoding="utf-8"))
+        source = json.loads((ROOT / "strings.json").read_text(encoding="utf-8"))
+        def resolve(value):
+            if isinstance(value, dict):
+                return {k: resolve(v) for k, v in value.items()}
+            if value.startswith("[%key:component::ramili_talk::"):
+                target = source
+                for key in value.removeprefix("[%key:component::ramili_talk::").removesuffix("%]").split("::"):
+                    target = target[key]
+                return target
+            return value
+
+        self.assertEqual(en, resolve(source))
+        self.assertEqual(structure(en), structure(ru))
+        self.assertNotRegex(json.dumps(en, ensure_ascii=False), "[А-Яа-яЁё]")
+        for lang in (en, ru):
+            self.assertEqual(list(lang["selector"]["voice_language"]["options"]), ["auto", "en", "ru"])
+
     async def test_per_phone_rules_and_pause_bound_to_registration(self):
         self.prefs.update(kinds=["ring", "sound"], voice_kinds=["ring"])
         self.assertEqual((await self.flow.async_step_phone({"phone": "other"}))["reason"], "changed")
@@ -516,7 +640,7 @@ class Options(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await test(confirmed))["reason"], "test_accepted")
         self.assertEqual((await test(confirmed))["reason"], "changed")
         sender.assert_awaited_once_with(self.flow.hass, self.flow.hass.registry,
-                                        self.phones[1], "voice", "alarm_stream")
+                                        self.phones[1], "voice", "alarm_stream", prefs=self.prefs)
 
     async def test_replacement_and_stale_settings_cancel_delivery(self):
         test = self.flow.async_step_test_notification

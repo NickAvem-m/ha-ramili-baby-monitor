@@ -3,6 +3,8 @@
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.helpers import entity_registry as er
 
+from .settings import profile_suffix
+
 # Stable suffixes from the two profiles in this repository.
 ROLES = {
     "temperature": ("sensor", "-sensor_temperature"),
@@ -56,7 +58,7 @@ def ptz_entities(hass, record, access):
         return None
     result = {}
     for key, (domain, suffix) in PTZ_ROLES.items():
-        uid = entry.unique_id + suffix
+        uid = entry.unique_id + profile_suffix(record, suffix)
         eid = registry.async_get_entity_id(domain, "tuya_local", uid)
         item = registry.async_get(eid) if eid else None
         if (not item or item.disabled_by or item.platform != "tuya_local"
@@ -81,7 +83,7 @@ def dashboard_entities(hass, record, access):
     if not entry or not entry.unique_id:
         return {}
     for key, (domain, suffix) in ROLES.items():
-        eid = registry.async_get_entity_id(domain, "tuya_local", entry.unique_id + suffix)
+        eid = registry.async_get_entity_id(domain, "tuya_local", entry.unique_id + profile_suffix(record, suffix))
         policy = POLICY_READ if domain in ("sensor", "binary_sensor") else POLICY_CONTROL
         if not eid or not access(eid, POLICY_READ) or not access(eid, policy):
             continue

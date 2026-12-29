@@ -159,7 +159,7 @@ class _Motor:
 
         eid = self._stop_button()
         target = f" (`{eid}`)" if eid else ""
-        if self.hass.config.language == "ru":
+        if (self.hass.config.language or "en").lower().split("-")[0] == "ru":
             title = f"Ramili {self.model} · Остановка поворота не подтверждена"
             message = (
                 "Обе попытки остановить камеру завершились ошибкой. "

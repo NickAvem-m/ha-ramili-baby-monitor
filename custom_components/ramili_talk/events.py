@@ -96,7 +96,7 @@ def setup_events(hass, entry, deliver):
 
     from .roles import ROLES
     from .camera_slots import valid_slot, model_for
-    from .settings import resolve
+    from .settings import profile_suffix, resolve
 
     registry = er.async_get(hass)
     cameras = entry.data["cameras"]
@@ -110,9 +110,9 @@ def setup_events(hass, entry, deliver):
     closed = False
     stop_states = stop_registry = async_noop
 
-    def entity_id(local, kind):
+    def entity_id(local, kind, model):
         domain, suffix = profiles[kind]
-        return registry.async_get_entity_id(domain, "tuya_local", local.unique_id + suffix)
+        return registry.async_get_entity_id(domain, "tuya_local", local.unique_id + profile_suffix(cameras[model], suffix))
 
     @callback
     def changed(event):
@@ -128,7 +128,7 @@ def setup_events(hass, entry, deliver):
         speaker = registry.async_get(targets["volume"])
 
         def sibling(role):
-            current = entity_id(local, role)
+            current = entity_id(local, role, model)
             item = registry.async_get(current) if current else None
             if (item and not item.disabled_by and item.config_entry_id == local.entry_id
                     and speaker.device_id and item.device_id == speaker.device_id):
@@ -181,12 +181,12 @@ def setup_events(hass, entry, deliver):
             if not valid_slot(model) or not local or not local.unique_id:
                 continue
             for kind in _EVENTS:
-                if eid := entity_id(local, kind):
+                if eid := entity_id(local, kind, model):
                     updated[eid] = (model, kind)
                     if eid not in sources:
                         tracker = history.setdefault((model, kind), _History(now))
                         tracker.remember(hass.states.get(eid), now)
-            if model_for(model) == "VRC400" and (eid := entity_id(local, "battery")):
+            if model_for(model) == "VRC400" and (eid := entity_id(local, "battery", model)):
                 updated[eid] = (model, "battery")
         if updated != sources:
             stop_states()

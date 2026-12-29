@@ -50,6 +50,31 @@ def event_type(entity, payload):
 
 
 class Profiles(unittest.TestCase):
+    def test_profile_localization_preserves_protocol_and_entity_order(self):
+        def without_labels(data):
+            if isinstance(data, list):
+                return [without_labels(row) for row in data]
+            if isinstance(data, dict):
+                return {k: without_labels(v) for k, v in data.items()
+                        if k not in ("name", "value") or not isinstance(v, str)}
+            return data
+
+        for model in EXPECTED:
+            src = PROFILES.parent / "custom_components/ramili_talk/bundled/en/profiles"
+            raw = (src / f"ramili_{model.lower()}.yaml").read_text(encoding="utf-8")
+            self.assertNotRegex(raw, r"[а-яёА-ЯЁ]")
+            english = yaml.safe_load(raw)
+            original = load_profile(model)
+            self.assertEqual(without_labels(english), without_labels(original))
+            self.assertEqual(english["products"], original["products"])
+            for left, right in zip(original["entities"], english["entities"], strict=True):
+                for dp, other in zip(left["dps"], right["dps"], strict=True):
+                    self.assertEqual(dp["name"], other["name"])
+                    for rule, alt in zip(dp.get("mapping", []), other.get("mapping", []), strict=True):
+                        if rule.get("value") != alt.get("value"):
+                            self.assertRegex(rule["value"], r"[а-яёА-ЯЁ]")
+                            self.assertIn(left["entity"], ("light", "select"))
+
     def test_device_contract(self):
         product_ids = set()
         for model, count in EXPECTED.items():

@@ -1,6 +1,6 @@
 # Подключение камер
 
-[Установка](install.md) · [Карточки](dashboard.md) · [Рация](talk.md) · [Поворот](ptz.md) · [Уведомления](recipients.md)
+**Русский** · [English](en/extra-cameras.md) · [Все разделы](../README.ru.md) · [Карточки](dashboard.md) · [Рация](talk.md) · [Поворот](ptz.md) · [Уведомления](recipients.md)
 
 Для каждой RV100 и VRC400 нужны собственные подключения [ONVIF](start.md) и [Tuya Local](profiles.md). Сверьте адрес устройства в обеих интеграциях.
 

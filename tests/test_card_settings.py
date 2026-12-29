@@ -195,6 +195,19 @@ class CardSettings(slots.CameraRegistry):
         self.assertEqual(await self.request(LOG), {"events": []})
         self.assertEqual(len(history), 6)
 
+    async def test_journal_uses_viewer_language_without_changing_shared_history(self):
+        from _ramili_camera_slot_test.mobile_actions import record
+
+        record(self.hass, self.entry, "RV100_13", "motion")
+        record(self.hass, self.entry, "RV100_13", "frozen")
+        en = (await self.request(LOG | {"language": "en"}))["events"]
+        ru = (await self.request(LOG | {"language": "ru"}))["events"]
+        self.assertEqual([x["label"] for x in en], ["Frame may be frozen", "Motion"])
+        self.assertEqual([x["label"] for x in ru], ["Возможно, видео зависло", "Движение"])
+        self.assertEqual(en[0]["name"], "Детская")
+        self.assertEqual(ru, (await self.request(LOG))["events"])
+        self.update.assert_not_called()
+
     async def test_log_reuses_the_existing_fifty_event_ring(self):
         from _ramili_camera_slot_test.mobile_actions import record
 

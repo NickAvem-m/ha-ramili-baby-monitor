@@ -6,7 +6,7 @@ import logging
 from time import monotonic, time
 from uuid import uuid4
 
-from .recipients import _destination, _mobile_route, phone_settings
+from .recipients import _destination, _mobile_route, phone_settings, russian
 from .settings import DOMAIN
 from .transport import LanError
 
@@ -109,7 +109,7 @@ class MobileActions:
             if len(self.handles) <= 510 and self.handles[oldest][0] > now:
                 break
             self.handles.pop(oldest)
-        ru = self.hass.config.language == "ru"
+        ru = russian(self.hass.config.language)
         def action(name, title):
             token = "RAMILI_" + uuid4().hex
             self.handles[token] = (now + 600, phone, owner, slot, name, cam, roles.get("nightlight"))

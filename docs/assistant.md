@@ -1,6 +1,6 @@
 # Проверка настроек через HA MCP
 
-[Установка](install.md) · [Проверка работы](testing.md) · [Помощь](help.md)
+**Русский** · [English](en/assistant.md) · [Все разделы](../README.ru.md) · [Проверка работы](testing.md) · [Помощь](help.md)
 
 Если к помощнику подключён [HA MCP](https://github.com/homeassistant-ai/ha-mcp), он может сверить сущности камеры и настройки панели. Доступ к реестру устройств и интеграциям зависит от разрешений. [Встроенный MCP Server](https://www.home-assistant.io/integrations/mcp_server/) предоставляет другой набор инструментов.
 

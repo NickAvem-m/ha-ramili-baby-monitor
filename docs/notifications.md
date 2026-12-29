@@ -1,6 +1,6 @@
 # Расширенные уведомления через чертежи
 
-[К началу проекта](../README.md) · [События](../blueprints/automation/ramili/event-alert.yaml) · [Заряд](../blueprints/automation/ramili/low-battery.yaml)
+**Русский** · [English](en/notifications.md) · [Все разделы](../README.ru.md) · [События](../blueprints/automation/ramili/event-alert.yaml) · [Заряд](../blueprints/automation/ramili/low-battery.yaml)
 
 Чертежи запускают действия HA по событию камеры или при разряде VRC400. Для обычных уведомлений и озвучивания откройте **Видеоняни Ramili → Настроить → Уведомления** и [выберите телефоны](recipients.md).
 

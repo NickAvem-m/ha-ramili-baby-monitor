@@ -10,7 +10,38 @@ DOMAIN = "ramili_talk"
 
 def integration_title(hass):
     """Use a localized default for the single configuration entry."""
-    return "Видеоняни Ramili" if hass.config.language == "ru" else "Ramili Baby Monitor"
+    return "Видеоняни Ramili" if (hass.config.language or "en").lower().split("-")[0] == "ru" else "Ramili Baby Monitor"
+
+
+# Tuya Local includes the profile's entity name in its registry IDs. Select
+# one known set per binding, never search across cameras or switch on UI locale.
+_EN_SUFFIXES = {
+    "-switch_kolybelnaia": "-switch_lullaby",
+    "-select_melodiia": "-select_melody",
+    "-select_rezhim_kolybelnoi": "-select_playback_mode",
+    "-switch_metka_vremeni": "-switch_timestamp",
+    "-switch_obnaruzhenie_placha": "-switch_cry_detection",
+    "-switch_obnaruzhenie_zvuka": "-switch_sound_detection",
+    "-select_chuvstvitelnost_k_zvuku": "-select_sound_sensitivity",
+    "-switch_filtr_po_cheloveku": "-switch_person_filter",
+    "-switch_slezhenie_za_dvizheniem": "-switch_motion_tracking",
+    "-binary_sensor_onvif_vkliuchen": "-binary_sensor_onvif_enabled",
+    "-binary_sensor_vneshnee_pitanie": "-binary_sensor_external_power",
+    "-number_porog_razriada": "-number_low_battery_threshold",
+    "-switch_privatnyi_rezhim": "-switch_privacy_mode",
+    "-button_ptz_vverkh": "-button_ptz_up",
+    "-button_ptz_vpravo": "-button_ptz_right",
+    "-button_ptz_vniz": "-button_ptz_down",
+    "-button_ptz_vlevo": "-button_ptz_left",
+    "-event_vyzov_s_kamery": "-event_call_button",
+    "-event_dvizhenie_v_kadre": "-event_motion_detected",
+    "-event_obnaruzhen_zvuk": "-event_sound_detected",
+    "-event_obnaruzhen_plach": "-event_crying_detected",
+}
+
+
+def profile_suffix(record, suffix):
+    return _EN_SUFFIXES.get(suffix, suffix) if record.get("profile_language") == "en" else suffix
 
 
 _MUSIC = {
@@ -72,6 +103,19 @@ def make_config(hass, user_input):
             raise ValueError("duplicate_device")
         seen.update(identities)
         cameras[model] = {"camera": video.id, "volume": speaker.id, "entry": local.entry_id}
+        # Users may disable optional controls. A different translated sibling
+        # can still identify the installed profile without exposing any IDs.
+        registry = er.async_get(hass)
+        for suffix in _EN_SUFFIXES.values():
+            domain = suffix[1:].split("_", 1)[0]
+            if suffix.startswith("-binary_sensor_"):
+                domain = "binary_sensor"
+            eid = registry.async_get_entity_id(domain, "tuya_local", local.unique_id + suffix)
+            sibling = registry.async_get(eid) if eid else None
+            if (sibling and sibling.config_entry_id == local.entry_id
+                    and sibling.device_id == speaker.device_id):
+                cameras[model]["profile_language"] = "en"
+                break
     if not cameras:
         raise ValueError("no_cameras")
     return {"cameras": cameras}
@@ -95,7 +139,7 @@ def resolve(hass, model, record):
     entities = {"camera": video.entity_id, "volume": speaker.entity_id}
     registry = er.async_get(hass)
     for key, (domain, name) in _MUSIC.items():
-        uid = f"{local.unique_id}-{domain}_{name}"
+        uid = local.unique_id + profile_suffix(record, f"-{domain}_{name}")
         eid = registry.async_get_entity_id(domain, "tuya_local", uid)
         if not eid:
             continue

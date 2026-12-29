@@ -123,7 +123,7 @@
       },
       "initial_events": {
         "title": "Events",
-        "description": "Choose events for all cameras. After saving, select recipients under “Уведомления и вызов” on the monitor card.",
+        "description": "Choose events for all cameras. After saving, select recipients under “Alerts and calls” on the monitor card.",
         "data": {
           "kinds": "Events",
           "navigation": "Action"
@@ -141,7 +141,7 @@
       },
       "phone": {
         "title": "Individual phone settings",
-        "description": "Pick one phone to pause motion and sound alerts or opt out of specific notifications and voice announcements.",
+        "description": "Select a phone to pause motion and sound alerts, mute specific events or choose a speech language on Android.",
         "data": {
           "phone": "Phone",
           "navigation": "Action"
@@ -149,15 +149,19 @@
         "submit": "Continue"
       },
       "phone_rules": {
-        "title": "Exceptions · {phone}",
+        "title": "Settings · {phone}",
         "description": "Current pause · {pause}. Pausing affects motion and sound. Calls, crying and battery alerts still go through unless you disable them separately.\n\nCheck only the items to disable on this phone. Leave all boxes clear to use the shared settings. Connection and climate alerts have separate controls.",
         "data": {
+          "voice_language": "Speech language",
           "pause": "Pause motion and sound",
           "muted": "Disable notification and voice",
           "silent": "Disable voice only",
           "navigation": "Action"
         },
-        "submit": "Continue"
+        "submit": "Continue",
+        "data_description": {
+          "voice_language": "Applies to announcements and the voice test on this phone. The Android speech engine controls the voice and pronunciation."
+        }
       },
       "appearance": {
         "title": "Notification appearance",
@@ -209,7 +213,7 @@
       },
       "android": {
         "title": "Android channels",
-        "description": "Choose a channel or type a custom name. Calls use alarm_stream by default. Other events use Baby monitors. Android sets importance when it first creates a channel. Adjust existing channels and sounds in phone settings. Voice has its own settings.",
+        "description": "Choose a channel or enter a custom name. Leave it blank to keep the default for that event. Calls default to alarm_stream. Change the importance and sound of an existing channel on your phone.",
         "data": {
           "navigation": "Action"
         },
@@ -308,7 +312,7 @@
       },
       "voice": {
         "title": "Voice on Android",
-        "description": "Selected Android phones will speak these events in addition to showing notifications. Clear all events to turn voice off. Alarm volume may be audible even in vibrate mode. The phone’s volume settings stay unchanged.",
+        "description": "Select events to announce. Clear all events to turn speech off. Alarm volume may be audible in vibrate mode. Choose a language under Individual phone settings.",
         "data": {
           "voice_kinds": "Events to announce",
           "voice_stream": "Phone volume",
@@ -428,7 +432,7 @@
       },
       "test_voice": {
         "title": "Test voice",
-        "description": "The selected Android phone will speak a test phrase using the current {stream} volume. It may sound even in vibrate mode, when the recipient is away or when voice or delivery is off. This test leaves your settings unchanged.",
+        "description": "The Android phone will speak in its selected language at the current {stream} volume. The test may sound in vibrate mode, when the recipient is away or when speech or delivery is off.",
         "data": {
           "phone": "Android phone",
           "confirm": "Speak one test phrase on this phone",
@@ -540,6 +544,13 @@
         "next": "Continue",
         "back": "← Back",
         "home": "← All settings"
+      }
+    },
+    "voice_language": {
+      "options": {
+        "auto": "Auto (HA server language)",
+        "en": "English",
+        "ru": "Russian"
       }
     }
   }

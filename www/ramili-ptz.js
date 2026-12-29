@@ -10,13 +10,38 @@ const sameTarget = (a,b) => remoteKey(a) === remoteKey(b) &&
 const validScript = (entity) => ["on","off"].includes(entity?.state) &&
   entity.attributes?.mode === "restart" && entity.attributes?.icon === "mdi:pan" &&
   !entity.attributes?.restored;
-const commandErrors = {
-  busy:"Камера занята",
-  camera_changed:"Камера изменилась. Обновите панель",
-  forbidden:"Нет прав на управление камерой",
-  camera_unavailable:"Камера недоступна",
-  ptz_unavailable:"Поворот недоступен"
+const language = hass => /^ru(?:-|$)/i.test(hass?.language || hass?.locale?.language || hass?.config?.language || "") ? "ru" : "en";
+const labels = {
+  busy: ["Camera busy", "Камера занята"],
+  camera_changed: ["Camera changed. Refresh the dashboard", "Камера изменилась. Обновите панель"],
+  forbidden: ["You do not have permission to control this camera", "Нет прав на управление камерой"],
+  camera_unavailable: ["Camera unavailable", "Камера недоступна"],
+  ptz_unavailable: ["Pan and tilt unavailable", "Поворот недоступен"],
+  offline: ["Disconnected from HA", "Нет связи с HA"],
+  mismatch: ["Check the dashboard and joystick settings", "Сверьте настройки панели и джойстика"],
+  script: ["Check the joystick script", "Проверьте сценарий джойстика"],
+  video: ["Video unavailable", "Видео недоступно"],
+  stop: ["Check the stop button", "Проверьте кнопку остановки"],
+  privacy: ["Check the privacy switch", "Проверьте переключатель приватности"],
+  private: ["Privacy mode", "Приватный режим"],
+  failed: ["Command failed", "Команда не прошла"],
+  overlay: ["Add the joystick overlay to the video", "Добавьте слой джойстика на видео"],
+  select: ["Select a connected RV100", "Выберите подключённую RV100"],
+  identifier: ["Check the entity ID for", "Проверьте идентификатор"],
+  preview: ["Preview", "Просмотр"],
+  controls: ["Camera controls", "Поворот камеры"],
+  LEFT: ["Left", "Влево"],
+  UP: ["Up", "Вверх"],
+  STOP: ["Stop", "Стоп"],
+  DOWN: ["Down", "Вниз"],
+  RIGHT: ["Right", "Вправо"],
+  ARM: ["Joystick and video swipes", "Джойстик и свайпы по видео"],
+  swipes: ["Swipes", "Свайпы"],
+  done: ["Done", "Готово"],
+  show: ["Show joystick", "Показать джойстик"],
+  hide: ["Hide joystick", "Свернуть джойстик"]
 };
+const commandErrors = new Set(["busy", "camera_changed", "forbidden", "camera_unavailable", "ptz_unavailable"]);
 const sectors = ["RIGHT","DOWN","LEFT","UP"];
 const keyDirs = { ArrowRight:"RIGHT", ArrowLeft:"LEFT", ArrowUp:"UP", ArrowDown:"DOWN" };
 const listen = (target, events, fn, signal) => events.split(" ").forEach(e =>
@@ -56,16 +81,16 @@ class Remote {
     this.cfg = c;
     const online = this.hass.connected !== false && this.hass.connection?.connected !== false;
     const state = id => s[id]?.state;
-    this.reason = !online ? "Нет связи с HA" :
-      mismatch ? "Сверьте настройки панели и джойстика" :
-      c.script && !validScript(s[c.script]) ? "Проверьте сценарий джойстика" :
-      !s[c.camera] || ["unavailable","unknown"].includes(state(c.camera)) ? "Видео недоступно" :
+    this.reason = !online ? "offline" :
+      mismatch ? "mismatch" :
+      c.script && !validScript(s[c.script]) ? "script" :
+      !s[c.camera] || ["unavailable","unknown"].includes(state(c.camera)) ? "video" :
       state(c.stop) === "unavailable" || s[c.stop]?.attributes?.restored ||
-        s[c.stop]?.attributes?.icon !== "mdi:stop-circle-outline" ? "Проверьте кнопку остановки" :
+        s[c.stop]?.attributes?.icon !== "mdi:stop-circle-outline" ? "stop" :
       s[c.privacy]?.attributes?.icon !== "mdi:incognito" ||
-        s[c.privacy]?.attributes?.restored ? "Проверьте переключатель приватности" :
-      state(c.privacy) === "on" ? "Приватный режим" :
-      state(c.privacy) !== "off" ? "Камера недоступна" : "";
+        s[c.privacy]?.attributes?.restored ? "privacy" :
+      state(c.privacy) === "on" ? "private" :
+      state(c.privacy) !== "off" ? "camera_unavailable" : "";
     if (this.reason && (this.active || this.pointer)) this.reset();
     this.paint();
   }
@@ -81,7 +106,7 @@ class Remote {
   send(dir, continuous=false) {
     const ha=this.hass;
     if (!ha || ha.connected===false || ha.connection?.connected===false) {
-      this.note("Нет связи с HA");
+      this.note("offline");
       return;
     }
     const {script,model,camera}=this.cfg;
@@ -95,7 +120,7 @@ class Remote {
       // Another client can own the motor. A rejected hold must not stop theirs.
       if (!script && error?.code === "busy") this.running=false;
       this.finish(false);
-      this.note(commandErrors[error?.code] || "Команда не прошла");
+      this.note(commandErrors.has(error?.code) ? error.code : "failed");
     };
     try {
       // Both paths start a bounded turn in HA. Never retry through the other path.
@@ -109,7 +134,7 @@ class Remote {
   }
   arm(want) {
     if (want && (this.reason || ![...this.nodes].some(n=>n.overlay))) {
-      this.note(this.reason || "Добавьте слой джойстика на видео");
+      this.note(this.reason || "overlay");
       return;
     }
     this.finish(false);
@@ -191,21 +216,26 @@ class Surface extends HTMLElement {
   }
   setConfig(config) {
     if (config.script === undefined && !(typeof config.model === "string" && /^RV100(?:_(?:[2-9]|[1-9][0-9]+))?$/.test(config.model)))
-      throw new Error("Выберите подключённую RV100");
+      throw new Error(this.t("select"));
     for (const [k,domain] of Object.entries(domains)) {
       const id=config[k];
       if (k === "script" && id === undefined) continue;
       if (typeof id!=="string" || !id.startsWith(domain+".") || !/^[a-z]+\.[a-z0-9_]+$/.test(id) ||
-          id.endsWith(".all") || id.endsWith(".none")) throw new Error("Проверьте идентификатор "+k);
+          id.endsWith(".all") || id.endsWith(".none")) throw new Error(this.t("identifier")+" "+k);
     }
     const changed=this.cfg && !sameTarget(this.cfg,config);
     if (changed) this.disconnectRemote();
     this.cfg={...config};
     if (this.isConnected && !this.remote) this.connectRemote();
   }
+  t(key) {
+    const lang=this.language ?? language(this.ha ?? document.querySelector("home-assistant")?.hass);
+    return key ? labels[key][lang === "ru" ? 1 : 0] : "";
+  }
   set hass(v) {
     this.ha=v;
-    this.remote?.update(this);
+    if (this.previewOnly) this.paint({active:false,direction:"",reason:"preview",message:""});
+    else this.remote?.update(this);
   }
   get hass(){return this.ha}
   connectedCallback() {
@@ -223,7 +253,7 @@ class Surface extends HTMLElement {
     const sig=this.abort.signal;
     if (inEditor(this)) {
       this.previewOnly=true;
-      this.paint({active:false,direction:"",reason:"Просмотр",message:""});
+      this.paint({active:false,direction:"",reason:"preview",message:""});
       return;
     }
     this.previewOnly=false;
@@ -262,7 +292,19 @@ class Surface extends HTMLElement {
   }
 }
 function drawSet(el,r) {
-  const state=[r.active,r.direction,r.reason,r.message].join("|");
+  // Docks share their owner's remote. A language change must not release
+  // a held direction or replace the button with pointer capture.
+  const lang=language(r.hass ?? el.ha);
+  if (lang!==el.language) {
+    el.language=lang;
+    el.shadowRoot.querySelector('[role="group"]')?.setAttribute("aria-label",el.t("controls"));
+    for (const button of el.btns || el.buttons || []) {
+      button.title=el.t(button.id);
+      button.setAttribute("aria-label",button.title);
+    }
+    el.updateFold?.();
+  }
+  const state=[lang,r.active,r.direction,r.reason,r.message].join("|");
   if (state===el.paintKey) return false;
   el.paintKey=state;
   return true;
@@ -532,9 +574,9 @@ class ButtonBar extends Surface {
         @container(max-width:290px){#row{grid-template-columns:repeat(6,minmax(0,1fr))}#ARM span{display:none}}
       </style>
       <ha-card>
-        <div id="row" role="group" aria-label="Поворот камеры">
-        ${[["LEFT","Влево",-90],["UP","Вверх",0],["STOP","Стоп",0],["DOWN","Вниз",180],["RIGHT","Вправо",90]].map(([k,name,a])=>'<button id="'+k+'" title="'+name+'" type="button" aria-label="'+name+'">'+glyph(k==="STOP"?stopIcon:upIcon,a)+'</button>').join("")}
-        <button id="ARM" aria-pressed="false" type="button" title="Джойстик и свайпы по видео" aria-label="Джойстик и свайпы по видео">${glyph(swipeIcon)}<span>Свайпы</span></button>
+        <div id="row" role="group">
+        ${[["LEFT",-90],["UP",0],["STOP",0],["DOWN",180],["RIGHT",90]].map(([k,a])=>'<button id="'+k+'" type="button">'+glyph(k==="STOP"?stopIcon:upIcon,a)+'</button>').join("")}
+        <button id="ARM" aria-pressed="false" type="button">${glyph(swipeIcon)}<span></span></button>
         </div><div role="status" id="note"></div>
       </ha-card>`;
     this.btns=[...this.shadowRoot.querySelectorAll("button")];
@@ -571,13 +613,13 @@ class ButtonBar extends Surface {
   paint(r) {
     if(!drawSet(this,r))return;
     this.arm.setAttribute("aria-pressed",String(r.active));
-    this.arm.querySelector("span").textContent=r.active?"Готово":"Свайпы";
+    this.arm.querySelector("span").textContent=this.t(r.active?"done":"swipes");
     for(const b of this.btns) {
       b.disabled=!!r.reason || (!!r.message && b.id!=="STOP");
       b.classList.toggle("on",r.direction===b.id);
     }
     this.toggleAttribute("muted",!!r.reason);
-    this.note.textContent=r.reason || r.message;
+    this.note.textContent=this.t(r.reason || r.message);
   }
 }
 // This separate control is a sibling of HA's native player. It never handles
@@ -675,10 +717,10 @@ class StockDock extends Surface {
         }
         @media(prefers-reduced-motion:reduce){button,#STOP{transition:none}}
       </style>
-      <div id="disk" role="group" aria-label="Поворот камеры">
-        ${[["UP","Вверх",0],["LEFT","Влево",-90],["STOP","Стоп",0],["RIGHT","Вправо",90],["DOWN","Вниз",180]].map(([k,name,a])=>'<button id="'+k+'" title="'+name+'" type="button" aria-label="'+name+'">'+glyph(k==="STOP"?stopIcon:upIcon,a)+'</button>').join("")}
+      <div id="disk" role="group">
+        ${[["UP",0],["LEFT",-90],["STOP",0],["RIGHT",90],["DOWN",180]].map(([k,a])=>'<button id="'+k+'" type="button">'+glyph(k==="STOP"?stopIcon:upIcon,a)+'</button>').join("")}
       </div>
-      <button id="fold" type="button" aria-controls="disk" aria-label="Свернуть джойстик"></button>
+      <button id="fold" type="button" aria-controls="disk"></button>
       <span id="note" role="status"></span>`;
     this.disk=this.shadowRoot.getElementById("disk");
     this.stopBtn=this.shadowRoot.getElementById("STOP");
@@ -688,10 +730,11 @@ class StockDock extends Surface {
   }
   updateFold(){
     const folded=this.remote?.folded ?? this.hasAttribute("compact");
-    if (this.fold.hasAttribute("aria-expanded") && this.hasAttribute("folded")===folded)return;
+    const title=this.t(folded?"show":"hide");
+    if (this.fold.hasAttribute("aria-expanded") && this.hasAttribute("folded")===folded && this.fold.title===title)return;
     this.toggleAttribute("folded",folded);
-    this.fold.title=folded?"Показать джойстик":"Свернуть джойстик";
-    this.fold.setAttribute("aria-label",this.fold.title);
+    this.fold.title=title;
+    this.fold.setAttribute("aria-label",title);
     this.fold.setAttribute("aria-expanded",String(!folded));
     this.fold.innerHTML=glyph(folded ?
       '<path d="M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3M19 9l3 3-3 3M9 19l3 3 3-3"/>' :
@@ -748,7 +791,7 @@ class StockDock extends Surface {
   paint(r) {
     if(!drawSet(this,r))return;
     this.toggleAttribute("muted",!!r.reason||!!r.message);
-    this.note.textContent=r.reason||r.message;
+    this.note.textContent=this.t(r.reason || r.message);
     for(const b of this.buttons) {
       b.disabled=!!r.reason || !!r.message;
       b.classList.toggle("on",b.id===r.direction);

@@ -5,7 +5,10 @@ from typing import Any
 from uuid import uuid4
 
 from homeassistant import config_entries, data_entry_flow as flow
+from homeassistant.components.frontend.storage import async_user_store
+from homeassistant.components.http import KEY_HASS_USER, current_request
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
     EntitySelector, EntitySelectorConfig,
@@ -21,6 +24,20 @@ from .recipients import EVENTS, NO_OWNER, check_label, mobile, person
 from .profile_guard import prepare, _ready
 from .camera_slots import MODELS, model_for, next_slot, slot_label, valid_slot
 from .settings import DOMAIN, form_values, integration_title, make_config, suggestions
+
+
+async def _form_language(hass):
+    """Use only the current HA user's saved UI language for dynamic form text."""
+    request = current_request.get()
+    if request is None or not (user := request.get(KEY_HASS_USER)):
+        return None
+    try:
+        store = await async_user_store(hass, user.id)
+        locale = store.data.get("language")
+    except (HomeAssistantError, OSError, AttributeError):
+        return None
+    language = locale.get("language") if isinstance(locale, dict) else locale
+    return language if isinstance(language, str) else None
 
 
 class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -41,7 +58,7 @@ class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="single_instance_allowed")
         if user_input is None:
             return await self.async_step_prepare()
-        return self._begin()
+        return await self._open()
 
     async def async_step_prepare(self, user_input=None):
         """Install the packaged resources only after an administrator confirms."""
@@ -50,7 +67,7 @@ class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if not await _ready(self.hass):
             return self.async_abort(reason="installing")
         status, files = await self.hass.async_add_executor_job(
-            prepare, self.hass.config.config_dir, user_input is not None
+            prepare, self.hass.config.config_dir, user_input is not None, self.hass.config.language
         )
         if status == "prepare":
             return self.async_show_form(
@@ -61,7 +78,7 @@ class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="prepare_" + status, description_placeholders={"file": files})
         if status == "ready" and not self._has_devices():
             return await self.async_step_connect()
-        return self._begin()
+        return await self._open()
 
     def _has_devices(self):
         return any(
@@ -74,7 +91,7 @@ class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if self._async_current_entries():
             return self.async_abort(reason="single_instance_allowed")
         if self._has_devices():
-            return self._begin()
+            return await self._open()
         return self.async_show_form(
             step_id="connect", data_schema=vol.Schema({}),
             errors={"base": "not_connected"} if user_input is not None else {},
@@ -82,6 +99,7 @@ class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     _editing = None
     _original = None
+    _user_language = None
 
     def _review(self):
         if self._original is not None:
@@ -95,7 +113,11 @@ class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     @property
     def _russian(self):
-        return self.hass.config.language == "ru"
+        return recipients.russian(self._user_language or self.hass.config.language)
+
+    async def _open(self, entry=None):
+        self._user_language = await _form_language(self.hass)
+        return self._begin(entry)
 
     def _begin(self, entry=None):
         self._original = entry
@@ -139,7 +161,7 @@ class RamiliFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self._list()
 
     async def async_step_reconfigure(self, user_input=None):
-        return self._begin(self._get_reconfigure_entry())
+        return await self._open(self._get_reconfigure_entry())
 
     async def async_step_add_camera(self, user_input=None):
         self._editing = None
@@ -304,6 +326,7 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
         return None
 
     async def async_step_init(self, user_input=None):
+        self._user_language = await _form_language(self.hass)
         if blocked := self._guard():
             return blocked
         return self.async_show_menu(
@@ -352,7 +375,7 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
             status = (
                 "Телефоны сохранены. Выберите получателей на панели в «Уведомления и вызов». "
                 "Для озвучки выберите события в «Голос на Android»." if self._ru else
-                "Phones saved. Select recipients under «Уведомления и вызов» on the monitor card. "
+                "Phones saved. Select recipients under “Alerts and calls” on the monitor card. "
                 "To enable speech, choose events in Voice on Android."
             )
         return self._notification_menu(status)
@@ -366,17 +389,17 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
         return self.async_show_menu(
             step_id="readiness",
             menu_options=["routing", "test_notification", "test_voice", "init"],
-            description_placeholders={"report": readiness(self.hass, self.config_entry)},
+            description_placeholders={"report": readiness(self.hass, self.config_entry, ru=self._ru)},
         )
 
     def _events(self):
-        language = int(self.hass.config.language == "en")
+        language = int(not self._ru)
         cameras = self.config_entry.data.get("cameras", {})
         return {key: pair[language] for key, pair in EVENTS.items()
                 if key != "battery" or any(model_for(slot) == "VRC400" for slot in cameras)}
 
     def _streams(self):
-        if self.hass.config.language == "en":
+        if not self._ru:
             return {"music_stream": "Media", "alarm_stream": "Alarm"}
         return {"music_stream": "Мультимедиа", "alarm_stream": "Будильник"}
 
@@ -427,9 +450,9 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
                     errors["dashboard_path"] = "invalid_path"
                 if not errors:
                     return self._update(camera_names=labels, dashboard_path=values["dashboard_path"])
-        destinations = await dashboard_choices(self.hass, values["dashboard_path"])
+        destinations = await dashboard_choices(self.hass, values["dashboard_path"], ru=self._ru)
         destinations["manual"] = (
-            "Ввести путь вручную…" if self.hass.config.language == "ru" else "Enter a path manually…"
+            "Ввести путь вручную…" if self._ru else "Enter a path manually…"
         )
         if grouped:
             controls = {vol.Optional("names"): ObjectSelector(ObjectSelectorConfig(fields={
@@ -541,7 +564,7 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
                 )
             else:
                 accepted = await recipients.send_test(
-                    self.hass, er.async_get(self.hass), phone, kind, stream
+                    self.hass, er.async_get(self.hass), phone, kind, stream, prefs=prefs
                 )
             return self.async_abort(reason="test_accepted" if accepted else "test_failed")
         labels = {ref: f"{phone['label']} · {entity}" for ref, (phone, entity) in targets.items()}
@@ -582,6 +605,10 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
             prev.get("phones", []), key=by_phone
         ):
             retained = {}
+            # Pin the native entity's option strings on first setup. An existing
+            # selection or automation must survive language and account changes.
+            if not revision and (self.hass.config.language or "en").lower().split("-")[0] != "ru":
+                retained["recipient_language"] = "en"
             if "phone_rules" in prev:
                 retained["phone_rules"] = {
                     p["phone"]: rules for p in self._rows
@@ -695,7 +722,7 @@ class MonitorOptions(AlertOptionsMixin, MonitorOptionsMixin, config_entries.Opti
                         return await self.async_step_initial_events()
                     return self._save()
                 return await self.async_step_recipient()
-        skip = "No presence check" if self.hass.config.language == "en" else "Без привязки"
+        skip = "Без привязки" if self._ru else "No presence check"
         schema = vol.Schema({
             vol.Required("label"): TextSelector(),
             vol.Required("owner"): _select({NO_OWNER: skip, **owners}),

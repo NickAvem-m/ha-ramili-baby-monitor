@@ -134,7 +134,7 @@ def setup_video_watch(hass, entry, manager, record_event):
         record_event(slot, kind)
         mode = manager.notification_mode
         if mode is not None:
-            en = hass.config.language != "ru"
+            en = (hass.config.language or "en").lower().split("-")[0] != "ru"
             await mode.async_deliver_monitor(
                 slot, "connectivity", "Video" if en else "Видео",
                 _MESSAGES[kind][en], f"ramili_{slot.lower()}_video",

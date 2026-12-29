@@ -127,6 +127,80 @@ class Voice(unittest.IsolatedAsyncioTestCase):
         self.sleep.assert_not_awaited()
         self.normal.assert_not_awaited()
 
+    async def test_voice_language_is_per_phone_for_all_events_and_preserves_delivery(self):
+        self.prefs.update(
+            kinds=list(recipients.EVENTS), voice_kinds=list(recipients.EVENTS),
+            camera_names={"VRC400": "Room 1"},
+            phone_rules={
+                "phone_1": {"entry": "entry_1", "voice_language": "en"},
+                "phone_2": {"entry": "entry_2", "voice_language": "ru"},
+            },
+        )
+        expected = {
+            "ring": ("Call.", "Вызов."),
+            "motion": ("Motion detected", "Обнаружено движение"),
+            "cry": ("Crying detected", "Обнаружен плач"),
+            "sound": ("Sound detected", "Обнаружен звук"),
+            "battery": ("Battery critical. 10% remaining.", "Критический заряд. Осталось 10 %."),
+        }
+        for language in ("ru", "en", "de"):
+            self.hass.config.language = language
+            for kind, (english, russian) in expected.items():
+                with self.subTest(kind=kind, language=language):
+                    self.companion.reset_mock()
+                    await self.push(kind=kind, model="VRC400", message="10%")
+                    self.assertEqual(self.companion.await_count, 4)
+                    visible, spoken = {}, {}
+                    for call in self.companion.await_args_list:
+                        payload = call.kwargs
+                        target, = payload["target"]
+                        if payload["message"] == "TTS":
+                            spoken[target] = payload["data"]["tts_text"]
+                        else:
+                            visible[target] = payload
+                    self.assertEqual(visible["route_1"], visible["route_2"] | {"target": ["route_1"]})
+                    self.assertIn(english, spoken["route_1"])
+                    self.assertIn(russian, spoken["route_2"])
+                    self.assertTrue(all("Room 1" in text for text in spoken.values()))
+                    if language != "ru":
+                        self.assertNotRegex(visible["route_1"]["message"], "[А-Яа-яЁё]")
+                    else:
+                        self.assertRegex(visible["route_1"]["message"], "[А-Яа-яЁё]")
+
+    async def test_android_channel_defaults_follow_registration_and_custom_names_are_literal(self):
+        self.hass.config.language = "fr"
+        for changes, expected in (
+            ({}, "Видеоняни"),
+            ({"recipient_language": "en"}, "Baby monitors"),
+            ({"android_channels": {"cry": "Custom channel"}}, "Custom channel"),
+        ):
+            self.prefs.update(changes)
+            self.companion.reset_mock()
+            await self.push("Только Телефон 1", "cry")
+            self.companion.assert_awaited_once()
+            alert = self.companion.await_args.kwargs
+            self.assertEqual(alert["data"]["channel"], expected)
+            self.assertEqual(alert["message"], "Crying detected")
+
+    async def test_speech_test_honours_registration_and_defaults_to_server_language(self):
+        self.hass.config.language = "de"
+        for rule, phrase in (
+            ({}, "Voice test"),
+            ({"entry": "entry_1", "voice_language": "ru"}, "Проверка голоса"),
+            ({"entry": "replaced", "voice_language": "ru"}, "Voice test"),
+            ({"entry": "entry_1", "voice_language": "other"}, "Voice test"),
+        ):
+            self.prefs["phone_rules"] = {"phone_1": rule}
+            self.companion.reset_mock()
+            self.assertTrue(await recipients.send_test(
+                self.hass, self.directory, self.one, "voice", "music_stream", prefs=self.prefs
+            ))
+            self.companion.assert_awaited_once()
+            payload = self.companion.await_args.kwargs
+            self.assertEqual(payload["target"], ["route_1"])
+            self.assertIn(phrase, payload["data"]["tts_text"])
+            self.assertEqual(set(payload["data"]), {"tts_text", "priority", "ttl"})
+
     async def test_model_and_path_defaults_and_unique_call_tags(self):
         self.prefs.update(camera_names={"RV100": ""}, dashboard_path="//other.invalid/page",
                           voice_kinds=[])

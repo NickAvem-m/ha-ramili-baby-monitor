@@ -1,6 +1,6 @@
 # Set up a Ramili camera in Home Assistant
 
-[English overview](../README.en.md) · [Screenshots](gallery.md) · [Русская версия](install.md)
+[All guides](../README.md) · [Quick overview](../README.en.md) · [Installation](en/install.md) · [Screenshots](en/gallery.md) · [Русская версия](install.md)
 
 [Video](#1-check-live-video) · [Marketplace](#2-install-in-marketplace) · [Camera controls](#3-connect-the-controls) · [Phones](#4-select-phones-and-events) · [Dashboard](#5-add-the-dashboard-and-check-delivery) · [Event log](#event-log) · [Talkback](#talkback) · [Pan and tilt](#rv100-pan-and-tilt) · [PiP](#picture-in-picture-on-android) · [Updates](#update-the-integration) · [Help](#troubleshooting)
 
@@ -43,11 +43,13 @@ Open **Settings → Devices & services → Add integration → Ramili Baby Monit
 
 [![Start Ramili Baby Monitor setup](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ramili_talk)
 
-On **Prepare cameras**, confirm installation of the profiles and blueprints. At **Profiles ready**, leave this window open and start step 3 in another tab. If **New camera** opens instead, [check the camera assignment](#match-video-and-speaker).
+On **Prepare cameras**, confirm installation of the profiles and blueprints. New files use Russian if the HA server language is Russian and English otherwise. Existing files are preserved.
+
+At **Profiles ready**, leave this window open and start step 3 in another tab. If **New camera** opens instead, [check the camera assignment](#match-video-and-speaker).
 
 | Prepare cameras | Profiles ready |
 |---|---|
-| ![Profile and blueprint confirmation](../assets/prepare.png) | ![Connecting the cameras](../assets/connect.png) |
+| ![Profile and blueprint confirmation](../assets/en/prepare.png) | ![Connecting the cameras](../assets/en/connect.png) |
 
 ## 3. Connect the controls
 
@@ -60,22 +62,22 @@ Use one **Tuya Local** entry per camera. These profiles require Tuya Local by ma
 
 | Ramili RV100 (`ramili_rv100`) | Ramili VRC400 (`ramili_vrc400`) |
 |---|---|
-| ![RV100 device type](../assets/profile-rv100.png) | ![VRC400 device type](../assets/profile-vrc400.png) |
+| ![RV100 device type](../assets/en/profile-rv100.png) | ![VRC400 device type](../assets/en/profile-vrc400.png) |
 
 ### Match video and speaker
 
 1. Return to **Profiles ready** and continue. If you closed the window, open **Add integration → Ramili Baby Monitor** again.
 2. On **New camera**, select a pair under **Camera and speaker**. If only one pair matches, HA selects it for you. Check that the model, ONVIF video and Tuya Local speaker belong to the same camera.
-3. If the pair is missing, select **Choose manually**. When there are no matches, the fields appear directly. Set **Model**, **ONVIF camera** and **Tuya Local speaker volume**. Use **Громкость** (1–10) for the speaker. On VRC400, **Порог разряда** controls the battery threshold.
+3. If the pair is missing, select **Choose manually**. When there are no matches, the fields appear directly. Set **Model**, **ONVIF camera** and **Tuya Local speaker volume**. Choose the 1–10 speaker volume control. On VRC400, the other number controls the low battery threshold.
 4. Confirm the pair. Under **Cameras**, choose **Add another camera** for each additional device. Finish with **Save list**.
 
-![Pairing a camera with its speaker](../assets/add-camera.png)
+![Pairing a camera with its speaker](../assets/en/add-camera.png)
 
 Open **Settings → Devices & services → Ramili Baby Monitor → Configure → Checks and tests**. Look for check marks beside **ONVIF**, **Tuya Local** and **Profile**. A dash beside **Smart Life** means you still need to [link talkback](#talkback).
 
 | Settings | Checks and tests |
 |---|---|
-| ![Integration settings](../assets/options.png) | ![Camera, profile and phone checks](../assets/setup-check.png) |
+| ![Integration settings](../assets/en/options.png) | ![Camera, profile and phone checks](../assets/en/setup-check.png) |
 
 To leave a settings page without saving, choose **← All settings** or **← Back** under **Action**, then **Continue**.
 
@@ -92,11 +94,11 @@ Skip to [the dashboard](#5-add-the-dashboard-and-check-delivery) if you do not n
 
 | Notifications | Phones and names |
 |---|---|
-| ![Notification menu](../assets/notifications.png) | ![Companion phone selection](../assets/phones.png) |
+| ![Notification menu](../assets/en/notifications.png) | ![Companion phone selection](../assets/en/phones.png) |
 
 | Name and presence | Events |
 |---|---|
-| ![Recipient settings](../assets/owner.png) | ![Events for all cameras](../assets/events.png) |
+| ![Recipient settings](../assets/en/owner.png) | ![Events for all cameras](../assets/en/events.png) |
 
 Use **Notifications → Events** to change the selection later. Clearing an event also disables speech for it. Changing the phone list, phone names or linked people turns off delivery and speech. Select a delivery mode and any spoken events again.
 
@@ -106,7 +108,7 @@ In **Configure → Notifications → Notification appearance**, enter camera nam
 
 Under **Dashboard and view**, select a view all recipients can access. If the view is missing, choose **Enter a path manually…** and enter only the path, such as `/dashboard-cameras/monitor`. Omit the server address, query and fragment.
 
-![Choosing a dashboard and view](../assets/dashboard-picker.png)
+![Choosing a dashboard and view](../assets/en/dashboard-picker.png)
 
 Tap a camera alert in Companion for Android or iOS to open the camera over the selected view. The microphone stays off until you start talkback.
 
@@ -115,9 +117,9 @@ Tap a camera alert in Companion for Android or iOS to open the camera over the s
 Open **Configure → Notifications → Snapshots and buttons**. Select a camera if prompted. These options apply to calls, motion, crying and sound.
 
 - **Snapshot in notifications** lets the phone fetch a live frame when an alert arrives. The image may appear on the lock screen.
-- **Notification buttons** can open the camera, turn on the night light or pause motion and sound alerts on this phone for 15 minutes. [Button availability](alerts-settings.md#snapshots-and-actions)
+- **Notification buttons** can open the camera, turn on the night light or pause motion and sound alerts on this phone for 15 minutes. [Button availability](en/alerts-settings.md#snapshots-and-actions)
 
-![Snapshot and notification button options](../assets/attachments.png)
+![Snapshot and notification button options](../assets/en/attachments.png)
 
 ### Phone settings
 
@@ -125,11 +127,15 @@ Open **Configure → Notifications**.
 
 - Under **Android channels**, choose a channel and importance for each event. Adjust an existing channel’s sound in Android settings.
 - Under **iPhone sounds and priorities**, choose a sound and priority per event. Critical alerts need confirmation in HA and permission on the phone.
-- Set exclusions and pauses in **Individual phone settings**. Use **Quiet hours and repeats** to limit motion and sound alerts. [Mobile alert settings](alerts-settings.md#mobile-alerts)
+- Set exclusions and pauses in **Individual phone settings**. Use **Quiet hours and repeats** to limit motion and sound alerts. [Mobile alert settings](en/alerts-settings.md#mobile-alerts)
 
 ### Read alerts aloud on Android
 
 In **Configure → Notifications → Voice on Android**, choose **Events to announce**. An empty list turns speech off. Under **Phone volume**, select **Media** or **Alarm**. Speech uses the phone’s current volume for that stream. **Alarm can be audible on vibrate.**
+
+Choose [Speech language](en/recipients.md#speech-language) under **Notifications → Individual phone settings** for each Android phone. **Auto** uses the server language. English and Russian are available for speech and voice tests. The phone's text-to-speech engine supplies the voice. Written alerts follow the server language.
+
+![Individual phone settings](../assets/en/phone-settings.png)
 
 ### Test one phone
 
@@ -146,69 +152,69 @@ Select one phone, tick the confirmation box, set **Action** to **Send test** and
 
 Refresh HA and open an editable dashboard. To create one, open **Settings → Dashboards → Add dashboard**, choose a blank dashboard, name it and save.
 
-1. Enter edit mode. In a Sections view, add a section if needed. Select **Add card → Ramili · Видеоняни**.
-2. Choose **Вид → Монитор** (monitor). Under **Камера**, select one camera or **Все подключённые** (all connected cameras). Save the card.
-3. For camera controls and diagnostics, add another card with **Вид → Настройки** (settings). Enable **Temperature and humidity graphs** for [24 hours of history](monitoring.md#temperature-and-humidity). Exit edit mode.
+1. Enter edit mode. In a Sections view, add a section if needed. Select **Add card → Ramili · Baby monitors**.
+2. Choose **View → Monitor**. Under **Camera**, select one camera or **All cameras**. Save the card.
+3. For camera controls and diagnostics, add another card with **View → Settings**. Enable **Temperature and humidity graphs** for [24 hours of history](en/monitoring.md#temperature-and-humidity). Exit edit mode.
 
-![View and camera selection](../assets/editor.png)
+![View and camera selection](../assets/en/editor.png)
 
-**Motion, crying and sound detection sync with the parent monitor in both directions.** To silence only your phones, use **Уведомления и вызов** above the video. This menu appears when you save a phone.
+**Motion, crying and sound detection sync with the parent monitor in both directions.** To silence only your phones, use **Alerts and calls** above the video. This menu appears when you save a phone.
 
-![Choosing recipients on the monitor card](../assets/recipients.png)
+![Choosing recipients on the monitor card](../assets/en/recipients.png)
 
 | Option | Delivery |
 |---|---|
-| Выключено | Off (default) |
-| Только дома | Phones whose linked person is currently `home` in HA |
-| Все | All selected phones |
-| Только … | Only the named phone |
+| Off | No automatic phone alerts (default) |
+| Home only | Phones whose linked person is currently `home` in HA |
+| All | All selected phones |
+| Only … | Only the named phone |
 
 If you created a dashboard, [select it for notifications](#notification-appearance). [Test a camera event](#test-one-phone) and check that tapping the alert opens the correct camera. Select your usual delivery mode.
 
 ### Event log
 
-As an administrator, open **Event log** at the bottom of the **Настройки** (Settings) card. It shows up to 50 events since HA started, newest first. A single-camera card filters this list to its camera. An entry confirms that HA recorded an event. [Test the phone](#test-one-phone) to check delivery.
+As an administrator, open **Event log** at the bottom of the **Settings** card. It shows up to 50 events since HA started, newest first. A single-camera card filters this list to its camera. An entry confirms that HA recorded an event. [Test the phone](#test-one-phone) to check delivery.
 
-![Recent camera events in Home Assistant local time](../assets/journal.png)
+![Recent camera events in Home Assistant local time](../assets/en/journal.png)
 
 ### Connection and climate alerts
 
 Open **Configure → Cameras and timers**. Select a camera if prompted.
 
-- In **Connection and power**, choose whether to monitor ONVIF video and Tuya Local controls. **Check frames once a minute** can [detect an unchanging image](monitoring.md#frame-checks) and increase battery use.
+- In **Connection and power**, choose whether to monitor ONVIF video and Tuya Local controls. **Check frames once a minute** can [detect an unchanging image](en/monitoring.md#frame-checks) and increase battery use.
 - In **Temperature and humidity**, set limits and a notification delay. Leave each external sensor field blank to use the camera sensor.
 
 ### Lullabies and night light
 
-Expand **Рация и колыбельные** below the video. Choose a melody, repeat mode and volume. Under **Timer**, choose a duration before tapping **Включить** (Play). This duration applies each time the camera starts a lullaby. During playback, changing or cancelling the timer affects only that session.
+Expand **Talk and lullabies** below the video. Choose a melody, repeat mode and volume. Under **Timer**, choose a duration before tapping **Play**. This duration applies each time the camera starts a lullaby. During playback, changing or cancelling the timer affects only that session.
 
-![Choosing a duration before playback](../assets/timer-start.png)
+![Choosing a duration before playback](../assets/en/timer-start.png)
 
-For automatic night light shutoff and dimming, open **Configure → Cameras and timers**, select a camera if prompted and choose **Lullaby and night light timers**. [Timer settings](monitoring.md#sleep-timers)
+For automatic night light shutoff and dimming, open **Configure → Cameras and timers**, select a camera if prompted and choose **Lullaby and night light timers**. [Timer settings](en/monitoring.md#sleep-timers)
 
 ### Low battery on VRC400
 
-Enable **Low battery on VRC400** in **Configure → Notifications → Events**. Open **Configure → Cameras and timers**, choose the VRC400 if prompted and open **Connection and power**. Set the [battery threshold](monitoring.md#connection-and-power) to 10–50% or leave it blank for the camera threshold. HA sends an alert when the unplugged camera’s charge drops to or below the threshold. A critical alert applies at 10%. Crossing both levels in one update sends one alert.
+Enable **Low battery on VRC400** in **Configure → Notifications → Events**. Open **Configure → Cameras and timers**, choose the VRC400 if prompted and open **Connection and power**. Set the [battery threshold](en/monitoring.md#connection-and-power) to 10–50% or leave it blank for the camera threshold. HA sends an alert when the unplugged camera’s charge drops to or below the threshold. A critical alert applies at 10%. Crossing both levels in one update sends one alert.
 
 ## Talkback
 
 Talkback needs HTTPS, microphone permission and a direct IPv4 WebRTC connection from the phone or browser to the camera. Connect to the home network. For pairing, use one Smart Life account containing the selected cameras and an internet connection.
 
-1. As an HA administrator, open **Рация и колыбельные** under the video on a computer. Choose your account region **EU** or **WE**, then **Связать со Smart Life** (link Smart Life). In Smart Life on your phone, tap **+ → Scan** and approve the QR login. Talkback uses a separate code from Tuya Local.
-2. On the **Настройки** (Settings) dashboard card, find **Talkback volume** below the camera’s speaker volume. Administrators can set a minimum of **1–10** (default **7**) or choose **0** to leave volume unchanged. At the next call, HA raises lower levels and tries to restore the original volume afterwards unless you change it during the call.
-3. Check the picture and wait for the motor to stop. Tap **Говорить** (Speak) once, allow microphone access and wait for **Говорите**. Tap **Стоп** to finish. Transmission lasts up to 25 seconds.
+1. As an HA administrator, open **Talk and lullabies** under the video on a computer. Choose your account region **EU** or **WE**, then **Link to Smart Life**. In Smart Life on your phone, tap **+ → Scan** and approve the QR login. Talkback uses a separate code from Tuya Local.
+2. On the **Settings** dashboard card, find **Talkback volume** below the camera’s speaker volume. Administrators can set a minimum of **1–10** (default **7**) or choose **0** to leave volume unchanged. At the next call, HA raises lower levels and tries to restore the original volume afterwards unless you change it during the call.
+3. Check the picture and wait for the motor to stop. Tap **Talk** once, allow microphone access and wait for **Speak now**. Tap **Stop** to finish. Transmission lasts up to 25 seconds.
 
-![Minimum speaker level for talkback](../assets/volume.png)
+![Minimum speaker level for talkback](../assets/en/volume.png)
 
 Tuya Local controls, sensor updates and alerts may pause during a call. Check the speaker level and sensor readings afterwards.
 
 ## RV100 pan and tilt
 
-1. Check that the cable can move freely and power is accessible. Open the camera’s Tuya Local device page in another tab and locate **PTZ стоп**. Avoid the individual direction buttons on that page. They can leave the motor running.
-2. End talkback and disable privacy and tracking. On the monitor card, press **Стоп**, then tap one arrow briefly. Watch the camera stop. **If it keeps moving, press Стоп, try PTZ стоп on the device page and safely disconnect power if necessary.**
-3. Hold an arrow for a longer turn. Release it to stop. Tap **Свайпы** (swipes) to use the joystick or swipe on the video. Tap **Готово** (done) to exit. Wait for the motor to stop before starting talkback.
+1. Check that the cable can move freely and power is accessible. Open the camera’s Tuya Local device page in another tab and locate **PTZ stop**. Avoid the individual direction buttons on that page. They can leave the motor running.
+2. End talkback and disable privacy and tracking. On the monitor card, press **Stop**, then tap one arrow briefly. Watch the camera stop. **If it keeps moving, press Stop, try PTZ stop on the device page and safely disconnect power if necessary.**
+3. Hold an arrow for a longer turn. Release it to stop. Tap **Swipes** to use the joystick or swipe on the video. Tap **Done** to exit. Wait for the motor to stop before starting talkback.
 
-![RV100 joystick and swipe controls](../assets/swipes.png)
+![RV100 joystick and swipe controls](../assets/en/swipes.png)
 
 ## Picture-in-picture on Android
 
@@ -236,4 +242,4 @@ With a linked, enabled camera, Ramili checks both camera profiles on HA startup 
 | Missing RV100 controls | Check permissions for the ONVIF camera and Tuya Local entities. Keep the default icons for direction, stop and privacy controls. |
 | Microphone unavailable | Check HTTPS, microphone permission and local camera access. Remote access to HA alone cannot establish the direct audio connection. |
 
-[Security](../SECURITY.md) · [Gallery](gallery.md) · [Optional HA MCP assistance in Russian](assistant.md)
+[Security](../SECURITY.en.md) · [Gallery](en/gallery.md) · [HA MCP](en/assistant.md)
