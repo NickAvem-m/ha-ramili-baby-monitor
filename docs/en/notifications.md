@@ -4,7 +4,7 @@
 
 Use blueprints to trigger custom HA actions on camera events and VRC400 battery changes. For ordinary phone notifications and speech, [select phones](recipients.md) in the integration.
 
-If an automation sends to the same phones, open [the event](alerts-settings.md#choose-an-event) under **Ramili settings → Notifications** and turn off **Send notifications**. The **Alerts and calls** selector controls only [built-in delivery](recipients.md#avoid-duplicates).
+If an automation sends to the same phones, open [the event](alerts-settings.md#choose-an-event) under **Ramili settings → Alerts** and turn off **Send notifications**. The **Alerts and calls** selector controls only [built-in delivery](recipients.md#avoid-duplicates).
 
 ## First call
 

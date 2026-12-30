@@ -9,6 +9,8 @@ from . import recipients
 from .alert_options import _custom, _navigable, _select
 from .camera_slots import model_for, slot_label, valid_slot
 
+_BUTTON_FIELDS = {"button_" + name: name for name in recipients.NOTIFICATION_BUTTONS}
+
 
 def _toggle(items, key, enabled):
     """Preserve ordering for existing settings and for HA's recipient selector."""
@@ -54,18 +56,45 @@ def _camera_page(prefs, slot, record):
     return page if page.get("binding") == record else {"binding": dict(record)}
 
 
+def _set_event_cameras(prefs, kind, cameras, selected):
+    """Store opt-outs only. Newly paired cameras retain the default behaviour."""
+    excluded = dict(prefs.get("event_camera_exclusions", {}))
+    bindings = {slot: dict(pair) for slot, pair in cameras.items() if slot not in selected}
+    if bindings:
+        excluded[kind] = bindings
+    else:
+        excluded.pop(kind, None)
+    if excluded or "event_camera_exclusions" in prefs:
+        prefs["event_camera_exclusions"] = excluded
+
+
 def _set_attachments(prefs, kind, cameras, data):
     """Only store a difference from the camera-wide defaults, under the same binding."""
+    individual = any(name in data for name in _BUTTON_FIELDS)
+    if not individual and "actions" not in data and "snapshots" not in data:
+        return
     options = dict(prefs.get("monitor", {}))
     for slot, binding in cameras.items():
         page = _camera_page(prefs, slot, binding)
         status = dict(page.get("status", {}))
         extra = dict(status.get("event_attachments", {}))
-        choices = {}
-        for name in ("snapshots", "actions"):
-            enabled = slot in data.get(name, ())
-            if enabled != status.get(name, False):
-                choices[name] = enabled
+        choices = dict(extra.get(kind, {}))
+        if "snapshots" in data:
+            enabled = slot in data["snapshots"]
+            if enabled != status.get("snapshots", False):
+                choices["snapshots"] = enabled
+            else:
+                choices.pop("snapshots", None)
+        if individual or ("buttons" not in status and "buttons" not in choices):
+            if individual:
+                buttons = [button for field, button in _BUTTON_FIELDS.items() if slot in data.get(field, ())]
+            else:
+                # Older editors can only describe all or none. Leave partial sets untouched.
+                buttons = list(recipients.NOTIFICATION_BUTTONS) if slot in data.get("actions", ()) else []
+            choices.pop("buttons", None)
+            choices.pop("actions", None)
+            if buttons != recipients.notification_buttons(status):
+                choices.update(recipients.button_settings(buttons))
         if not choices and kind not in extra:
             continue
         if choices:
@@ -114,6 +143,11 @@ class EventOptionsMixin:
                 label = "Отключено" if self._ru else "Disabled"
             elif not prefs.get("phones"):
                 label = "Выберите телефоны" if self._ru else "Select phones"
+            elif kind in recipients.MEDIA_KINDS and not any(
+                recipients.event_camera_enabled(prefs, kind, slot, binding)
+                for slot, binding in self.config_entry.data["cameras"].items()
+            ):
+                label = "Камеры не выбраны" if self._ru else "No cameras selected"
             elif kind in recipients.MONITOR_KINDS and not any(
                 self._monitor_alerts(slot, binding, kind)
                 for slot, binding in self.config_entry.data["cameras"].items()
@@ -171,13 +205,19 @@ class EventOptionsMixin:
                     label = recipients.camera_name(prev, slot)
                     name = slot_label(slot)
                     labels[slot] = name if label == name else f"{label} · {name}"
-            for name in ("snapshots", "actions"):
-                fields[vol.Optional(name)] = _select(labels, multiple=True)
-                values[name] = [
-                    slot for slot in labels if recipients.attachment_enabled(
-                        _camera_page(prev, slot, cameras[slot]).get("status", {}), kind, name
-                    )
-                ]
+            fields[vol.Optional("event_cameras")] = _select(labels, multiple=True)
+            values["event_cameras"] = [
+                slot for slot in labels if recipients.event_camera_enabled(prev, kind, slot, cameras[slot])
+            ]
+            for field in ("snapshots", *_BUTTON_FIELDS):
+                fields[vol.Optional(field)] = _select(labels, multiple=True)
+                values[field] = []
+            for slot in labels:
+                status = _camera_page(prev, slot, cameras[slot]).get("status", {})
+                if recipients.attachment_enabled(status, kind, "snapshots"):
+                    values["snapshots"].append(slot)
+                for button in recipients.notification_buttons(status, kind):
+                    values["button_" + button].append(slot)
         errors = {}
         if user_input is not None:
             result = await self._save_event(kind, prev, user_input, errors)
@@ -202,7 +242,12 @@ class EventOptionsMixin:
         if (type(enabled) is not bool or not selected.issubset(phones)
                 or voice not in ("off", "music_stream", "alarm_stream")
                 or importance not in self._levels(True) or level not in self._levels(False)
-                or any(not set(data.get(name, ())).issubset(cameras) for name in ("snapshots", "actions"))
+                or any(not isinstance(data[name], (list, tuple))
+                       or any(not isinstance(slot, str) or slot not in cameras for slot in data[name])
+                       for name in ("event_cameras", "snapshots", "actions", *_BUTTON_FIELDS) if name in data)
+                or any(name.startswith("button_") and name not in _BUTTON_FIELDS for name in data)
+                or (any(name in data for name in _BUTTON_FIELDS)
+                    and ("actions" in data or kind not in recipients.MEDIA_KINDS))
                 or any(not recipients.mobile(registry, ref, phones[ref]["entry"])
                        for ref in selected - set(_selected_phones(prev, kind)))):
             return self.async_abort(reason="changed")
@@ -245,6 +290,9 @@ class EventOptionsMixin:
             options["repeat_seconds"] = {**prev.get("repeat_seconds", {}), kind: int(delay)}
             options["ignore_quiet_hours"] = _toggle(prev.get("ignore_quiet_hours", ()), kind, not data["night"])
         if kind in recipients.MEDIA_KINDS:
+            # Older forms do not carry this field and must leave any opt-outs intact.
+            if "event_cameras" in data:
+                _set_event_cameras(options, kind, cameras, data["event_cameras"])
             _set_attachments(options, kind, cameras, data)
         options["ios_critical"] = _toggle(prev.get("ios_critical", ()), kind, level == "critical")
         if level == "critical":

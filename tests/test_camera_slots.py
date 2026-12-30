@@ -340,3 +340,8 @@ class TestSlots(CameraRegistry):
     def test_control_languages(self):
         subprocess.run(["node", str(ROOT / "tests" / "controls_i18n.cjs")],
                        check=True, cwd=ROOT, timeout=15)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is optional for the card test")
+    def test_android_notification_pip(self):
+        subprocess.run(["node", str(ROOT / "tests" / "pip_notification.cjs")],
+                       check=True, cwd=ROOT, timeout=15)

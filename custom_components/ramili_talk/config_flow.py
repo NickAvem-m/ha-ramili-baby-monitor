@@ -1,6 +1,6 @@
 """Connect Ramili cameras, configure monitoring and route notifications."""
 
-from operator import itemgetter
+from hashlib import sha256
 from typing import Any
 from uuid import uuid4
 
@@ -356,7 +356,7 @@ class MonitorOptions(AlertOptionsMixin, EventOptionsMixin, MonitorOptionsMixin, 
         return self.async_show_menu(
             step_id="notifications", description_placeholders={"status": status},
             menu_options=[
-                "phones", "by_event", "events", "phone", "appearance", "attachments",
+                "phones", "by_event", "events", "phone", "appearance",
                 "android", "ios", "voice", "quiet", "init",
             ],
         )
@@ -380,10 +380,8 @@ class MonitorOptions(AlertOptionsMixin, EventOptionsMixin, MonitorOptionsMixin, 
             return self._monitor_menu(status)
         if recipients_changed and options.get("phones"):
             status = (
-                "Телефоны сохранены. Выберите получателей на панели в «Уведомления и вызов». "
-                "Для озвучки выберите события в «Голос на Android»." if self._ru else
-                "Phones saved. Select recipients under “Alerts and calls” on the monitor card. "
-                "To enable speech, choose events in Voice on Android."
+                "Телефоны сохранены. Проверьте «Получатели» и «Голос на Android»." if self._ru else
+                "Phones saved. Check Recipients and Voice on Android."
             )
         return self._notification_menu(status)
 
@@ -615,14 +613,16 @@ class MonitorOptions(AlertOptionsMixin, EventOptionsMixin, MonitorOptionsMixin, 
                 return self.async_abort(reason="changed")
         prev = self.config_entry.options
         kinds = self._kinds if self._rows else []
-        # HA restores the selected mode only for the same recipient revision.
-        # Compare whole rows, including owner, registration and display label.
-        by_phone = itemgetter("phone")
+        # A label and column order are presentation, not recipient identity.
+        def identities(rows):
+            return {p["phone"]: (p["entry"], p.get("owner")) for p in rows}
+
+        previous = prev.get("phones", [])
         revision = prev.get("revision")
-        if not revision or sorted(self._rows, key=by_phone) != sorted(
-            prev.get("phones", []), key=by_phone
-        ):
+        if not revision or identities(self._rows) != identities(previous):
             retained = {}
+            if "legacy_recipient_labels" in prev:
+                retained["legacy_recipient_labels"] = {}
             if not prev.get("phones") and self._rows:
                 # The initial events page offers both thresholds independently.
                 retained["split_battery"] = True
@@ -643,9 +643,22 @@ class MonitorOptions(AlertOptionsMixin, EventOptionsMixin, MonitorOptionsMixin, 
             return self._update(
                 phones=self._rows, kinds=kinds, voice_kinds=[], revision=uuid4().hex[:12], **retained
             )
-        voice = [k for k in prev.get("voice_kinds", ()) if k in kinds or k in recipients.MONITOR_KINDS]
+        # A pre-upgrade select could have persisted just "Only <label>".
+        # Remember the original associations once per revision, even across
+        # repeated swaps. Never keep discarded labels as plain text.
+        labels = {p["phone"]: p["label"] for p in previous}
+        retained = {}
+        if not prev.get("legacy_recipient_labels") and any(
+            p["label"] != labels[p["phone"]] for p in self._rows
+        ):
+            retained["legacy_recipient_labels"] = {
+                ref: sha256(label.encode()).hexdigest() for ref, label in labels.items()
+            }
+        voice = prev.get("voice_kinds", [])
+        if kinds != prev.get("kinds", []):
+            voice = [k for k in voice if k in kinds or k in recipients.MONITOR_KINDS]
         return self._update(
-            phones=self._rows, kinds=kinds, voice_kinds=voice, revision=revision
+            phones=self._rows, kinds=kinds, voice_kinds=voice, revision=revision, **retained
         )
 
     @_navigable(action="next")

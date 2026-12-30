@@ -1943,7 +1943,7 @@
         button.disabled = true;
         this.$("#problem").hidden = true;
         try {
-          const editor = await import("/ramili_talk/settings.js?v=0.10.0");
+          const editor = await import("/ramili_talk/settings.js" + new URL(import.meta.url).search);
           if (id === this.generation && this.ready()) await editor.openSettings(this.ha);
         } catch {
           this.$("#problem").textContent = english(this.ha)

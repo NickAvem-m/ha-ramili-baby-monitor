@@ -1,35 +1,47 @@
 // SPDX-License-Identifier: MIT
 // Admin-only view over HA's options and reconfiguration flows. All changes go
 // through the same server-side validation as Settings → Devices & services.
-import {defaults, renderFields, submission} from "./settings-fields.js?v=0.10.0";
+const buildQuery = new URL(import.meta.url).search;
+const {defaults, renderFields, submission} = await import("./settings-fields.js" + buildQuery);
 
 const ROOT = "/ramili_talk/";
 const OPTIONS = "config/config_entries/options/flow";
 const CONFIG = "config/config_entries/flow";
 const events = {
-  event_ring:["phone-ring-outline","green"], event_cry:["baby-face-outline","purple"],
-  event_motion:["motion-sensor"], event_sound:["waveform"],
+  event_ring:["phone-ring-outline","green"], event_cry:["baby-face-outline","rose"],
+  event_motion:["motion-sensor","blue"], event_sound:["waveform"],
   event_battery:["battery-low","low"], event_critical:["battery-alert-variant-outline","high"],
-  event_connectivity:["access-point-network-off"], event_climate:["thermometer"]
+  event_connectivity:["access-point-network","blue"], event_climate:["thermometer","green"]
 };
 const symbols = {
   monitor:"cctv", notifications:"bell-outline", readiness:"clipboard-check-outline",
   monitor_status:"connection", monitor_climate:"thermometer", monitor_timers:"timer-outline",
   phones:"cellphone", phone:"account-cog-outline", appearance:"pencil-outline",
-  attachments:"image-outline", quiet:"weather-night", routing:"account-check-outline",
-  test_voice:"account-voice", test_notification:"bell-check-outline", voice:"volume-high",
+  quiet:"weather-night", routing:"account-check-outline",
+  test_voice:"account-voice", test_notification:"bell-check-outline", voice:"account-voice",
   events:"bell-ring-outline", android:"android", ios:"apple", edit_camera:"pencil",
   add_camera:"plus", remove_camera:"minus-circle-outline", save_cameras:"check",
-  camera_list:"link-variant", talk:"microphone-outline", journal:"history", mode:"account-group-outline"
+  camera_list:"link-variant", talk:"microphone-outline", journal:"history", mode:"account-group-outline",
+  init:"cog-outline", recipient:"cellphone", phone_settings:"account-cog-outline", monitor_setup:"cctv",
+  camera_pair:"link-variant", manual_path:"pencil-outline", confirm_critical:"bell-ring-outline",
+  confirm_event_critical:"bell-ring-outline", initial_events:"bell-ring-outline", by_event:"bell-outline"
 };
-const legacy = ["events", "android", "ios", "voice", "attachments"];
+const shades = {
+  monitor:"blue",talk:"green",readiness:"green",phones:"blue",recipient:"blue",journal:"slate",
+  monitor_climate:"green",monitor_status:"blue",monitor_timers:"low",remove_camera:"high",
+  test_voice:"green",test_notification:"blue",confirm_critical:"high",confirm_event_critical:"high"
+};
+const symbol = key => events[key] || [symbols[key] || "tune", shades[key]];
+const legacy = ["events", "android", "ios", "voice"];
 const node = (tag, cls, text) => {
   const element = document.createElement(tag);
   if (cls) element.className = cls;
   if (text != null) element.textContent = text;
   return element;
 };
+let outline;
 const icon = (name, cls) => {
+  if (outline) return outline(name,cls);
   const item = node("ha-icon", cls);
   item.setAttribute("icon", "mdi:" + name);
   item.setAttribute("aria-hidden", "true");
@@ -57,7 +69,7 @@ function link(target, name, description = "", active = false) {
   const text = node("span", "text");
   text.append(node("span", "title", name));
   if (description) text.append(node("span", "sub", description));
-  row.append(pic(...(events[target] || [symbols[target] || "tune"])), text, icon("chevron-right", "end"));
+  row.append(pic(...symbol(target)), text, icon("chevron-right", "end"));
   return row;
 }
 function disclosure(title, glyph, open = false) {
@@ -124,6 +136,7 @@ class Settings extends HTMLElement {
     this.$ = query => this.shadowRoot.querySelector(query);
     this.disconnect = () => this.close();
     this.ui = node("dialog", "main");
+    this.positions = new Map();
     this.ui.setAttribute("aria-label","Ramili");
     this.ui.oncancel = e => { e.preventDefault(); this.act("close"); };
     this.ui.onclose = this.disconnect;
@@ -146,6 +159,7 @@ class Settings extends HTMLElement {
     if (ha?.user?.is_admin !== true || ha.connection !== this.ha.connection ||
         this.ha.user.id !== ha.user.id || lang(ha) !== lang(this.ha)) return this.close();
     this.ha = ha;
+    this.dashboard?.update(ha);
     this.toggleAttribute("light", !(ha.themes?.darkMode ?? matchMedia("(prefers-color-scheme: dark)").matches));
     this.widgets?.forEach(item => { item.hass = ha; });
   }
@@ -155,18 +169,34 @@ class Settings extends HTMLElement {
     this.updateHass(ha);
     ha.connection.addEventListener("disconnected",this.disconnect);
     window.addEventListener("pagehide",this.disconnect);
-    const url = file => ROOT + file + "?v=0.10.0";
+    const url = file => ROOT + file + buildQuery;
+    // The standard forms still work if the optional overview assets fail to load.
+    try { outline = (await import("./matrix-icons.js" + buildQuery)).iconNode; } catch {}
+    if (this.closed) return;
     const style = node("link");
     style.rel = "stylesheet";
     style.href = url("settings.css");
     const styled = new Promise((ok,fail) => { style.onload=ok; style.onerror=fail; });
     const bar = node("header");
     bar.id = "bar";
-    const brand = node("div","row");
-    brand.append(icon("cctv"),document.createTextNode("Ramili"));
+    const brand = node("div","brand");
+    const logo = node("span","logo");
+    logo.append(icon("baby-face-outline"));
+    brand.append(logo,document.createTextNode("Ramili"));
+    const art = node("img","dream");
+    art.alt = "";
+    art.src = url("dream.svg");
+    this.nav = node("nav","nav");
+    this.fallbackHome = button("home",this.t("К разделам","Sections"),"cog-outline");
+    this.nav.append(button("back",this.t("Назад","Back"),"arrow-left"),this.fallbackHome);
+    this.nav.hidden = true;
     const exit = button("close","","close");
     exit.setAttribute("aria-label",this.t("Закрыть","Close"));
-    bar.append(brand,exit);
+    const summary = button("overview",this.t("Обзор","Overview"),"view-grid-outline");
+    summary.setAttribute("aria-label",this.t("Обзор","Overview"));
+    summary.title=summary.getAttribute("aria-label");
+    summary.id = "overview";
+    bar.append(brand,art,this.nav,summary,exit);
     this.shell=node("div","single");
     this.shell.id="shell";
     this.ui.append(bar,this.shell);
@@ -181,12 +211,105 @@ class Settings extends HTMLElement {
     this.info = info;
     this.flow = new Flow(ha,info.entry_id);
     this.ui.showModal();
-    await this.run(() => this.flow.start());
+    await this.overview();
+  }
+  async overview() {
+    if (this.busy || this.closed) return;
+    this.busy = this.shell.inert = true;
+    this.direct = null;
+    this.cameraPage = null;
+    try {
+      await this.flow.cancel();
+      const {Dashboard} = await import("/ramili_talk/matrix.js" + buildQuery);
+      if (this.closed) return;
+      this.dashboard ??= new Dashboard(this);
+      this.form = null;
+      this.widgets = [];
+      await this.dashboard.show();
+      this.shell.replaceChildren();
+      this.positions.clear();
+    } catch {
+      this.dashboard?.hide();
+      this.notice = this.t("Обзор недоступен. Открыт список разделов.","Overview unavailable. Showing the list of sections.");
+      this.busy = false;
+      await this.run(() => this.flow.start());
+    } finally {
+      this.busy = this.shell.inert = false;
+    }
+  }
+  async cameraSettings(key,slot) {
+    let step = await this.options();
+    if (step.type === "menu") step = await this.flow.choose("monitor");
+    if (step.type === "abort") return step;
+    // A single camera skips the picker. Check the revision even in that case
+    // so that a change in bindings cannot silently redirect a shortcut.
+    const snapshot = await this.ha.callWS({type:"ramili_talk/matrix"});
+    if (snapshot.revision !== this.dashboard.data.revision ||
+        !snapshot.cameras.some(cam=>cam.model===slot)) {
+      return {type:"abort",reason:"changed"};
+    }
+    if (step.step_id === "monitor") {
+      const choices = step.data_schema?.find(f=>f.name==="slot")?.selector?.select?.options;
+      if (!choices?.some(c=>(c.value ?? c)===slot)) return {type:"abort",reason:"changed"};
+      step = await this.flow.post({slot,navigation:"next"});
+    } else if (snapshot.cameras.length !== 1) return {type:"abort",reason:"changed"};
+    if (step.type === "abort") return step;
+    if (step.step_id === "monitor_setup") step = await this.flow.choose(key);
+    if (step.type === "abort") return step;
+    if (step.step_id !== key || step.type !== "form") throw Error("Unexpected camera form");
+    this.cameraPage = key;
+    return step;
+  }
+  async detail(key,slot) {
+    if (this.busy || this.closed) return;
+    // Keep the current page visible while the server resolves the next form.
+    this.dashboard.dismiss();
+    this.dashboard.host.inert = true;
+    // Remember which screen was opened from the overview. Substeps still
+    // navigate through their own flow, including test and pairing confirmations.
+    this.direct = key;
+    this.list = null;
+    await this.run(async () => {
+      if (key === "phone" && Number.isInteger(slot)) {
+        const step = await this.options("phone");
+        if (step.step_id !== "phone") return step;
+        const snapshot = await this.ha.callWS({type:"ramili_talk/matrix"});
+        if (snapshot.revision !== this.dashboard.data.revision) return {type:"abort",reason:"changed"};
+        // The picker only lists reachable phones. A column index is not a picker index.
+        const name = snapshot.phones[slot]?.label;
+        const choices = step.data_schema?.find(f=>f.name==="phone")?.selector?.select?.options || [];
+        const matches = choices.filter(c=>c.label?.replace(/ · [^\s]+$/u,"")===name);
+        if (!name || matches.length !== 1 || snapshot.phones.filter(p=>p.label===name).length !== 1) {
+          this.notice = this.t("Проверьте, какой телефон доступен в списке.","Check which phone is available in the list.");
+          return step;
+        }
+        this.direct = "phone_rules";
+        return this.flow.post({phone:matches[0].value,navigation:"next"});
+      }
+      if (slot && ["monitor_timers","monitor_status","monitor_climate"].includes(key)) {
+        return this.cameraSettings(key,slot);
+      }
+      if (["talk","journal","camera_list"].includes(key)) return this.go(key);
+      if (key === "routing" || key === "readiness") {
+        const initial = await this.options();
+        if (initial.type !== "menu") return initial;
+        const next = await this.flow.choose("readiness");
+        return key === "routing" && next.type === "menu" ? this.flow.choose(key) : next;
+      }
+      if (!Object.hasOwn(events,key)) return this.options(key);
+      const root = await this.options();
+      if (root.type !== "menu") return root;
+      this.notificationMenu = await this.flow.choose("notifications");
+      const list = await this.flow.choose("by_event");
+      if (!menu(list).includes(key)) return list;
+      return this.flow.choose(key);
+    });
   }
   disconnectedCallback() { this.close(); }
   close() {
     if (this.closed) return;
     this.closed = true;
+    this.dashboard?.hide();
     this.ha.connection.removeEventListener("disconnected",this.disconnect);
     window.removeEventListener("pagehide",this.disconnect);
     this.ask?.close();
@@ -204,6 +327,12 @@ class Settings extends HTMLElement {
     try {
       let next = await operation();
       if (!next || this.closed) return;
+      if (this.cameraPage && next.type === "menu" && next.step_id === "monitor_setup") {
+        this.notice = next.description_placeholders?.status || this.t("Сохранено","Saved");
+        this.busy = this.shell.inert = false;
+        this.ui.removeAttribute("aria-busy");
+        return await this.overview();
+      }
       if (next.step_id === "notifications" && menu(next).includes("by_event")) {
         this.notificationMenu = next;
         const status = next.description_placeholders?.status;
@@ -218,7 +347,10 @@ class Settings extends HTMLElement {
       if (next.type === "create_entry" || (next.type === "abort" &&
           ["reconfigure_successful","unchanged"].includes(next.reason))) {
         this.pendingCameras = false;
-        this.notice = this.t("Сохранено","Saved");
+        this.notice = next.reason==="unchanged" ? this.t("Без изменений","No changes") :
+          this.flow.config && this.dashboard?.data?.phones?.length ?
+          this.t("Камеры сохранены. Заново выберите получателей уведомлений.","Cameras saved. Select your notification recipients again.") :
+          this.t("Сохранено","Saved");
         next = await this.flow.start();
       }
       if (next.step_id === "by_event" || Object.hasOwn(events,next.step_id)) {
@@ -227,6 +359,15 @@ class Settings extends HTMLElement {
           const info = await this.ha.callWS({type:"ramili_talk/settings"});
           this.info = info.entry_id === this.flow.entryId ? info : null;
         } catch { this.info = null; }
+      }
+      if (!this.closed && this.direct && !this.draft && !this.pendingCameras &&
+          ["by_event","init"].includes(next.step_id) && !next.errors?.base) {
+        if (next.description_placeholders?.status) this.notice = next.description_placeholders.status;
+        this.busy = false;
+        this.shell.inert = false;
+        this.ui.removeAttribute("aria-busy");
+        await this.overview();
+        return;
       }
       if (!this.closed) this.render(next);
     } catch (error) {
@@ -254,7 +395,10 @@ class Settings extends HTMLElement {
       const {events:rows} = await this.ha.callWS({type:"ramili_talk/event_log",language:lang(this.ha)});
       return {type:"local",step_id:key,rows};
     }
-    if (key === "talk" || key === "mode") {
+    if (key === "mode") {
+      return {type:"local",step_id:key,snapshot:await this.ha.callWS({type:"ramili_talk/matrix"})};
+    }
+    if (key === "talk") {
       return {type:"local",step_id:key,mapping:await this.ha.callWS({type:"ramili_talk/panel"})};
     }
     if (this.page.type === "local") return this.options();
@@ -284,13 +428,15 @@ class Settings extends HTMLElement {
   }
   async act(action,key) {
     if (this.busy || this.closed || this.ask?.open) return;
+    if (action === "back" && this.direct && (this.direct === this.page?.step_id ||
+        ["no_target","no_phones","no_android","choose_phones","no_cameras"].includes(this.page?.step_id))) action = "overview";
     if (action === "go" && this.isEvent && key === this.page.step_id) return;
     if (action === "save") {
       try { await this.save(); } catch { this.formError(this.t("Проверьте значения полей.","Check the field values.")); }
       return;
     }
     if (action === "preview") return this.preview();
-    const leaving = action === "close" || action === "home" ||
+    const leaving = action === "overview" || action === "close" || action === "home" ||
       (action === "back" && this.page.step_id === "camera_list");
     const previousRecipient = action === "back" && (this.page.step_id === "initial_events" ||
       (this.page.step_id === "recipient" && this.phoneStep > 1));
@@ -305,6 +451,14 @@ class Settings extends HTMLElement {
     }
     if (action === "close") return this.close();
     if (!preservesDraft) this.draft = false;
+    if (action === "overview") {
+      this.pendingCameras = this.dirty = false;
+      return this.overview();
+    }
+    if (action === "home") {
+      this.direct = false;
+      this.cameraPage = null;
+    }
     if (previousRecipient && this.page.step_id === "recipient") this.phoneStep--;
     if (action === "home" || (action === "back" && this.page.step_id === "camera_list")) this.pendingCameras = false;
     return this.run(() => {
@@ -367,6 +521,14 @@ class Settings extends HTMLElement {
     });
   }
   render(page) {
+    const previous = this.$("#right .body");
+    if (previous && this.page?.type === "menu") this.remember(this.page.step_id,previous);
+    const sidebar = this.$("#left .body");
+    if (sidebar?.clientWidth) this.remember("by_event",sidebar);
+    if (this.dashboard && !this.dashboard.host.hidden) {
+      this.dashboard.hide();
+      this.dashboard.host.inert = false;
+    }
     this.page = page;
     this.widgets = [];
     this.dirty = false;
@@ -375,7 +537,7 @@ class Settings extends HTMLElement {
     this.isEvent = Object.hasOwn(events,key);
     const section = this.flow.config ? this.translations.config : this.translations.options;
     this.labels = section.step[key] || {};
-    const split = this.isEvent && !!this.list;
+    const split = this.isEvent && !!this.list && !this.direct;
     this.ui.classList.toggle("split",split);
     this.shell.classList.toggle("single",!split);
     this.shell.replaceChildren();
@@ -391,12 +553,8 @@ class Settings extends HTMLElement {
     const panel = node("section","panel");
     panel.id = "right";
     this.shell.append(panel);
-    if (key !== "init") {
-      const nav = node("nav","nav");
-      nav.append(button("back",this.t("Назад","Back"),"arrow-left"),
-        button("home",this.t("Все настройки","All settings"),"view-grid-outline"));
-      panel.append(nav);
-    }
+    this.nav.hidden = key === "init" || !key;
+    this.fallbackHome.hidden = !!this.direct;
     const body = node("div","body");
     panel.append(body);
     if (this.notice) {
@@ -429,10 +587,21 @@ class Settings extends HTMLElement {
       else throw Error("unknown flow response");
     }
     if (foot.childElementCount) panel.append(foot);
+    if (page.type === "menu") this.restore(key,body);
+    if (split) this.restore("by_event",this.$("#left .body"));
+  }
+  remember(key,body) {
+    this.positions.set(key,{top:body.scrollTop, open:[...body.querySelectorAll("details")].map(d=>d.open)});
+  }
+  restore(key,body) {
+    const saved=this.positions.get(key);
+    if (!saved) return;
+    body.querySelectorAll("details").forEach((d,i)=>{if(saved.open[i])d.open=true;});
+    body.scrollTop=saved.top;
   }
   heading(parent,title,id) {
     const row = node("div","hero");
-    if (events[id]) row.append(pic(...events[id]));
+    row.append(pic(...symbol(id)));
     row.append(node("h1","",title));
     parent.append(row);
   }
@@ -481,6 +650,9 @@ class Settings extends HTMLElement {
         this.t("Добавить камеру, изменить привязку или убрать из списка","Add, remap or remove a camera"))]);
       return;
     }
+    if (id === "camera_list" && this.pendingCameras) {
+      body.append(node("p","note",this.t("В списке есть несохранённые изменения.","The list has unsaved changes.")));
+    }
     const items = menu(this.page).filter(key => key !== "init" && !captions[key]?.startsWith("←"))
       .map(key => link(key,captions[key] || this.translations.options.step[key]?.title || key));
     this.group(body,items);
@@ -507,7 +679,7 @@ class Settings extends HTMLElement {
     const summary = list.description_placeholders || {};
     const labels = this.translations.options.step;
     const names = labels.notifications.menu_options;
-    this.heading(body,labels.notifications.title);
+    this.heading(body,labels.notifications.title,"notifications");
     if (summary.status && !this.isEvent) body.append(node("p","note",summary.status));
     const row = key => link(key,names[key]);
     const links = [row("phones"),row("phone")];
@@ -564,16 +736,110 @@ class Settings extends HTMLElement {
       foot.append(button("preview",this.t("Как выглядит","Preview"),"eye-outline"));
     } else {
       const card = node("div","card pad");
-      renderFields(card,this.schema,this.data,this.context);
+      // Before HA restarts, its old schema still requires the previous value on save.
+      const fields = page.step_id === "monitor_timers"
+        ? this.schema.filter(field => field.name !== "fade") : this.schema;
+      renderFields(card,fields,this.data,this.context);
       this.form.append(card);
     }
+    this.priorityHints();
     const test = this.action === "send";
     const next = this.action === "next" && !page.last_step;
     const name = this.flow.config && page.step_id === "edit_camera" ? this.t("Далее","Next") :
       this.flow.config && page.step_id === "remove_camera" ? this.t("Убрать из списка","Remove from list") :
-      this.flow.config ? this.t("К списку","Apply to list") :
+      this.flow.config ? this.t("Применить к списку","Apply to list") :
       this.translations.selector.navigation.options[next ? "next" : test ? "send" : "save"];
     foot.append(button("save",name,next ? "arrow-right" : test ? "send-outline" : "check","primary"));
+  }
+  priorityHints() {
+    // Both the individual and bulk event editors offer the same platform settings.
+    const step = this.page.step_id;
+    for (const select of this.form.querySelectorAll("select[data-key]")) {
+      const key = select.dataset.key;
+      const ios = key === "ios_level" || (step === "ios" && key.endsWith("_level"));
+      const android = key === "importance" || (step === "android" && key.endsWith("_level"));
+      if (!ios && !android) continue;
+      const ring = step === "event_ring" || key === "ring_level";
+      const text = ios ? this.t(
+        "Ramili не задаёт приоритет. Действуют настройки уведомлений и фокусирования iPhone.",
+        "Ramili leaves the priority unset. Your iPhone notification and Focus settings apply.")
+        : ring ? this.t("Для вызова Ramili запрашивает высокую важность. Учитываются настройки канала Android.",
+          "Ramili requests high importance for calls. Android channel settings apply.")
+        : this.t("Важность определяют настройки канала Android.","Android uses the channel’s importance.");
+      const hint = node("small","priority",text);
+      hint.id = "auto-"+key;
+      select.setAttribute("aria-describedby",hint.id);
+      select.closest(".form-item").append(hint);
+      const show = () => { hint.hidden = select.value !== "auto"; };
+      select.addEventListener("change",show);
+      show();
+    }
+  }
+  mediaPlatform(phone) {
+    // Older dashboards only report whether Companion can use Android speech.
+    if (!Object.hasOwn(phone,"platform")) return phone.android ? "android" : "ios";
+    if (phone.platform === "android") return "android";
+    return ["ios","ipados"].includes(phone.platform) ? "ios" : null;
+  }
+  cameraButton(platform) {
+    if (platform === "android") return "PiP";
+    if (platform === "ios") return this.t("Камера и рация","Camera & talk");
+    return this.t("PiP / Камера","PiP / Camera");
+  }
+  mediaItems(platform) {
+    return [
+      ["snapshots",this.t("Снимок","Snapshot"),"image-outline"],
+      ["button_camera",this.cameraButton(platform),"cctv"],
+      ["button_light",this.t("Ночник","Night light"),"weather-night"],
+      ["button_pause",this.t("Пауза 15 мин","Pause 15 min"),"pause-circle-outline"]
+    ];
+  }
+  mediaCameras() {
+    const field = this.schema.find(f=>f.name==="event_cameras");
+    return (field?.selector?.select?.options || []).map(o=>typeof o==="string" ? {value:o,label:o} : o);
+  }
+  mediaChoices(items) {
+    const card = node("section","card pad mediaChoices");
+    const title = node("h2");
+    title.append(icon("image-outline"),this.t("Снимки и кнопки","Snapshots and buttons"));
+    card.append(title);
+    const cameras = this.mediaCameras();
+    for (const {value,label} of cameras) {
+      const group = node("fieldset");
+      const legend = node("legend","title",label);
+      const skipped = node("small","",this.t("Камера не выбрана для события","Camera not selected for this event"));
+      skipped.dataset.excluded = value;
+      const grid = node("div","mediaGrid");
+      for (const [key,name] of items) {
+        const option = node("label","check");
+        const box = node("input");
+        box.type = "checkbox";
+        box.dataset.key = key;
+        box.value = value;
+        box.checked = this.data[key].includes(value);
+        box.onchange = () => {
+          const selected = new Set(this.data[key]);
+          if (box.checked) selected.add(value);
+          else selected.delete(value);
+          // Keep schema order so toggling twice restores the original draft.
+          this.data[key] = cameras.map(c=>c.value).filter(slot=>selected.has(slot));
+          this.change();
+        };
+        option.append(box,node("span","",name));
+        grid.append(option);
+      }
+      group.append(legend,skipped,grid);
+      card.append(group);
+    }
+    for (const [key,name] of items) {
+      const error = this.context.errors[key];
+      if (error) card.append(node("div","err",name+" · "+error));
+    }
+    card.append(node("small","hint",this.labels.data_description?.button_camera),
+      node("small","hint",this.t(
+        "Снимок может быть виден на экране блокировки. «Ночник» появится, когда он выключен. Пауза действует на этом телефоне для движения и звука со всех камер.",
+        "A snapshot may appear on the lock screen. Night light appears when the light is off. Pause mutes motion and sound alerts from all cameras on this phone.")));
+    return card;
   }
   eventForm() {
     // Split the single validated event form into visual groups. Do not lose
@@ -585,11 +851,20 @@ class Settings extends HTMLElement {
       renderFields(container,group,this.data,this.context);
     };
     const people = node("div","card pad");
-    fields(people,["enabled","phones"]);
+    this.form.classList.add("event-form");
+    fields(people,["enabled","phones","event_cameras"]);
     this.prediction = node("div","hint");
     people.append(this.prediction);
-    const card = node("div","card");
-    const android = disclosure("Android","cellphone",true);
+    this.form.append(people);
+    const phones = this.dashboard?.data?.phones || [];
+    const items = this.mediaItems(phones.length && phones.every(p => this.mediaPlatform(p)==="android")
+      ? "android" : undefined);
+    if (items.every(([key])=>Array.isArray(this.data[key]))) {
+      this.form.append(this.mediaChoices(items));
+      items.forEach(([key])=>shown.add(key));
+    }
+    const card = node("div","card platforms");
+    const android = disclosure("Android","cellphone",!this.direct);
     const body = android.lastElementChild;
     fields(body,["channel","importance"]);
     const voice = this.schema.find(f=>f.name==="voice");
@@ -615,22 +890,21 @@ class Settings extends HTMLElement {
     card.append(android);
     for (const [title,glyph,names] of [
       ["iPhone","apple",["ios_level","ios_sound"]],
-      [this.t("Снимки и кнопки","Snapshots and actions"),"image-outline",["snapshots","actions"]],
-      [this.t("Пауза и повторы","Quiet hours and repeats"),"weather-night",["repeat","night"]]
+      [this.t("Снимки и кнопки","Snapshots and buttons"),"image-outline",["snapshots","actions"]],
+      [this.t("Ночной режим и повторы","Quiet hours and repeats"),"weather-night",["repeat","night"]]
     ]) {
-      if (!this.schema.some(f=>names.includes(f.name))) continue;
+      if (!this.schema.some(f=>names.includes(f.name) && !shown.has(f.name))) continue;
       const section = disclosure(title,glyph,names.some(name=>this.context.errors[name]));
       fields(section.lastElementChild,names);
       card.append(section);
     }
     const remaining = this.schema.filter(f=>!shown.has(f.name));
     if (remaining.length) throw Error("unhandled event fields");
-    this.form.append(people,card,node("p","hint",this.t(
-      "Для обычного уведомления без озвучки выберите «Выкл.» и обычный канал Android. Его звук зависит от настроек телефона.",
-      "For a standard notification without speech, choose Off and a regular Android channel. Sound follows the phone’s settings.")));
+    this.form.append(card);
     this.change();
   }
   receivers() {
+    if (Array.isArray(this.data.event_cameras) && !this.data.event_cameras.length) return [];
     const eligible = this.info?.eligible;
     if (!eligible) return null;
     const phones = this.schema.find(f=>f.name==="phones")?.selector?.select?.options || [];
@@ -640,17 +914,23 @@ class Settings extends HTMLElement {
   change() {
     this.dirty = JSON.stringify(this.data) !== this.before;
     // These pages choose the next form. Selecting a record alone changes nothing.
-    if (["edit_camera","monitor","phone","attachments"].includes(this.page.step_id)) this.dirty = false;
+    if (["edit_camera","monitor","phone"].includes(this.page.step_id)) this.dirty = false;
     if (!this.isEvent) return;
+    for (const caption of this.form.querySelectorAll("[data-excluded]")) {
+      caption.hidden = this.data.event_cameras.includes(caption.dataset.excluded);
+    }
     const active = this.$("#left .active .sub");
     if (active) {
       const summary = this.list.description_placeholders["summary_"+this.page.step_id.slice(6)];
       active.textContent = this.dirty || this.draft ? this.t("Есть несохранённые изменения","Unsaved changes") : summary;
     }
     const phones = this.receivers();
-    this.prediction.textContent = !phones ? this.t("Режим доставки пока недоступен.","Delivery mode currently unavailable.") :
-      this.t("На панели","Dashboard") + " · " + this.modeLabel(this.info.mode) +
-      " · " + this.t("Выбрано с учётом режима","Selected by mode") + " · " + phones.length;
+    this.prediction.textContent = !this.data.enabled ? this.t("Уведомления об этом событии выключены.","Alerts for this event are off.") :
+      !this.data.phones?.length ? this.t("Выберите хотя бы один телефон.","Choose at least one phone.") :
+      this.data.event_cameras?.length===0 ? this.t("Камеры не выбраны. Уведомлений не будет.","No cameras selected. No alerts will be sent.") :
+      !phones ? this.t("Режим доставки пока недоступен.","Delivery mode currently unavailable.") :
+      this.t("По режиму «","With “") + this.modeLabel(this.info.mode) + this.t("» подходят ","”, eligible phones · ") +
+        phones.length + this.t(" из "," of ") + this.data.phones.length;
     if (!this.hint) return;
     for (const b of this.form.querySelectorAll("[data-voice]")) b.setAttribute("aria-pressed",String(this.data.voice===b.dataset.voice));
     this.hint.textContent = this.data.voice === "off"
@@ -675,10 +955,13 @@ class Settings extends HTMLElement {
       event_connectivity:[this.t("Связь","Connection"),this.t("Камера недоступна","Camera unavailable")],
       event_climate:[this.t("Микроклимат","Climate"),this.t("Температура выше порога","Temperature above the limit")]
     }[this.page.step_id];
-    const camera = ["event_battery","event_critical"].includes(this.page.step_id) ? "VRC400" : "RV100";
+    const cameras = this.mediaCameras().filter(c=>this.data.event_cameras?.includes(c.value));
+    const camera = Array.isArray(this.data.event_cameras)
+      ? (cameras.length===1 ? cameras[0].label : "")
+      : ["event_battery","event_critical"].includes(this.page.step_id) ? "VRC400" : "";
     const card = node("div","card line");
     const text = node("div","text");
-    text.append(node("small","","Home Assistant · Ramili"),node("span","title",title+" · "+camera),
+    text.append(node("small","","Home Assistant · Ramili"),node("span","title",camera ? title+" · "+camera : title),
       node("span","sub",message));
     card.append(pic(...events[this.page.step_id]),text);
     const voice = this.form.querySelector('[data-voice][aria-pressed="true"]')?.textContent;
@@ -687,12 +970,43 @@ class Settings extends HTMLElement {
     const automatic = this.t("Автоматически","Automatic");
     const option = key => this.form.querySelector('[data-key="'+key+'"] option:checked')?.textContent;
     const level = option("importance");
-    content.append(card,node("p","report",active+" · "+group),
+    content.append(card);
+    // Resolve a platform only for known recipients, not by their column order.
+    const targets = this.dashboard?.data?.phones?.filter(p=>people?.includes(p.label)) || [];
+    const platforms = new Set(targets.map(p=>this.mediaPlatform(p)).filter(Boolean));
+    const known = targets.length > 0 && targets.length === people?.length;
+    const platform = known && platforms.size === 1 ? [...platforms][0] : undefined;
+    if (known && !platforms.size && cameras.length) {
+      content.append(node("small","hint",this.t("Предпросмотр снимков и кнопок недоступен.",
+        "Snapshot and button preview unavailable.")));
+    } else for (const {value,label} of cameras) {
+      const row = node("div","mediaPreview");
+      row.dataset.camera = value;
+      if (cameras.length>1) row.append(node("span","title",label));
+      let hasButtons = false;
+      for (const [key,name,glyph] of this.mediaItems(platform)) {
+        const selected = this.data[key] ?? this.data.actions;
+        if (!selected?.includes(value)) continue;
+        if (key!=="snapshots") hasButtons = true;
+        const tag = node("span","mediaTag");
+        tag.dataset.key = key;
+        tag.append(icon(glyph),name);
+        row.append(tag);
+      }
+      if (!hasButtons) row.append(node("small","",this.t("Без кнопок","No buttons")));
+      content.append(row);
+    }
+    if (Array.isArray(this.data.event_cameras) && !cameras.length) {
+      content.append(node("small","hint",this.t("Нет выбранных камер","No cameras selected")));
+    }
+    content.append(node("p","report",active+" · "+group),
       node("p","note",["Android · "+(this.data.channel || automatic),level,voice && (this.t("Голос","Speech")+" · "+voice)].filter(Boolean).join("\n")),
       node("p","note",["iPhone",option("ios_level"),this.data.ios_sound].filter(Boolean).join(" · ")),
       node("small","",this.t("Пример без отправки. Отдельно проверьте паузы и доставку в «Кому придёт сейчас?».",
         "Preview only. Check pauses and routing separately under “Who would be notified now?”.")));
     this.prompt(this.t("Пример уведомления","Notification preview"),content);
+    // The default focus on Close can scroll past the example on short screens.
+    this.ask.scrollTop = 0;
   }
   local(body,foot) {
     const {step_id:id,mapping,rows} = this.page;
@@ -700,11 +1014,13 @@ class Settings extends HTMLElement {
       this.heading(body,this.t("Журнал событий","Event log"),id);
       body.append(node("p","intro",this.t("События с момента запуска HA. Доставку проверяйте на телефоне.",
         "Events since HA started. Check delivery on your phone.")));
-      if (!rows.length) body.append(node("p","sub",this.t("Событий пока нет","No events yet")));
+      const log = node("div","card journal");
+      body.append(log);
+      if (!rows.length) log.append(node("p","sub",this.t("Событий пока нет","No events yet")));
       for (const row of rows) {
         const item = node("div","log");
         item.append(node("small","",row.time + " · " + (row.name || row.model)),node("span","",row.label));
-        body.append(item);
+        log.append(item);
       }
       foot.append(link("journal",this.t("Обновить","Refresh")));
       return;
@@ -713,17 +1029,15 @@ class Settings extends HTMLElement {
       this.heading(body,this.t("Уведомления и вызов","Alerts and calls"),id);
       body.append(node("p","intro",this.t("Общий режим для всех камер. В каждом событии можно сузить список телефонов.",
         "Shared by all cameras. Each event can restrict the selected phones further.")));
-      const state = this.ha.states[mapping.notifications];
-      const options = state?.attributes?.options;
-      if (!state || !Array.isArray(options) || !options.includes(state.state)) {
+      const {entity,mode,options} = this.page.snapshot;
+      if (!entity || !Array.isArray(options) || !options.includes(mode)) {
         body.append(node("p","err",this.t("Режим недоступен. Проверьте список телефонов.","Mode unavailable. Check your phones.")));
         return;
       }
-      this.mode = {entity:state.entity_id, current:state.state, revision:state.attributes.settings_revision};
       this.form = node("form","card pad");
       this.form.onsubmit = e => e.preventDefault();
       this.error = node("p","err");
-      this.data = {mode:state.state};
+      this.data = {mode};
       this.before = JSON.stringify(this.data);
       const values = options.map(value => ({value, label:this.modeLabel(value)}));
       renderFields(this.form,[{name:"mode",required:true,label:this.t("Доставка","Delivery"),selector:{select:{options:values}}}],
@@ -734,36 +1048,46 @@ class Settings extends HTMLElement {
     }
     this.heading(body,this.t("Рация","Talkback"),id);
     body.append(node("p","intro",this.t(
-      "Минимальная громкость действует со следующего разговора. Изменения сохраняются сразу. Для привязки Smart Life или проверки звука разверните карточку нужной камеры.",
-      "Minimum volume applies to the next talk session. Changes save immediately. Expand a camera to link Smart Life or check audio.")));
+      "Значение 0 оставляет громкость как есть. Если она ниже минимума, HA попробует поднять её на время разговора и вернуть обратно. Изменения сохраняются сразу. Для привязки Smart Life раскройте камеру.",
+      "Zero keeps the current volume. If the speaker is quieter than the minimum, HA tries to raise it during talkback and restore it afterwards. Changes save immediately. Expand a camera to link Smart Life.")));
+    const talks = node("div","talks");
+    body.append(talks);
     for (const [model,row] of Object.entries(mapping)) {
       if (!/^(RV100|VRC400)(_[1-9]\d*)?$/.test(model) || !row.camera) continue;
       const title = row.name && row.name !== model ? row.name + " · " + model : model;
       const camera = {model,camera:row.camera};
-      body.append(node("h2","",title));
+      const group = node("section","talk-group");
+      group.append(node("h2","",title));
+      talks.append(group);
       for (const tag of ["ramili-talk-volume","ramili-talk"]) {
         const widget = node(tag);
         widget.setConfig(camera);
         widget.hass = this.ha;
         this.widgets.push(widget);
-        body.append(widget);
+        group.append(widget);
       }
     }
     if (!this.widgets.length) body.append(node("p","err",this.t("Нет доступных камер","No cameras available")));
   }
+  async setRecipients(snapshot, value) {
+    const {entity,options,revision} = snapshot;
+    if (!entity || !Number.isInteger(value) || !options[value]) throw Error("changed");
+    const result = await this.ha.callWS({
+      type:"ramili_talk/matrix_set",kind:"recipients",revision,index:0,value
+    });
+    if (result.entity !== entity || result.mode !== options[value]) throw Error("changed");
+    return result;
+  }
   async saveMode() {
-    const {entity,current,revision} = this.mode;
+    const {snapshot} = this.page;
     await this.run(async () => {
-      const row = this.ha.states[entity];
-      if (!row || row.state !== current || row.attributes.settings_revision !== revision ||
-          !row.attributes.options.includes(this.data.mode) ||
-          (await this.ha.callWS({type:"ramili_talk/panel"})).notifications !== entity) {
-        throw Error("changed");
+      try {
+        await this.setRecipients(snapshot,snapshot.options.indexOf(this.data.mode));
+        this.notice = this.t("Режим сохранён","Delivery mode saved");
+      } catch {
+        this.notice = this.t("Сохранение не подтверждено. Проверьте режим.","Save not confirmed. Check the delivery mode.");
+        return this.go("mode");
       }
-      if (this.data.mode !== current) {
-        await this.ha.callService("select","select_option",{entity_id:entity,option:this.data.mode});
-      }
-      this.notice = this.t("Режим сохранён","Delivery mode saved");
       return this.options("by_event");
     });
   }

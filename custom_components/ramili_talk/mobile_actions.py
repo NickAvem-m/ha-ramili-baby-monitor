@@ -6,7 +6,10 @@ import logging
 from time import monotonic, time
 from uuid import uuid4
 
-from .recipients import MEDIA_KINDS, _destination, _mobile_route, attachment_enabled, phone_settings, russian
+from .recipients import (
+    MEDIA_KINDS, _destination, _mobile_route, alert_enabled, attachment_enabled,
+    event_camera_enabled, notification_buttons, phone_settings, russian,
+)
 from .settings import DOMAIN
 from .transport import LanError
 
@@ -26,7 +29,7 @@ def record(hass, entry, slot, kind):
 
 def _settings(entry, slot):
     prefs = entry.options.get("monitor", {}).get(slot, {})
-    if prefs.get("binding") != entry.data["cameras"].get(slot):
+    if slot not in entry.data["cameras"] or prefs.get("binding") != entry.data["cameras"][slot]:
         return {}
     return prefs.get("status", {})
 
@@ -61,6 +64,13 @@ class MobileActions:
         state = self.hass.states.get(entity_id)
         return bool(state and state.state == "off" and not state.attributes.get("restored"))
 
+    def _event_enabled(self, phone, slot, binding, kind):
+        prefs = self.entry.options
+        return (self.entry.data["cameras"].get(slot) == binding
+                and alert_enabled(prefs, kind)
+                and kind not in phone_settings(prefs, phone).get("muted", ())
+                and event_camera_enabled(prefs, kind, slot, binding))
+
     async def _entities(self, slot, owner):
         from homeassistant.auth.permissions.const import POLICY_READ, POLICY_CONTROL
         from .roles import dashboard_entities
@@ -82,28 +92,32 @@ class MobileActions:
             return {}
         return roles
 
-    async def enrich(self, phone, slot, kind, data):
-        """Add a relative authenticated image URL. Never take a snapshot on send."""
+    async def enrich(self, phone, slot, kind, data) -> None:
+        """Add authorised attachments and actions without changing the event text."""
         if kind not in MEDIA_KINDS:
             return
         prefs = _settings(self.entry, slot)
-        actions = attachment_enabled(prefs, kind, "actions")
+        selected = notification_buttons(prefs, kind)
         snapshots = attachment_enabled(prefs, kind, "snapshots")
-        if not (actions or snapshots):
+        if not (selected or snapshots):
             return
+        binding = dict(self.entry.data["cameras"][slot])
         app = self.hass.config_entries.async_get_entry(phone["entry"])
         owner = app.data.get("user_id") if app else None
         if not owner:
             return
         roles = await self._entities(slot, owner)
-        if not roles or not self._active(phone, owner) or prefs != _settings(self.entry, slot):
+        current = _settings(self.entry, slot)
+        if (not roles or not self._active(phone, owner) or not self._event_enabled(phone, slot, binding, kind)
+                or selected != notification_buttons(current, kind)
+                or snapshots != attachment_enabled(current, kind, "snapshots")):
             return
         cam = roles["camera"]
         state = self.hass.states.get(cam)
         if (snapshots and state and state.state not in ("off", "unknown", "unavailable")
                 and not state.attributes.get("restored")):
             data["image"] = f"/api/camera_proxy/{cam}"
-        if not actions:
+        if not selected:
             return
         now = monotonic()
         while self.handles:
@@ -114,27 +128,46 @@ class MobileActions:
         ru = russian(self.hass.config.language)
         def action(name, title):
             token = "RAMILI_" + uuid4().hex
-            self.handles[token] = (now + 600, phone, owner, slot, name, cam, roles.get("nightlight"), kind)
+            self.handles[token] = (now + 600, phone, owner, slot, name, cam, roles.get("nightlight"), kind, binding)
             return {"action": token, "title": title, "authenticationRequired": True}
 
-        actions = [{"action": "URI", "uri": data.get("clickAction") or data["url"],
-                    "title": "Камера и рация" if ru else "Camera & talk"}]
+        # Keep Android labels short for One UI.
+        android = "clickAction" in data
+        if android:
+            labels = (("PiP", "Ночник", "Пауза 15 мин") if ru else
+                      ("PiP", "Night light", "Pause 15 min"))
+        else:
+            labels = (("Камера и рация", "Включить ночник", "Движение и звук · пауза 15 мин") if ru else
+                      ("Camera & talk", "Night light on", "Mute motion & sound 15 min"))
+        actions = []
+        if "camera" in selected:
+            # The body still opens the ordinary viewer. Only Android's explicit
+            # PiP action opts in, using the same validated path and camera slot.
+            uri = data["clickAction"] + "&ramili-pip=1" if android else data["url"]
+            actions.append({"action": "URI", "uri": uri, "title": labels[0]})
         light = roles.get("nightlight")
-        if light and self._confirmed_off(light):
-            actions.append(action("light", "Включить ночник" if ru else "Night light on"))
-        actions.append(action("pause", "Движение и звук · пауза 15 мин" if ru else "Mute motion & sound 15 min"))
-        data["actions"] = actions
+        if "light" in selected and light and self._confirmed_off(light):
+            actions.append(action("light", labels[1]))
+        if "pause" in selected:
+            actions.append(action("pause", labels[2]))
+        if actions:
+            data["actions"] = actions
 
     async def _receive(self, event):
         token = event.data.get("action")
         if not isinstance(token, str) or token not in self.handles:
             return
-        expires, phone, owner, slot, command, camera, light, kind = self.handles[token]
+        expires, phone, owner, slot, command, camera, light, kind, binding = self.handles[token]
         if event.context.user_id != owner:
             return
         self.handles.pop(token, None)
-        if (monotonic() >= expires or not self._active(phone, owner)
-                or not attachment_enabled(_settings(self.entry, slot), kind, "actions")):
+
+        def allowed():
+            return (monotonic() < expires and self._active(phone, owner)
+                    and self._event_enabled(phone, slot, binding, kind)
+                    and command in notification_buttons(_settings(self.entry, slot), kind))
+
+        if not allowed():
             return
         if command == "pause":
             # Use the same rule as the options screen. Do not reload or interrupt talkback.
@@ -150,9 +183,7 @@ class MobileActions:
             return
         roles = await self._entities(slot, owner)
         if (roles.get("camera") != camera or roles.get("nightlight") != light
-                or self.manager.is_talking(slot) or not self._active(phone, owner)
-                or not attachment_enabled(_settings(self.entry, slot), kind, "actions")
-                or not self._confirmed_off(light)):
+                or self.manager.is_talking(slot) or not allowed() or not self._confirmed_off(light)):
             return
         try:
             async with asyncio.timeout(10):

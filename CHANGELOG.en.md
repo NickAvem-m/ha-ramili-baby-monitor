@@ -2,6 +2,15 @@
 
 [Русский](CHANGELOG.md) · [Installation](docs/en/install.md) · [GitHub releases](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases)
 
+## [0.11.0](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.11.0) · Camera settings and phone alerts
+
+- **Ramili settings** now shows events and phones in one table. Tap an icon under a phone name to enable alerts, choose Android speech or turn off that event for the phone.
+- An orange dot marks an alert that would be skipped right now. **Who gets it?** explains why without sending a message. The overview now reflects home-only delivery and configured speech settings.
+- Open an event to choose a snapshot and buttons for each camera. Calls, crying, motion and sound can each have a different set. Alerts no longer include a long explanation of the pause button.
+- Timers and monitoring checks are available directly under each camera. Navigation and dark mode have been updated.
+
+**Android PiP is experimental.** The PiP button in a notification opens the camera and requests fullscreen while the video loads. Tap **Open PiP** if prompted. Tapping the notification itself opens the regular player. The iPhone action remains **Camera**.
+
 ## [0.10.0](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.10.0) · Dashboard settings
 
 Admins can add or replace a camera, set up talkback, timers, monitoring and alerts, open the event log and test delivery from the Settings card. Each section has Back and All settings buttons.

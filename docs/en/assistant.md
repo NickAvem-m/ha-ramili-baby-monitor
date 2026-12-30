@@ -19,7 +19,7 @@ Limit access to reading the required entities. HA data may reach the assistant p
 | [Video](start.md) | Each device has its own ONVIF `camera` entity with H.264 |
 | [Tuya Local](profiles.md) | Matching address, explicit protocol 3.5 and profile `ramili_rv100` or `ramili_vrc400` |
 | [Camera and speaker](install.md#match-video-and-speaker) | The video and speaker volume number belong to the same camera. VRC400 has a separate battery threshold |
-| [Dashboard](dashboard.md) | `custom:ramili-panel` with `monitor` or `settings`. Camera names match [Notification appearance](recipients.md#notification-appearance) |
+| [Dashboard](dashboard.md) | `custom:ramili-panel` with `monitor` or `settings`. Camera names match [Cameras → Names and view](recipients.md#notification-appearance) |
 | [Phones](recipients.md) | Each phone has an enabled Mobile App `notify` entity and a linked person for home-only mode |
 | [Notifications](alerts-settings.md) | The recipient preview matches expectations. [No duplicate automations](recipients.md#avoid-duplicates) |
 | [Cameras and timers](monitoring.md) | Check sensors, limits and durations. Frame checks and snapshots can request pictures with the dashboard closed |

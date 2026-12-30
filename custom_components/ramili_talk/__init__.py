@@ -34,6 +34,7 @@ class RamiliCoordinator:
         self.talk_volumes = dict(talk_volumes or {})
         # A stale card must not edit a new binding even if HA reused the entity ID.
         self.volume_revisions = {slot: secrets.token_hex(8) for slot in self.cameras}
+        self.matrix_key = secrets.token_bytes(16)
         self.hass = hass
         self.store = Store(hass, 1, DOMAIN, private=True)
         self.profiles = {}
@@ -484,11 +485,15 @@ class RamiliCoordinator:
         if not self.available:
             raise LanError("unavailable")
         action = msg["type"].split("/")[1]
-        if action in ("talk_volume", "event_log", "settings"):
+        if action in ("talk_volume", "event_log", "settings", "matrix", "matrix_set"):
             if not conn.user.is_admin:
                 raise LanError("admin_required")
             if (entry := self._current_entry()) is None:
                 raise LanError("unavailable")
+            if action in ("matrix", "matrix_set"):
+                from .matrix import handle_matrix
+
+                return handle_matrix(self, entry, conn, msg)
             if action == "settings":
                 # A summary for the admin editor. Reuse the delivery filter without
                 # returning device registrations, account data or camera credentials.
@@ -662,10 +667,12 @@ async def dispatch(hass, conn, msg):
             "ptz": "Pan and tilt unavailable", "lullaby_timer": "Timer unavailable",
             "talk_volume": "Volume control unavailable", "event_log": "Event log unavailable",
             "settings": "Settings unavailable",
+            "matrix": "Settings unavailable", "matrix_set": "Settings not saved",
         } if en else {
             "ptz": "Поворот недоступен", "lullaby_timer": "Таймер недоступен",
             "talk_volume": "Настройка громкости недоступна", "event_log": "Журнал недоступен",
             "settings": "Настройки недоступны",
+            "matrix": "Настройки недоступны", "matrix_set": "Настройки не сохранены",
         }).get(msg["type"].split("/")[-1], "Talkback unavailable" if en else "Рация недоступна")
         conn.send_error(msg["id"], str(exc), message + " · " + str(exc))
     except PairingError as exc:
@@ -702,6 +709,15 @@ async def async_setup(hass, config):
     register(hass, "panel", {})
     locale = {vol.Optional("language"): vol.In(("en", "ru"))}
     register(hass, "settings", {})
+    register(hass, "matrix", {})
+    register(hass, "matrix_set", {
+        vol.Required("revision"): vol.All(str, vol.Length(min=32, max=32)),
+        vol.Required("index"): vol.All(int, vol.Range(min=0)),
+        vol.Required("kind"): vol.All(str, vol.Length(min=1, max=20)),
+        # Recipient choices include one option for every registered phone.
+        # Validate the index against the active select under the revision check.
+        vol.Required("value"): vol.All(int, vol.Range(min=0)),
+    })
     register(hass, "event_log", locale)
     register(hass, "talk_volume", {
         **model, vol.Required("camera"): cv.entity_id,

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 110">
+<defs>
+  <radialGradient id="vrcFloor"><stop stop-color="#5c538e" stop-opacity=".36"/><stop offset=".69" stop-color="#7666a4" stop-opacity=".17"/><stop offset="1" stop-color="#7666a4" stop-opacity="0"/></radialGradient>
+  <linearGradient id="vrcSide"><stop stop-color="#f3f3ff"/><stop offset=".62" stop-color="#d1d7ed"/><stop offset=".87" stop-color="#b0badd"/><stop offset="1" stop-color="#9eaacc"/></linearGradient>
+  <radialGradient id="vrcFront" cx=".35" cy=".22" r=".9"><stop stop-color="#fff"/><stop offset=".51" stop-color="#f9faff"/><stop offset=".85" stop-color="#dce2f5"/><stop offset="1" stop-color="#b7bfe0"/></radialGradient>
+  <linearGradient id="vrcFoot"><stop stop-color="#a2aace"/><stop offset=".16" stop-color="#e3e6f7"/><stop offset=".34" stop-color="#f5f8ff"/><stop offset=".7" stop-color="#c4cce8"/><stop offset="1" stop-color="#9da9d4"/></linearGradient>
+  <linearGradient id="vrcRing" x1=".3" y1="0" x2=".55" y2="1"><stop stop-color="#acb7d6"/><stop offset=".58" stop-color="#e2e7fc"/><stop offset="1" stop-color="#fff"/></linearGradient>
+  <radialGradient id="vrcGlass" cx=".37" cy=".08" r="1"><stop stop-color="#4c5571"/><stop offset=".54" stop-color="#272942"/><stop offset=".92" stop-color="#10162a"/><stop offset="1" stop-color="#505479"/></radialGradient>
+  <radialGradient id="vrcLens" cx=".55" cy=".74" r=".69"><stop stop-color="#7773bb"/><stop offset=".4" stop-color="#1c1d47"/><stop offset=".75" stop-color="#0e1128"/><stop offset="1" stop-color="#36375b"/></radialGradient>
+  <linearGradient id="vrcLight" x2=".48" y2=".85"><stop stop-color="#f7faff" stop-opacity=".54"/><stop offset="1" stop-color="#d1ddff" stop-opacity="0"/></linearGradient>
+</defs>
+<ellipse cx="50" cy="99" rx="48" ry="10.6" fill="url(#vrcFloor)"/>
+<path d="M19 94c0 11 62 11 62 0Z" fill="#8795bd"/>
+<path d="M20 87C18 88 17 92 17 94C17 103 83 103 83 94C83 92 82 88 80 87Z" fill="url(#vrcFoot)" stroke="#a1acd0" stroke-width=".7"/>
+<ellipse cx="50" cy="87.6" rx="30.7" ry="7.6" fill="url(#vrcFront)" stroke="#c1c9e2" stroke-width=".7"/>
+<ellipse cx="53" cy="87" rx="19" ry="5.1" fill="#9ea8cd" opacity=".55"/>
+<rect x="36" y="73" width="30" height="17" rx="5" fill="url(#vrcFoot)" stroke="#a6afd5" stroke-width=".7"/>
+<path d="M38 3.5h22C77 3.5 86 14 86 28v29c0 18-9 25-24 26L40 85Z" fill="url(#vrcSide)" stroke="#aeb9db" stroke-width=".92"/>
+<path d="M61 5c13 2 19 11 19 25v27c0 11-5 22-13 25" fill="none" stroke="#949ec6" stroke-width=".8"/>
+<path d="M61 5c14 2 20 11 20 25v27c0 11-4 20-13 25" fill="none" stroke="#eff1ff" stroke-width=".7" opacity=".7"/>
+<path d="M14 28Q14 5 36 4l11-.5C65 3 77 10 77 31v27c0 17-9 27-26 27H39C22 85 14 74 14 59Z" fill="url(#vrcFront)" stroke="#bec8e4" stroke-width="1"/>
+<path d="M18 27Q19 8 38 7l10-.5" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="3.4"/>
+<g transform="translate(44.1 34) scale(.934 1)">
+ <circle r="26" fill="url(#vrcRing)"/>
+ <circle r="23.8" fill="url(#vrcGlass)" stroke="#151731"/>
+ <circle r="16" fill="#0e1128" stroke="#697195"/>
+ <circle r="13" fill="url(#vrcLens)" stroke="#5e668c" stroke-width=".7"/>
+ <circle r="7.6" fill="#070c20" stroke="#323c7b"/>
+ <path d="M-20 3C-23-10-11-23 5-21Q3-7-20 3" fill="url(#vrcLight)"/>
+ <ellipse cx="-5" cy="-5.7" rx="4.2" ry="3" transform="rotate(-32 -5 -5.7)" fill="#e7f5ff" opacity=".95"/>
+ <circle cx="3.8" cy="4" r="1.6" fill="#9bb4ff"/>
+ <path d="M-8 7Q-1 14 8 8" stroke="#8885f4" stroke-width="1.45" stroke-linecap="round" fill="none"/>
+</g>
+<circle cx="44.1" cy="65.2" r="4.3" fill="#63e5c6" opacity=".22"/>
+<circle cx="44.1" cy="65.2" r="2.4" fill="#35dbad" stroke="#20ad98" stroke-width=".6"/>
+<circle cx="43.5" cy="64.6" r=".98" fill="#aaffdf"/>
+<path d="M36 74.3H52.4" stroke="#858fab" stroke-width="2.2" stroke-linecap="round" stroke-dasharray=".1 4"/>
+</svg>

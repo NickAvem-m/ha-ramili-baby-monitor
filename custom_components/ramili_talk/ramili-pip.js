@@ -24,6 +24,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
   let managed = url.pathname.endsWith(resource);
   const cameras = new Set(url.searchParams.getAll("camera")
     .filter(id => /^camera[.][a-z0-9_]+$/.test(id)));
+  const pipRequest = Symbol.for("ramili.android.pip.request");
   const installed = Symbol.for("ramili.android.pip.installed");
   if (!managed && !cameras.size) return;
   if (window[installed]) {
@@ -40,6 +41,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
     offline: ["Disconnected", "Нет связи"],
     talk: ["End the talk session first", "Сначала завершите разговор по рации"],
     home: ["Swipe up to go Home and open PiP", "Для мини-окна сделайте жест «Домой»"],
+    retry: ["Open PiP", "Открыть PiP"],
     fullscreen: ["Could not enter fullscreen", "Не удалось открыть полный экран"],
     unavailable: ["Mini window unavailable", "Мини-окно недоступно"],
     exit: ["Exit fullscreen first", "Сначала выйдите из полного экрана"],
@@ -336,6 +338,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
         const matches = Object.keys(rows || {}).filter(model =>
           /^(RV100|VRC400)(?:_(?:[2-9]|[1-9][0-9]+))?$/.test(model) && rows[model]?.camera === request.id);
         request.allowed = matches.length === 1;
+        request.slot = request.allowed ? matches[0] : null;
+        request.privacy = rows?.[request.slot]?.privacy;
         sync();
       }).catch(() => {}); // Failure leaves HA's native controls untouched.
     }
@@ -352,12 +356,13 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
     }
     let frame, button, note, style, controller, timer, entering, current;
     let homeTimer, fallback, deadline = 0;
-    let lang, noteKey;
+    let lang, noteKey, retry, automatic, notificationLaunch;
     // The player can stay mounted when the HA profile language changes.
     function localize() {
       if (!button || lang === language(hass())) return;
       lang = language(hass());
       button.label = button.title = text("pip", lang);
+      retry.textContent = text("retry", lang);
       note.textContent = text(noteKey, lang);
     }
     // Companion routes a fixed intent: link on this phone to Android's Home screen.
@@ -365,10 +370,18 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
     function cancelHome() {
       clearTimeout(homeTimer);
       clearTimeout(fallback);
+      notificationLaunch = undefined;
       deadline = 0;
     }
     const full = () => !!frame && root.fullscreenElement === frame;
+    function releaseRequest() {
+      const request = automatic;
+      automatic = undefined;
+      request?.cancel();
+    }
     function clear() {
+      releaseRequest();
+      if (retry) retry.hidden = true;
       cancelHome();
       clearTimeout(timer);
       clearTimeout(entering);
@@ -381,6 +394,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
       clear();
       controller?.abort();
       button?.remove();
+      retry?.remove();
+      retry = undefined;
       note?.remove();
       style?.remove();
       frame?.removeAttribute("data-ramili-touch");
@@ -398,26 +413,118 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
         info.shadowRoot?.querySelector("ramili-ptz-dock")?.shadowRoot?.querySelector("ramili-talk");
       return mic?.call || mic?.pairing || mic?.shadowRoot?.querySelector("#talk.stop");
     }
-    function prepare(alreadyFull = false) {
-      if (!valid() || !full() || Date.now() > deadline) return clear();
-      if (talking()) return tell("talk", 3500);
-      frame.removeAttribute("data-ramili-touch");
-      frame.setAttribute("data-ramili-ready", "");
-      // Wait for the native fullscreen view to attach and register for PiP.
-      // Never send Home after closing, losing the stream, or resuming a stale page.
-      function goHome() {
-        if (!valid() || player.stateObj.entity_id !== current || !full() ||
-            !frame.hasAttribute("data-ramili-ready") || Date.now() > deadline ||
-            document.hidden || player._status?.unavailable || player._status?.disconnected) {
-          clear();
+    function cameraAvailable() {
+      if (!managed || !valid() || document.hidden || !frame?.isConnected || camera() !== current) return false;
+      const states = hass().states;
+      const privacy = states[scope.privacy], video = states[current];
+      return privacy?.state === "off" && !privacy.attributes?.restored &&
+        video && !["unknown","unavailable","off"].includes(video.state) && !video.attributes?.restored &&
+        !player._status?.inApp && !player._status?.unavailable && !player._status?.disconnected;
+    }
+    function safeToLaunch(request) {
+      return cameraAvailable() && window[pipRequest] === request && !request.signal.aborted &&
+        request.expires > Date.now() && request.path === new URL(location.href).pathname &&
+        request.slot === scope.slot && request.connection === scope.connection &&
+        request.user === scope.user && request.id === current;
+    }
+    function streamReady() {
+      // A poster or an open dialog does not establish a playing camera stream.
+      const video = player._video;
+      return player._status?.connecting === false && player._status.playing !== false &&
+        (!video || (!video.paused && video.readyState >= 2));
+    }
+    function fromNotification() {
+      const request = window[pipRequest];
+      if (!managed || !request || request.id !== current || request.claimed) return;
+      if (!safeToLaunch(request) || document.fullscreenElement || entering || deadline) return request.cancel();
+      request.claimed = true;
+      automatic = request;
+      request.signal.addEventListener("abort", () => {
+        if (automatic === request) clear();
+      }, {once:true});
+      // Use any remaining user activation as soon as HA has a fullscreen
+      // control. Only the subsequent Home action needs a playing stream.
+      async function attempt() {
+        if (!safeToLaunch(request) || document.fullscreenElement) return request.cancel();
+        if (!button?.isConnected) {
+          setTimeout(attempt, 120);
           return;
+        }
+        let status;
+        try { status = await hass().callWS({type:"ramili_talk/status",model:request.slot}); }
+        catch { return request.cancel(); }
+        if (!safeToLaunch(request) || document.fullscreenElement) return request.cancel();
+        if (!button?.isConnected) {
+          setTimeout(attempt, 120);
+          return;
+        }
+        if (status?.busy !== false || talking()) {
+          request.cancel();
+          if (frame && status?.busy) tell("talk", 3500);
+          return;
+        }
+        enter(true);
+      }
+      void attempt();
+    }
+    function denied() {
+      if (!automatic) return tell("fullscreen", 3000);
+      const canRetry = safeToLaunch(automatic) && !full();
+      clear();
+      if (canRetry) {
+        retry.hidden = false;
+        timer = setTimeout(clear, 12000);
+      }
+    }
+    function prepare(alreadyFull = false) {
+      const launch = notificationLaunch;
+      function active() {
+        if (launch !== notificationLaunch) return false;
+        if (!valid() || player.stateObj.entity_id !== current || !full() || Date.now() >= deadline ||
+            document.hidden || player._status?.unavailable || player._status?.disconnected ||
+            (launch && (automatic ? !safeToLaunch(automatic) :
+              !cameraAvailable() || launch.path !== new URL(location.href).pathname))) {
+          clear();
+          return false;
         }
         if (talking()) {
           clear();
           tell("talk", 3500);
+          return false;
+        }
+        return true;
+      }
+      // Leave the controls visible during connection, including on a manual
+      // retry. A poster alone must never send Companion to the background.
+      function waitForVideo() {
+        if (!active()) return;
+        if (launch && !streamReady()) {
+          homeTimer = setTimeout(waitForVideo, 120);
           return;
         }
-        deadline = 0;
+        frame.removeAttribute("data-ramili-touch");
+        frame.setAttribute("data-ramili-ready", "");
+        // Allow the Android fullscreen view to attach and register for PiP.
+        if (alreadyFull) void goHome();
+        else homeTimer = setTimeout(goHome, 380);
+      }
+      async function goHome() {
+        if (!active()) return;
+        if (launch && (!automatic || Date.now() - launch.start >= 1000)) {
+          // Someone may have started talkback while the video was loading.
+          let status;
+          try { status = await hass().callWS({type:"ramili_talk/status",model:scope.slot}); }
+          catch { /* No confirmation: keep the viewer open. */ }
+          if (!active()) return;
+          if (status?.busy !== false) {
+            clear();
+            if (status?.busy) tell("talk", 3500);
+            return;
+          }
+        }
+        if (!frame.hasAttribute("data-ramili-ready") || (launch && !streamReady())) return clear();
+        releaseRequest();
+        cancelHome();
         const manual = () => {
           if (valid() && full() && !document.hidden && frame.hasAttribute("data-ramili-ready"))
             tell("home", 5000);
@@ -431,26 +538,36 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
           manual();
         }
       }
-      if (alreadyFull) goHome();
-      else homeTimer = setTimeout(goHome, 380);
+      waitForVideo();
     }
     function press(event) {
       event.stopPropagation();
       if (!event.isTrusted || !valid() || document.hidden || entering || deadline) return;
       clear();
+      enter(event.currentTarget === retry);
+    }
+    function enter(fromAlert = false) {
       if (talking()) return tell("talk", 3500);
-      deadline = Date.now() + 2600;
+      if (fromAlert) {
+        if (!cameraAvailable()) return clear();
+        const start = Date.now();
+        notificationLaunch = {start, path:new URL(location.href).pathname};
+        deadline = automatic?.expires ?? start + 12000;
+        // Also bound a manual retry or a pending status response.
+        fallback = setTimeout(clear, deadline - start);
+      } else deadline = Date.now() + 2600;
       if (full()) return prepare(true);
       const fs = button.nextElementSibling;
-      if (!fs?.matches("ha-icon-button.control")) return clear();
+      if (!fs?.isConnected || !fs.matches("ha-icon-button.control")) return clear();
       // Use HA's own transition guard so WebRTC survives the activity change.
       entering = setTimeout(() => {
         entering = undefined;
         if (!frame) return;
         if (full()) prepare();
-        else tell("fullscreen", 3000);
+        else denied();
       }, 1800);
-      fs.click();
+      try { fs.click(); }
+      catch { clearTimeout(entering); entering = undefined; denied(); }
     }
     async function minimize(event) {
       event.stopPropagation();
@@ -533,16 +650,24 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
       const next = root?.querySelector(".player");
       const controls = next?.querySelector(".overlay > .row:last-child > .group:last-child");
       const native = controls?.querySelectorAll("ha-icon-button.control:not([data-ramili-pip])");
-      if (!valid() || !document.fullscreenEnabled || native?.length !== 1) {
+      if (!valid() || !document.fullscreenEnabled ||
+          player._status?.unavailable || player._status?.disconnected) {
         if (frame) remove();
         return;
       }
-      if (player._status?.unavailable || player._status?.disconnected) {
-        if (frame) remove();
+      // Lit may redraw the control group without closing the camera. Keep
+      // the request and retry prompt associated with this exact player frame.
+      if (frame && frame === next && current === player.stateObj.entity_id) {
+        if (native?.length !== 1) {
+          button.remove();
+          return;
+        }
+        if (button.parentNode !== controls || !button.isConnected) controls.prepend(button);
+        localize();
         return;
       }
-      if (frame === next && current === player.stateObj.entity_id && button?.parentNode === controls) return localize();
       remove();
+      if (native?.length !== 1) return;
       current = player.stateObj.entity_id;
       frame = next;
       controller = new AbortController();
@@ -552,6 +677,11 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
       button.dataset.ramiliPip = "";
       button.path = "M2 4H22V20H2ZM4 6V18H20V6ZM11 11H18V16H11Z";
       bindGestures(options);
+      retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "ramili-pip-retry";
+      retry.hidden = true;
+      retry.addEventListener("click", press, options);
       note = document.createElement("div");
       note.className = "ramili-pip-note";
       note.setAttribute("role","status");
@@ -572,7 +702,13 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
           color:white;background:rgba(15,27,39,.92);font:500 14px/1.35 Roboto,sans-serif;
           text-align:center;pointer-events:none;
         }
-        .ramili-pip-note:empty {display:none}
+        .ramili-pip-note:empty,.ramili-pip-retry[hidden] {display:none}
+        .ramili-pip-retry {
+          position:absolute;z-index:9;left:50%;bottom:56px;transform:translateX(-50%);
+          min-height:46px;padding:10px 22px;border:1px solid #ffffff52;border-radius:24px;
+          color:white;background:rgba(20,22,42,.92);box-shadow:0 3px 16px #0004;
+          font:600 15px/1.3 Roboto,sans-serif;white-space:nowrap;cursor:pointer;
+        }
         [data-ramili-pip] {touch-action:none;user-select:none;-webkit-touch-callout:none}
         .player:fullscreen > .viewport {touch-action:none}
         .player:fullscreen[data-ramili-ready] {padding-bottom:var(--safe-bottom,0px)!important}
@@ -583,8 +719,14 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
       `;
       root.append(style);
       frame.append(note);
+      frame.append(retry);
       controls.prepend(button);
+      frame.addEventListener("fullscreenerror", () => {
+        if (entering && automatic && !full()) denied();
+      }, options);
+      window.addEventListener("ramili-notification-pip", fromNotification, options);
       document.addEventListener("fullscreenchange", () => {
+        retry.hidden = true;
         if (full() && entering) {
           clearTimeout(entering);
           entering = undefined;
@@ -594,7 +736,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
           frame.removeAttribute("data-ramili-touch");
         }
       }, options);
-      frame.addEventListener("pointerdown", () => {
+      frame.addEventListener("pointerdown", e => {
+        if (e.target !== retry) retry.hidden = true;
         if (!full()) return;
         clear();
         frame.setAttribute("data-ramili-touch", "");
@@ -602,6 +745,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
       window.addEventListener("resize", () => frame.removeAttribute("data-ramili-touch"), options);
       // On large foldables the system window can be wider than the compact layout.
       window.addEventListener("pagehide", clear, options);
+      document.addEventListener("visibilitychange", () => {
+        if (notificationLaunch && document.hidden) clear();
+      }, options);
       window.addEventListener("blur", () => {
         if (!frame.hasAttribute("data-ramili-ready")) return;
         cancelHome();
@@ -612,6 +758,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
       window.addEventListener("focus", () => {
         if (!deadline && frame.hasAttribute("data-ramili-ready") && !note.textContent) clear();
       }, options);
+      fromNotification();
     }
     function detach() {
       clients.delete(sync);

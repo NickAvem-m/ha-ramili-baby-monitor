@@ -9,6 +9,7 @@ from homeassistant.helpers.selector import (
     SelectSelector, SelectSelectorConfig, SelectSelectorMode,
 )
 
+from . import recipients
 from .alert_options import _navigable
 from .camera_slots import model_for, slot_label, valid_slot
 
@@ -18,7 +19,8 @@ _STATUS = {
     "onvif": False, "tuya": False, "seconds": (15, 1800, 120, "s"),
     "frozen": False,
 }
-_ATTACHMENTS = {"snapshots": False, "actions": False}
+_BUTTON_FIELDS = {"button_" + name: name for name in recipients.NOTIFICATION_BUTTONS}
+_ATTACHMENTS = {"snapshots": False, **dict.fromkeys(_BUTTON_FIELDS, False)}
 _CLIMATE = {
     "temperature": False, "temperature_source": "temperature",
     "temperature_min": (-40, 60, 18, "°C"), "temperature_max": (-40, 60, 26, "°C"),
@@ -27,9 +29,30 @@ _CLIMATE = {
     "minutes": (1, 120, 5, "min"),
 }
 _TIMERS = {
-    "nightlight": (0, 720, 0, "min"), "fade": (0, 60, 0, "min"),
+    "nightlight": (0, 720, 0, "min"),
     "lullaby": (0, 720, 0, "min"),
 }
+
+
+def _attachment_values(status, supplied):
+    """Read old switches without migrating the entry merely by opening a form."""
+    selected = recipients.notification_buttons(status)
+    if "actions" in supplied:
+        # An old form cannot represent a partial set. Do not silently expand it.
+        if "buttons" in status or any(field in supplied for field in _BUTTON_FIELDS):
+            return None
+        selected = recipients.NOTIFICATION_BUTTONS if supplied["actions"] is True else ()
+    values = {"snapshots": status.get("snapshots", False),
+              **{field: name in selected for field, name in _BUTTON_FIELDS.items()}}
+    for field, value in supplied.items():
+        if field == "actions":
+            if type(value) is not bool:
+                return None
+            continue
+        if (field not in values and field != "reset") or type(value) is not bool:
+            return None
+        values[field] = value
+    return values
 
 
 def _schema(fields, previous, registry):
@@ -87,8 +110,6 @@ def _validate(fields, supplied, registry, states):
     for key, gap in (("temperature", 2), ("humidity", 6)):
         if key in result and not errors and result[key + "_max"] - result[key + "_min"] < gap:
             errors[key + "_max"] = "monitor_range"
-    if not errors and result.get("fade", 0) > result.get("nightlight", 0):
-        errors["fade"] = "monitor_fade"
     return result, errors
 
 
@@ -200,15 +221,39 @@ class MonitorOptionsMixin:
         # Save only the displayed fields so either page can be edited independently.
         stored = "status" if group == "attachments" else group
         current = previous.get(stored, {})
-        if group == "attachments" and current.get("event_attachments"):
-            fields = {**fields, "reset": False}
+        placeholders = self._monitor_label()
+        if group == "attachments":
+            exceptions = current.get("event_attachments", {})
+            placeholders["overrides"] = ""
+            if exceptions:
+                fields = {**fields, "reset": False}
+                ru = self._ru
+                names = [recipients.EVENTS[kind][not ru] for kind in recipients.MEDIA_KINDS
+                         if kind in exceptions]
+                if names:
+                    placeholders["overrides"] = (
+                        ("Отдельные настройки · " if ru else "Custom settings for ") + ", ".join(names) + "."
+                    )
+            values = _attachment_values(current, user_input or {})
+            if values is None:
+                return self.async_abort(reason="changed")
+            if user_input is None:
+                current = values
+            else:
+                user_input = values
         errors = {}
         if user_input is not None:
             page, errors = _validate(fields, user_input, registry, self.hass.states)
             if not errors:
                 previous[stored] = {k: v for k, v in current.items() if k not in fields} | page
-                if group == "attachments" and previous[stored].pop("reset", False):
-                    previous[stored].pop("event_attachments", None)
+                if group == "attachments":
+                    status = previous[stored]
+                    selected = [name for field, name in _BUTTON_FIELDS.items() if status.pop(field)]
+                    status.pop("actions", None)
+                    status.pop("buttons", None)
+                    status.update(recipients.button_settings(selected))
+                    if status.pop("reset", False) is True:
+                        status.pop("event_attachments", None)
                 options[slot] = previous
                 return self._update(monitor=options)
         schema, values = _schema(fields, current, registry)
@@ -228,6 +273,6 @@ class MonitorOptionsMixin:
             schema, values = vol.Schema(groups), suggested
         return self.async_show_form(
             step_id="monitor_" + group, errors=errors, last_step=True,
-            description_placeholders=self._monitor_label(),
+            description_placeholders=placeholders,
             data_schema=self.add_suggested_values_to_schema(schema, values),
         )

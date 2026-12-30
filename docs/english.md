@@ -92,34 +92,31 @@ Skip to [the dashboard](#5-add-the-dashboard-and-check-delivery) if you do not n
 3. Give each phone a unique **Display name** of 1–32 characters. Under **Person for home-only delivery**, select a person tracked in **Settings → People**. Phones set to **No presence check** are skipped in home-only mode.
 4. On first setup, **Events** opens after the last phone. Choose at least one event for all cameras. To receive calls only, select **Call button** alone. Leave **Action** set to **Save** and press **Continue**. [Enable delivery on the dashboard](#5-add-the-dashboard-and-check-delivery).
 
-| Notifications | Phones and names |
-|---|---|
-| ![Notification menu](../assets/en/notifications.png) | ![Companion phone selection](../assets/en/phones.png) |
+![Companion phone selection](../assets/en/phones.png)
 
 | Name and presence | Events |
 |---|---|
 | ![Recipient settings](../assets/en/owner.png) | ![Events for all cameras](../assets/en/events.png) |
 
-Open **Notifications → By event** to change one event’s recipients, sound and speech. Changing the phone list, phone names or linked people turns off delivery and speech. Select a delivery mode and any spoken events again.
+Open **Notifications → By event** to change one event’s recipients, sound and speech. Renaming or reordering phones preserves the delivery mode and speech settings. A single selected phone stays selected under its new name. If you add, remove or replace a phone or change its owner, delivery and speech turn off. Select a delivery mode and any spoken events again.
 
 ### Notification appearance
 
-In **Configure → Notifications → Notification appearance**, enter camera names for the dashboard and alerts. If **Camera names** appears, use the pencil to edit the list. Blank names use the model number.
+In **Configure → Notifications → Camera names and notification link**, enter camera names for the dashboard and alerts. If **Camera names** appears, use the pencil to edit the list. Blank names use the model number.
 
 Under **Dashboard and view**, select a view all recipients can access. If the view is missing, choose **Enter a path manually…** and enter only the path, such as `/dashboard-cameras/monitor`. Omit the server address, query and fragment.
-
-![Choosing a dashboard and view](../assets/en/dashboard-picker.png)
 
 Tap a camera alert in Companion for Android or iOS to open the camera over the selected view. The microphone stays off until you start talkback.
 
 ### Snapshots and buttons
 
-Open **Configure → Notifications → Snapshots and buttons**. Select a camera if prompted. These defaults apply to calls, motion, crying and sound. Under **Notifications → By event** you can [override them for one event](en/alerts-settings.md#snapshots-and-actions).
+In **Ramili settings → Alerts**, tap **Call**, **Crying**, **Motion** or **Sound**. In **Snapshots and buttons**, choose a snapshot and any combination of buttons for each camera. Tap **Save**.
 
-- **Snapshot in notifications** lets the phone fetch a live frame when an alert arrives. The image may appear on the lock screen.
-- **Notification buttons** can open the camera, turn on the night light or pause motion and sound alerts on this phone for 15 minutes. [Button availability](en/alerts-settings.md#snapshots-and-actions)
+- A snapshot shows a live frame fetched when the alert arrives. It may appear on the lock screen.
+- On Android, [experimental PiP](en/pip.md#from-a-notification) replaces **Camera**. On iPhone the button stays **Camera & talk**. Your existing selection for each camera and event carries over. Tapping the notification body still opens the regular camera player.
+- **Night light** turns on the light. **Pause 15 min** pauses motion and sound alerts from all cameras on this phone only. [Button availability](en/alerts-settings.md#snapshots-and-actions)
 
-![Snapshot and notification button options](../assets/en/attachments.png)
+![Motion alert snapshot and button choices for each camera](../assets/en/attachments.png)
 
 ### Phone settings
 
@@ -133,9 +130,7 @@ Under **Configure → Notifications → By event**, open an event. Enable **Send
 
 In **Configure → Notifications → By event**, choose an event. Under **Speech on Android**, select **Off**, **Media** or **Alarm**. Speech uses the phone’s current volume for that stream. **Alarm can be audible on vibrate.**
 
-Choose [Speech language](en/recipients.md#speech-language) under **Notifications → Individual phone settings** for each Android phone. **Auto** uses the server language. English and Russian are available for speech and voice tests. The phone's text-to-speech engine supplies the voice. Written alerts follow the server language.
-
-![Individual phone settings](../assets/en/phone-settings.png)
+Choose [Speech language](en/recipients.md#speech-language) under **Ramili settings → Alerts → phone name → Language and exceptions** for each Android phone. **Auto** uses the server language. English and Russian are available for speech and voice tests. The phone's text-to-speech engine supplies the voice. Written alerts follow the server language.
 
 ### Test one phone
 
@@ -143,7 +138,7 @@ Open **Configure → Checks and tests → Who would receive an alert now?** to p
 
 Return to **Checks and tests** and choose one test.
 
-- **Test notification** sends one message. Under **Test case**, choose a camera event to check its link or **Plain text** to check delivery alone.
+- **Test notification** sends one message without snapshots, buttons or speech. Under **Test case**, choose a camera event to check its link or **Plain text** to check delivery alone.
 - **Test voice** speaks a test phrase on one Android phone using the shared stream shown in the test. The stream may differ from an individual event’s setting.
 
 Select one phone, tick the confirmation box, set **Action** to **Send test** and press **Continue**. Check the phone itself. Tests bypass delivery mode, presence, exclusions and pauses. They may sound in Silent mode.
@@ -173,15 +168,11 @@ If you created a dashboard, [select it for notifications](#notification-appearan
 
 ### Ramili settings
 
-As an administrator, tap **Ramili settings** next to **Event log** at the bottom of the **Settings** card. Open **Camera assignments** to add or replace a camera. **Talkback** contains Smart Life pairing, audio checks and the volume for each camera. Use **Back** to return one step and **All settings** for the menu.
+As an administrator, tap **Ramili settings** next to **Event log** at the bottom of the **Settings** card. Under **Cameras**, select a camera to see its timers and checks. Open **Cameras → Camera assignments** to add, replace or remove a camera. **Cameras → Names and view** sets the camera names and the destination for alerts. **More → Talkback and volume** contains Smart Life pairing and audio controls. Use **Back** for the previous step, **Overview** for the main screen or **×** to close the window.
 
-![Ramili settings](../assets/en/settings-window.png)
+If no phones are configured, tap **Alerts → Add a phone**. After saving a phone, open **Alerts → Edit multiple events** for shared events, Android channels, iPhone sounds and priorities or speech. To change one phone’s settings, tap its column heading and choose **Language and exceptions**. If a list appears, choose the phone.
 
-Under **Notifications**, select an event. Tap **Preview** to check the draft without sending anything. **Save** applies the form. Open **Checks and tests → Who would receive an alert now?** to check saved recipients and pauses.
-
-| Event list | VRC400 low battery |
-|---|---|
-| ![Notifications by event](../assets/en/alert-events.png) | ![Low battery options](../assets/en/battery-alert.png) |
+Under **Alerts**, tap an event name. Tap **Preview** to check the draft without sending anything. **Save** applies the form. On the overview, use **Alerts → Who gets it?** to check saved recipients and pauses for an event and a camera.
 
 ### Event log
 
@@ -191,10 +182,10 @@ As an administrator, open **Event log** at the bottom of the **Settings** card. 
 
 ### Connection and climate alerts
 
-Open **Ramili settings → Cameras and timers**. Select a camera if prompted. For each group of checks, set up recipients and optional speech under **Notifications → Connection, video and power** or **Notifications → Temperature and humidity**. Speech starts off for both.
+Open **Ramili settings → Cameras** and select a camera. Set up recipients and optional speech under **Alerts → Connection** or **Alerts → Climate**. Speech starts off for both.
 
 - In **Connection and power**, choose whether to monitor ONVIF video and Tuya Local controls. **Check frames once a minute** can [detect an unchanging image](en/monitoring.md#frame-checks) and increase battery use.
-- In **Temperature and humidity**, set limits and a notification delay. Leave each external sensor field blank to use the camera sensor.
+- In **Climate**, set limits and a notification delay. Leave each external sensor field blank to use the camera sensor.
 
 ### Lullabies and night light
 
@@ -202,11 +193,11 @@ Expand **Talk and lullabies** below the video. Choose a melody, repeat mode and 
 
 ![Choosing a duration before playback](../assets/en/timer-start.png)
 
-For automatic night light shutoff and dimming, open **Ramili settings → Cameras and timers**, select a camera if prompted and choose **Lullaby and night light timers**. [Timer settings](en/monitoring.md#sleep-timers)
+To turn off the night light automatically, select a camera under **Ramili settings → Cameras** and tap **Timers**. [Timer settings](en/monitoring.md#sleep-timers)
 
 ### Low battery on VRC400
 
-In **Ramili settings → Notifications**, set up **Low battery** and **Critical battery · 10%** separately. Open **Ramili settings → Cameras and timers**, choose the VRC400 if prompted and open **Connection and power**. Set the [battery threshold](en/monitoring.md#connection-and-power) to 10–50% or leave it blank for the camera threshold. HA sends an alert when the unplugged camera’s charge drops to or below the threshold. If a reading crosses both levels, only the critical rule applies.
+Under **Ramili settings → Alerts**, set up **Low battery** and **Critical battery** separately. Under **Cameras**, choose the VRC400 and open **Connection and power**. Set the [battery threshold](en/monitoring.md#connection-and-power) to 10–50% or leave it blank for the camera threshold. HA sends an alert when the unplugged camera’s charge drops to or below the threshold. If a reading crosses both levels, only the critical rule applies.
 
 ## Talkback
 
@@ -232,7 +223,8 @@ Tuya Local controls, sensor updates and alerts may pause during a call. Check th
 
 Allow picture-in-picture for Home Assistant Companion in Android settings. End talkback and open the camera video. Tap the picture to show the player controls.
 
-- **Tap PiP** to request a floating window over other apps. If video stays fullscreen, use the Home gesture.
+- **Tap PiP in a notification** to open the matching camera in Companion. It tries once to enter system PiP via fullscreen and Home. You may see HA and the home screen. Automatic return to your previous app is not guaranteed. If prompted, tap **Open PiP**. If the prompt disappears, tap the video to reveal the [player controls](en/pip.md#from-a-notification).
+- **Tap PiP in the player** to request a floating window over other apps. If video stays fullscreen, use the Home gesture.
 - **Hold PiP for half a second** and release to open a movable mini-player inside HA. Pinch to resize.
 
 ## Update the integration
@@ -249,7 +241,7 @@ With a linked, enabled camera, Ramili checks both camera profiles on HA startup 
 |---|---|
 | Camera assignment rejected | Match the IPv4 address, model, protocol **3.5** and speaker control in [step 3](#3-connect-the-controls). |
 | No phone alerts | Check detection and the dashboard delivery mode. Compare the [event log](#event-log) with the recipient preview under [Checks and tests](#test-one-phone). |
-| Duplicate messages | Check **Settings → Automations & scenes**. Enable each event in either an automation or **Ramili settings → Notifications**. |
+| Duplicate messages | Check **Settings → Automations & scenes**. Enable each event in either an automation or **Ramili settings → Alerts**. |
 | Tap opens the wrong view | Check [Notification appearance](#notification-appearance) and each recipient’s dashboard access. Send a fresh camera event test. |
 | Missing RV100 controls | Check permissions for the ONVIF camera and Tuya Local entities. Keep the default icons for direction, stop and privacy controls. |
 | Microphone unavailable | Check HTTPS, microphone permission and local camera access. Remote access to HA alone cannot establish the direct audio connection. |

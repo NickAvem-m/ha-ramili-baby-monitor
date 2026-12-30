@@ -79,16 +79,16 @@ To add or change a camera later, open **⋮ → Reconfigure** on the Ramili entr
 
 1. On an [editable dashboard](dashboard.md#create-a-blank-dashboard) choose **Edit → Add card → Ramili · Baby monitors**.
 2. Choose **View → Monitor** and select a camera or **All cameras**. Save and check each stream. For RV100, [check motor stop](ptz.md#check-motor-stop).
-3. Add a second card with **View → Settings** for lullabies, night light and detection. Leave edit mode. As an administrator, tap **[Ramili settings](dashboard.md#ramili-settings)** next to **Event log** at the bottom of the card. Use **Back** for the previous step or **All settings** for the main menu.
+3. Add a second card with **View → Settings** for lullabies, night light and detection. Leave edit mode. As an administrator, tap **[Ramili settings](dashboard.md#ramili-settings)** next to **Event log** at the bottom of the card. Use **Back** for the previous step or **Overview** to return to the main screen.
 
 ![Choose a view and camera](../../assets/en/editor.png)
 
 ## Test a phone
 
-1. Sign in to this server with Home Assistant Companion on your phone. Allow notifications. Open **Ramili settings → Notifications → [Phones and names](recipients.md)** in HA. Select the phone, give it a name and optionally link a person for home-only delivery.
-2. On first setup, **Events** opens next. Select **Call button** for the test. Save. To change it later, open **Notifications → Call button**.
-3. In **Notification appearance**, select the dashboard and view with your camera. You can also name cameras here.
-4. When a signal will not disturb anyone, open **All settings → Checks and tests → [Test notification](recipients.md#test-one-phone)**. Select your phone and a camera event, confirm and tap **Send test**. Tap the resulting alert to check the camera opens.
+1. Sign in to this server with Home Assistant Companion on your phone. Allow notifications. Open **Ramili settings → More → [Phones and owners](recipients.md)** in HA. Select the phone, give it a name and optionally link a person for home-only delivery.
+2. On first setup, **Events** opens next. Select **Call button** for the test. Save. To change it later, open **Alerts → Call**.
+3. Under **Cameras → Names and view**, select the dashboard and view with your camera. You can also name cameras here.
+4. When a signal will not disturb anyone, open **More → Checks and tests → [Test notification](recipients.md#test-one-phone)**. Select your phone and a camera event, confirm and tap **Send test**. Tap the resulting alert to check the camera opens.
 5. On the monitor, select your phone under **Alerts and calls**. Press the physical call button once. Check delivery, then select your usual recipients and events.
 
 > [!IMPORTANT]

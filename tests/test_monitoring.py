@@ -105,11 +105,38 @@ class Options(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("battery", (await status())["data_schema"])
         self.assertNotIn("power", (await status())["data_schema"])
 
+    async def test_timer_fields_and_saves_for_both_camera_models(self):
+        timers = self.flow.async_step_monitor_timers
+        prefs = self.flow.config_entry.options
+        prefs["monitor"]["RV100"].update(
+            timers={"nightlight": 30, "fade": 5, "lullaby": 15}, status={"onvif": True}
+        )
+        before = deepcopy(prefs)
+        for slot in ("RV100", SLOT):
+            await self.flow.async_step_monitor({"slot": slot})
+            schema = (await timers())["data_schema"]
+            self.assertEqual(set(schema), {"nightlight", "lullaby", "navigation"})
+            for night, music in ((0, 0), (720, 1), (25, 720)):
+                with self.subTest(slot=slot, nightlight=night, lullaby=music):
+                    # An old form may still submit fade. It must neither create
+                    # a new preference nor replace a value on an older camera.
+                    payload = dict(nightlight=night, lullaby=music)
+                    result = await timers(payload)
+                    expected = deepcopy(before)
+                    camera = expected["monitor"].setdefault(slot, {"binding": RECORD})
+                    camera.setdefault("timers", {}).update(nightlight=night, lullaby=music)
+                    self.assertEqual(result["data"], expected)
+                    self.assertEqual((await timers({**payload, "fade": 61}))["data"], expected)
+                    self.assertEqual(prefs, before)
+
     async def test_timer_validation_and_stale_flow(self):
         timers = self.flow.async_step_monitor_timers
-        for night, fade in ((2, 3), (0, 1), (-1, 0), (3.3, 0), (True, 0)):
-            result = await timers(dict(nightlight=night, fade=fade, lullaby=0))
-            self.assertTrue(result["errors"])
+        for key in ("nightlight", "lullaby"):
+            for invalid in (-1, 721, 3.3, True, "10", None):
+                with self.subTest(key=key, value=invalid):
+                    result = await timers({"nightlight": 0, "lullaby": 0, key: invalid})
+                    self.assertEqual(result["errors"], {key: "monitor_value"})
+                    self.assertNotIn("fade", result["data_schema"])
         self.flow.config_entry.options = {"phones": ["changed"]}
         self.assertEqual((await timers())["reason"], "changed")
 

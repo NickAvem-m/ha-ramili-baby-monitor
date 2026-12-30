@@ -12,7 +12,7 @@
       },
       "camera_pair": {
         "title": "{slot}",
-        "description": "Check that the ONVIF video and Tuya Local volume belong to the same camera.",
+        "description": "Choose the ONVIF video and Tuya Local speaker volume for the same camera. Then save the camera list.",
         "data": {
           "pair": "Camera and speaker",
           "action": "Action",
@@ -23,7 +23,7 @@
       },
       "camera_list": {
         "title": "Cameras",
-        "description": "{notice}\n\n{cameras}\n\nChanges take effect when you save the list. Select notification recipients again after changing assignments.",
+        "description": "{notice}\n\n{cameras}\n\nSelect “Save list” to apply changes. If you add, remove or reassign a camera, select notification recipients again.",
         "menu_options": {
           "add_camera": "Add another camera",
           "edit_camera": "Edit assignment",
@@ -39,7 +39,7 @@
       },
       "remove_camera": {
         "title": "Remove from list",
-        "description": "The camera stays in ONVIF and Tuya Local. Close this dialog before saving the list to discard changes.",
+        "description": "Saving the list removes this camera’s Ramili settings. The camera stays in ONVIF and Tuya Local. To discard changes, close the window without saving.",
         "data": {
           "slot": "Camera"
         }
@@ -56,7 +56,7 @@
     },
     "abort": {
       "single_instance_allowed": "Ramili Baby Monitor is already configured. Use Reconfigure to change cameras.",
-      "session_active": "End the talkback or pairing session before changing cameras.",
+      "session_active": "Wait for talkback, pairing or camera movement to finish, then reopen settings.",
       "installing": "Wait for Tuya Local installation to finish and add Ramili Baby Monitor again.",
       "prepare_integration": "Install Tuya Local by make-all in Marketplace first. Then add Ramili Baby Monitor again.",
       "prepare_reference": "Missing or damaged file {file}. Download Ramili Baby Monitor again using Marketplace.",
@@ -84,8 +84,7 @@
           "by_event": "By event",
           "events": "Events",
           "phone": "Individual phone settings",
-          "appearance": "Notification appearance",
-          "attachments": "Snapshots and buttons",
+          "appearance": "Camera names and notification link",
           "android": "Android channels",
           "ios": "iPhone sounds and priorities",
           "voice": "Voice on Android",
@@ -105,7 +104,7 @@
       },
       "phones": {
         "title": "Phones and names",
-        "description": "Select phones, then set a name and owner for each. Changing the list, names or owners turns off delivery and speech. Clear all phones to remove the list.",
+        "description": "Select phones, then set a name and owner for each. Renaming or reordering phones preserves your settings. Adding or removing a phone or changing its owner turns off delivery and speech. Clear all phones to remove the list.",
         "data": {
           "phones": "Phones",
           "navigation": "Action"
@@ -124,7 +123,7 @@
       },
       "initial_events": {
         "title": "Events",
-        "description": "Choose events for all cameras. After saving, select recipients under “Alerts and calls” on the monitor card.",
+        "description": "Choose events for all cameras. After saving, select recipients to turn on phone alerts.",
         "data": {
           "kinds": "Events",
           "navigation": "Action"
@@ -151,7 +150,7 @@
       },
       "phone_rules": {
         "title": "Settings · {phone}",
-        "description": "Current pause · {pause}. Pausing affects motion and sound. Calls, crying and battery alerts still go through unless you disable them separately.\n\nCheck only the items to disable on this phone. Leave all boxes clear to use the shared settings. Connection and climate alerts have separate controls.",
+        "description": "Motion and sound pause on this phone · {pause}.\n\nCheck only what you want to turn off. If connection or climate alerts are enabled, you can mute those here too.",
         "data": {
           "voice_language": "Speech language",
           "pause": "Pause motion and sound",
@@ -165,8 +164,8 @@
         }
       },
       "appearance": {
-        "title": "Notification appearance",
-        "description": "Select the dashboard and view containing the camera cards. Android and iPhone alerts open this view. Leave a camera name blank to use its model number.",
+        "title": "Camera names and notification link",
+        "description": "Choose the dashboard view to open when you tap a notification. Leave a camera name blank to show its model.",
         "data": {
           "rv100": "RV100 name",
           "vrc400": "VRC400 name",
@@ -200,17 +199,21 @@
       },
       "monitor_attachments": {
         "title": "Snapshots and buttons · {camera}",
-        "description": "Defaults for calls, motion, crying and sound. Individual choices under By event take priority.",
+        "description": "Defaults for this camera. Choices for individual events take priority. {overrides}",
         "data": {
           "snapshots": "Snapshot in notifications",
-          "actions": "Notification buttons",
+          "button_camera": "PiP / Camera",
+          "button_light": "Night light button",
+          "button_pause": "Pause 15 min button",
           "navigation": "Action",
-          "reset": "Apply these two settings to all four events"
+          "reset": "Apply to all four events"
         },
         "data_description": {
-          "snapshots": "Android and iOS fetch a live frame when the notification arrives. The image may appear on the lock screen.",
-          "actions": "Open the camera, turn on the night light or pause motion and sound alerts on this phone for 15 minutes.",
-          "reset": "Replaces individual snapshot and button choices for this camera."
+          "snapshots": "The snapshot may appear on the lock screen.",
+          "button_camera": "Android tries to open video in PiP. If prompted, tap Open PiP. On iPhone the button opens the camera and talk controls. Tap the notification for regular video.",
+          "button_light": "Shown when the night light is off and available.",
+          "button_pause": "Pauses motion and sound alerts from all cameras on this phone only.",
+          "reset": "Clears overrides for this camera."
         },
         "submit": "Continue"
       },
@@ -329,17 +332,17 @@
       },
       "voice": {
         "title": "Voice on Android",
-        "description": "Saving applies one volume stream to the selected camera alerts. To choose a separate stream for each alert, use By event. Speech can play even in silent mode.",
+        "description": "Saving applies one volume setting to the selected events, replacing their individual choices. Speech settings for connection and climate stay unchanged. Speech can play even on vibrate.",
         "data": {
           "voice_kinds": "Events to announce",
-          "voice_stream": "Phone volume",
+          "voice_stream": "Volume for speech",
           "navigation": "Action"
         },
         "submit": "Continue"
       },
       "quiet": {
         "title": "Quiet hours and repeats",
-        "description": "Quiet hours pause motion and sound alerts using Home Assistant time. Exempt individual events under By event. Repeat intervals apply all day per camera and phone. Zero keeps standard duplicate prevention.",
+        "description": "Quiet hours pause motion and sound alerts using Home Assistant time. You can exempt either event in its settings. Repeat intervals apply all day per camera and phone. Use 0 for standard duplicate protection.",
         "data": {
           "enabled": "Enable quiet hours",
           "start": "Start",
@@ -383,7 +386,7 @@
           "navigation": "Action"
         },
         "data_description": {
-          "battery": "Leave blank for the camera threshold. Set recipients separately for low battery and 10% in Notifications → By event.",
+          "battery": "Leave blank to use the camera’s low battery threshold. The critical threshold stays at 10%.",
           "frozen": "Compare frames and report an unchanging image. This can increase battery use."
         },
         "submit": "Continue"
@@ -419,10 +422,9 @@
       },
       "monitor_timers": {
         "title": "Timers · {camera}",
-        "description": "Each timer starts at the next switch-on. Use zero to disable it. Shutoff times survive HA restarts. Dimming does not resume. Changing the duration cancels the running automatic timer for that feature.",
+        "description": "Each timer starts at the next switch-on. Set it to 0 minutes to disable it. Changing its duration cancels that automatic countdown. HA keeps the shutoff time across restarts.",
         "data": {
           "nightlight": "Turn off the night light after",
-          "fade": "Gradually dim during the last",
           "lullaby": "Stop the lullaby after",
           "navigation": "Action"
         },
@@ -438,7 +440,7 @@
       },
       "test_notification": {
         "title": "Test notification",
-        "description": "Choose one phone. Select a camera and event to test its channel, sound and link. Plain text checks delivery only. The test bypasses recipient filters and pauses and can sound in Silent mode. No voice announcement is sent.",
+        "description": "Test one phone without a snapshot, buttons or speech. Choose an event to check its channel, sound and camera link, or plain text to check delivery.\n\nThe test bypasses pauses and recipient filters. It can sound even in silent mode.",
         "data": {
           "phone": "Phone",
           "scenario": "Test case",
@@ -449,7 +451,7 @@
       },
       "test_voice": {
         "title": "Test voice",
-        "description": "The Android phone will speak in its selected language at the current {stream} volume. The test may sound in vibrate mode, when the recipient is away or when speech or delivery is off.",
+        "description": "The test uses the selected Android phone’s speech language and the shared {stream} volume. It can play on vibrate, when the owner is away or when delivery or speech is off.",
         "data": {
           "phone": "Android phone",
           "confirm": "Speak one test phrase on this phone",
@@ -507,15 +509,15 @@
         }
       },
       "test_accepted": {
-        "title": "Test sent",
-        "description": "Home Assistant accepted the test. Check the selected phone to confirm delivery.",
+        "title": "Home Assistant accepted the request",
+        "description": "Check the selected phone for the notification or spoken phrase.",
         "menu_options": {
           "readiness": "← Back",
           "init": "← All settings"
         }
       },
       "test_failed": {
-        "title": "Test could not be sent",
+        "title": "Test could not be confirmed",
         "description": "Home Assistant could not confirm the test. Check the selected phone before retrying.",
         "menu_options": {
           "readiness": "← Back",
@@ -524,7 +526,7 @@
       },
       "by_event": {
         "title": "Notifications by event",
-        "description": "{status}\n\nChoose an event. Only phones selected for that event and allowed by the active Alerts and calls mode can receive notifications.",
+        "description": "{status}\n\nChoose an event. Only phones selected for that event and allowed by the shared recipient mode can receive alerts.",
         "menu_options": {
           "event_ring": "Call button",
           "event_cry": "Crying",
@@ -549,8 +551,11 @@
           "voice": "Speech on Android",
           "ios_level": "iPhone priority",
           "ios_sound": "iPhone sound",
+          "event_cameras": "Notify from these cameras",
           "snapshots": "Include snapshots from",
-          "actions": "Show buttons for",
+          "button_camera": "PiP / Camera",
+          "button_light": "Night light button",
+          "button_pause": "Pause 15 min button",
           "navigation": "Action"
         },
         "data_description": {
@@ -558,8 +563,11 @@
           "importance": "Applies to new channels. Change existing channels on the phone.",
           "voice": "Speech is separate from the notification sound. Media and alarm audio may play in silent mode. Choose Off for notification sound only.",
           "ios_sound": "Use default, none or the name of a .caf, .wav or .aiff file on the iPhone.",
+          "event_cameras": "Applies to phone alerts only. Camera and parent monitor settings stay unchanged.",
           "snapshots": "The phone may show the live image on the lock screen.",
-          "actions": "Open the camera, turn on the night light or pause motion and sound alerts on this phone for 15 minutes."
+          "button_camera": "Android tries to open video in PiP. If prompted, tap Open PiP. On iPhone the button opens the camera and talk controls. Tap the notification for regular video.",
+          "button_light": "Shown when the night light is off and available.",
+          "button_pause": "Pauses motion and sound alerts from all cameras on this phone only."
         },
         "submit": "Continue"
       },
@@ -574,8 +582,11 @@
           "voice": "Speech on Android",
           "ios_level": "iPhone priority",
           "ios_sound": "iPhone sound",
+          "event_cameras": "Notify from these cameras",
           "snapshots": "Include snapshots from",
-          "actions": "Show buttons for",
+          "button_camera": "PiP / Camera",
+          "button_light": "Night light button",
+          "button_pause": "Pause 15 min button",
           "navigation": "Action"
         },
         "data_description": {
@@ -583,8 +594,11 @@
           "importance": "Applies to new channels. Change existing channels on the phone.",
           "voice": "Speech is separate from the notification sound. Media and alarm audio may play in silent mode. Choose Off for notification sound only.",
           "ios_sound": "Use default, none or the name of a .caf, .wav or .aiff file on the iPhone.",
+          "event_cameras": "Applies to phone alerts only. Camera and parent monitor settings stay unchanged.",
           "snapshots": "The phone may show the live image on the lock screen.",
-          "actions": "Open the camera, turn on the night light or pause motion and sound alerts on this phone for 15 minutes."
+          "button_camera": "Android tries to open video in PiP. If prompted, tap Open PiP. On iPhone the button opens the camera and talk controls. Tap the notification for regular video.",
+          "button_light": "Shown when the night light is off and available.",
+          "button_pause": "Pauses motion and sound alerts from all cameras on this phone only."
         },
         "submit": "Continue"
       },
@@ -601,8 +615,11 @@
           "ios_sound": "iPhone sound",
           "night": "Respect quiet hours",
           "repeat": "Minimum time between alerts",
+          "event_cameras": "Notify from these cameras",
           "snapshots": "Include snapshots from",
-          "actions": "Show buttons for",
+          "button_camera": "PiP / Camera",
+          "button_light": "Night light button",
+          "button_pause": "Pause 15 min button",
           "navigation": "Action"
         },
         "data_description": {
@@ -612,8 +629,11 @@
           "ios_sound": "Use default, none or the name of a .caf, .wav or .aiff file on the iPhone.",
           "night": "Set the schedule under Quiet hours and repeats.",
           "repeat": "Zero keeps standard duplicate prevention.",
+          "event_cameras": "Applies to phone alerts only. Camera and parent monitor settings stay unchanged.",
           "snapshots": "The phone may show the live image on the lock screen.",
-          "actions": "Open the camera, turn on the night light or pause motion and sound alerts on this phone for 15 minutes."
+          "button_camera": "Android tries to open video in PiP. If prompted, tap Open PiP. On iPhone the button opens the camera and talk controls. Tap the notification for regular video.",
+          "button_light": "Shown when the night light is off and available.",
+          "button_pause": "Pauses motion and sound alerts from all cameras on this phone only."
         },
         "submit": "Continue"
       },
@@ -630,8 +650,11 @@
           "ios_sound": "iPhone sound",
           "night": "Respect quiet hours",
           "repeat": "Minimum time between alerts",
+          "event_cameras": "Notify from these cameras",
           "snapshots": "Include snapshots from",
-          "actions": "Show buttons for",
+          "button_camera": "PiP / Camera",
+          "button_light": "Night light button",
+          "button_pause": "Pause 15 min button",
           "navigation": "Action"
         },
         "data_description": {
@@ -641,8 +664,11 @@
           "ios_sound": "Use default, none or the name of a .caf, .wav or .aiff file on the iPhone.",
           "night": "Set the schedule under Quiet hours and repeats.",
           "repeat": "Zero keeps standard duplicate prevention.",
+          "event_cameras": "Applies to phone alerts only. Camera and parent monitor settings stay unchanged.",
           "snapshots": "The phone may show the live image on the lock screen.",
-          "actions": "Open the camera, turn on the night light or pause motion and sound alerts on this phone for 15 minutes."
+          "button_camera": "Android tries to open video in PiP. If prompted, tap Open PiP. On iPhone the button opens the camera and talk controls. Tap the notification for regular video.",
+          "button_light": "Shown when the night light is off and available.",
+          "button_pause": "Pauses motion and sound alerts from all cameras on this phone only."
         },
         "submit": "Continue"
       },
@@ -750,7 +776,6 @@
       "monitor_value": "Enter a whole number in the allowed range.",
       "monitor_range": "Leave at least 2 °C or 6 percentage points between limits.",
       "monitor_sensor": "Choose an available sensor of this type from the HA entity registry.",
-      "monitor_fade": "Dimming time cannot exceed the night light timer.",
       "invalid_channel": "Use 1–64 printable characters without leading or trailing spaces.",
       "invalid_sound": "Choose default, none or a .caf, .wav or .aiff filename without a path.",
       "critical_sound": "Choose a sound or default for a critical alert.",
@@ -763,12 +788,12 @@
     "abort": {
       "no_phones": "No phones found. Sign in to this server in Home Assistant Companion and enable the phone's notification entity.",
       "changed": "Devices or settings changed. Reopen settings.",
-      "session_active": "End the talkback or pairing session before changing cameras.",
+      "session_active": "Wait for talkback, pairing or camera movement to finish, then reopen settings.",
       "no_cameras": "Open Reconfigure and connect a camera first.",
       "choose_phones": "Select phones under Phones and names first.",
       "no_target": "No saved phones are available. Check the Companion app and the saved phone list.",
       "no_android": "No saved Android phone is available for speech. Check the Companion app and give each phone a unique device name.",
-      "test_accepted": "Home Assistant accepted the test. Check the selected phone to confirm delivery.",
+      "test_accepted": "Check the selected phone for the notification or spoken phrase.",
       "test_failed": "Home Assistant could not confirm the test. Check the selected phone before retrying."
     }
   },

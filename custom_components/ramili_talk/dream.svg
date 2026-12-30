@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 160" fill="none">
+  <defs>
+    <radialGradient id="moon" cx=".38" cy=".32" r=".72">
+      <stop stop-color="#fff2a5"/>
+      <stop offset=".43" stop-color="#ffdf79"/>
+      <stop offset=".8" stop-color="#ffbf54"/>
+      <stop offset="1" stop-color="#f99942"/>
+    </radialGradient>
+    <radialGradient id="blush">
+      <stop stop-color="#ff8560"/><stop offset="1" stop-color="#ff9662" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="back" x2=".2" y2="1">
+      <stop stop-color="#e1dffe"/><stop offset="1" stop-color="#aea5ed"/>
+    </linearGradient>
+    <linearGradient id="mid" x2=".25" y2="1">
+      <stop stop-color="#fbfaff"/><stop offset=".52" stop-color="#dedafe"/><stop offset="1" stop-color="#c5baf6"/>
+    </linearGradient>
+    <linearGradient id="front" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset=".52" stop-color="#fffeff"/><stop offset="1" stop-color="#e8e5ff"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".5" y2="1">
+      <stop stop-color="#ffe988"/><stop offset="1" stop-color="#ffae40"/>
+    </linearGradient>
+    <filter id="shadow" x="-.3" y="-.5" width="1.6" height="2.3">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4"/>
+      <feOffset dy="4" result="offset"/>
+      <feFlood flood-color="#7767c8" flood-opacity=".16"/>
+      <feComposite in2="offset" operator="in"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <path id="spark" d="M-1.6-11Q0-17 1.6-11C3-4.5 4-3 9-1.5Q14 0 9 1.5C4 3 3 4.5 1.6 11Q0 17-1.6 11C-3 4.5-4 3-9 1.5Q-14 0-9-1.5C-4-3-3-4.5-1.6-11Z"/>
+  </defs>
+
+  <g fill="#fff">
+    <use href="#spark" transform="translate(66 24) scale(.57)"/>
+    <use href="#spark" transform="translate(145 55) scale(.6)"/>
+    <use href="#spark" transform="translate(212 37) scale(.46)"/>
+    <use href="#spark" transform="translate(12 78) scale(.53)"/>
+    <circle cx="31" cy="61" r="2.2"/><circle cx="189" cy="19" r="2.5"/>
+    <circle cx="231" cy="64" r="2.4"/><circle cx="136" cy="8" r="2.1"/>
+  </g>
+  <g fill="url(#gold)">
+    <use href="#spark" transform="translate(35 35) scale(.9)"/>
+    <use href="#spark" transform="translate(169 35) scale(1.26)"/>
+    <use href="#spark" transform="translate(194 53) scale(.48)"/>
+    <use href="#spark" transform="translate(229 85) scale(.74)"/>
+    <circle cx="141" cy="31" r="2.6"/><circle cx="19" cy="51" r="2.3"/>
+    <circle cx="54" cy="55" r="2.1"/><circle cx="153" cy="70" r="2.3"/>
+  </g>
+  <path fill="url(#back)" d="M41 126C20 127 20 99 35 96C33 75 61 66 74 84C92 79 103 94 102 108L144 110C144 90 156 78 171 78C178 52 216 58 217 87C237 87 241 113 224 119C204 126 54 126 41 126Z"/>
+  <path fill="url(#mid)" d="M151 115C149 96 162 82 181 88C195 64 222 80 219 98C234 95 246 116 230 123C222 126 166 127 151 115Z"/>
+  <g filter="url(#shadow)">
+    <path fill="url(#moon)" d="M124 14C91 6 57 31 57 69C57 103 83 129 117 129C144 129 166 111 174 86C175 82 172 81 169 83C150 94 125 87 113 71C99 53 104 29 124 20C129 18 128 15 124 14Z"/>
+    <path d="M64 63C66 41 80 26 99 21" stroke="#fffaaf" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M105 36C91 68 121 101 156 90C133 103 87 77 105 36Z" fill="#f39c43" opacity=".55"/>
+    <ellipse cx="76" cy="78" rx="15" ry="10" fill="url(#blush)"/>
+    <g stroke="#764438" stroke-width="3.7" stroke-linecap="round">
+      <path d="M77 58C79 67 92 68 95 59"/>
+      <path d="M79 62L76 64M83 65L82 68" stroke-width="2.4"/>
+      <path d="M94 79C97 84 104 83 106 78" stroke-width="3.2"/>
+    </g>
+    <g fill="#f29b43" opacity=".45">
+      <circle cx="79" cy="92" r="3.9"/><circle cx="87" cy="97" r="2.1"/>
+      <circle cx="87" cy="38" r="2.4"/>
+    </g>
+  </g>
+  <path fill="url(#mid)" d="M22 132C6 132 7 112 22 110C23 95 40 89 52 99C67 87 88 92 94 110C105 109 117 120 114 133C90 143 38 132 22 132Z"/>
+  <path fill="url(#front)" filter="url(#shadow)" d="M196 139C163 145 132 143 93 143C70 143 69 117 88 115C92 101 106 98 118 103C132 83 167 87 175 110C187 103 201 108 204 119C220 119 225 137 211 139Z"/>
+  <path fill="url(#front)" filter="url(#shadow)" d="M34 140C23 139 22 123 37 123C38 114 49 107 61 112C72 94 100 101 101 122C118 115 131 137 114 141C92 144 51 142 34 140Z"/>
+  <g fill="url(#gold)">
+    <use href="#spark" transform="translate(53 126) scale(.67)"/>
+    <use href="#spark" transform="translate(202 121) scale(.84)"/>
+    <circle cx="216" cy="109" r="2.3"/>
+    <circle cx="38" cy="113" r="1.8"/>
+  </g>
+</svg>

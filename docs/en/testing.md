@@ -9,13 +9,14 @@ Check each camera separately. Keep another way to monitor your child. Before usi
 | Check | Expected result |
 |---|---|
 | Open **Ramili Baby Monitor → Configure → Checks and tests** | ONVIF, Tuya Local and Profile show checks. Smart Life shows a check if paired. Verify live video and talkback separately |
-| At the bottom of the **Settings** card, open **[Ramili settings](dashboard.md#ramili-settings) → Notifications**, select an event and tap **Preview** | The draft appears without sending anything. **Back** returns to the event list and **All settings** opens the menu |
+| At the bottom of the **Settings** card, open **[Ramili settings](dashboard.md#ramili-settings) → Alerts**, tap **Motion** and compare the [selected buttons](alerts-settings.md#snapshots-and-actions) to **Preview** | The preview shows the button choices for each selected camera without sending an alert |
+| Under **Cameras**, select a camera and tap **Timers** | The timer page opens directly with the camera name or model in the title |
 | Inspect **⋮ → Reconfigure → Edit assignment** and close without saving | The video and speaker refer to the same camera |
 | [Open and close the video](start.md) twice | Frames update both times |
 | [Open the Settings card](dashboard.md#camera-settings) | Temperature, humidity, night light and music controls appear. VRC400 power status matches its cable |
-| With music off, compare **Talk and lullabies → Timer** with **Cameras and timers → Lullaby and night light timers** | Both show the same [duration](monitoring.md#sleep-timers) without starting playback |
+| With music off, compare **Talk and lullabies → Timer** with **Cameras → selected camera → Timers** | Both show the same [duration](monitoring.md#sleep-timers) without starting playback |
 | Change one detection switch, then restore it | The change reaches the parent monitor. Changes there also appear in HA |
-| Compare the card names with **Notifications → Notification appearance** | Cards show the saved names. A blank name uses the model |
+| Compare the card names with **Cameras → Names and view** | Cards show the saved names. A blank name uses the model |
 | As an administrator, choose **Talkback volume** below speaker volume | The saved selection survives a refresh. Volume stays unchanged until a call |
 | Enable graphs on the Settings card | The last 24 hours appear where history exists |
 | While music plays, set 15 minutes then tap **Cancel** | The countdown disappears and playback continues |
@@ -26,8 +27,9 @@ Check each camera separately. Keep another way to monitor your child. Before usi
 |---|---|
 | Inspect **Alerts and calls** | One entry per phone and an option for all selected phones |
 | Check home-only delivery | HA shows correct presence under **People** and the intended owner is linked to each phone |
-| Open **Checks and tests → Who would receive an alert now?** | Recipients and speech match the selected events. This sends nothing |
-| Under **Ramili settings → Checks and tests → Test notification**, tap **All settings** | The menu opens without sending |
+| Choose an event and camera under **Alerts → Who gets it?** | Each phone shows a delivery estimate. No alerts are sent |
+| Open **More → Checks and tests → Who would receive an alert now?** | Recipients and speech match the selected events. This sends nothing |
+| Under **Ramili settings → More → Checks and tests → Test notification**, tap **Overview** | The main screen opens without sending the test |
 | [Send one agreed test](recipients.md#test-one-phone) | Only the chosen phone receives it, even with automatic delivery off |
 | With permission, [test speech on Android](recipients.md#speech-language) | The phone speaks in the chosen language. Alarm volume may be audible on vibrate. Written messages follow the server language |
 | [Choose one phone](recipients.md) and press the physical call button | One alert names the right camera. If speech is enabled HA sends speech first. Ending the call produces no second alert |

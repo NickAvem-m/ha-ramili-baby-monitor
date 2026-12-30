@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 110">
+<defs>
+  <radialGradient id="rvShade"><stop stop-color="#6259a8" stop-opacity=".34"/><stop offset=".68" stop-color="#7666a4" stop-opacity=".18"/><stop offset="1" stop-color="#7666a4" stop-opacity="0"/></radialGradient>
+  <radialGradient id="rvPorcelain" cx=".34" cy=".15" r=".93"><stop stop-color="#fff"/><stop offset=".4" stop-color="#f9faff"/><stop offset=".69" stop-color="#e3e7fa"/><stop offset=".88" stop-color="#c3c9e6"/><stop offset="1" stop-color="#9ca6ce"/></radialGradient>
+  <linearGradient id="rvBase"><stop stop-color="#b4bada"/><stop offset=".1" stop-color="#dce1f7"/><stop offset=".31" stop-color="#fafaff"/><stop offset=".53" stop-color="#f4f5ff"/><stop offset=".91" stop-color="#bbc4e3"/><stop offset="1" stop-color="#a8b0d6"/></linearGradient>
+  <linearGradient id="rvEar" x1=".6" x2=".33" y1="0" y2="1"><stop stop-color="#aaa8dc"/><stop offset="1" stop-color="#e4dfff"/></linearGradient>
+  <linearGradient id="rvRim" x1="0" x2=".42" y1="0" y2="1"><stop stop-color="#b7bddd"/><stop offset=".57" stop-color="#d9dcef"/><stop offset="1" stop-color="#fff"/></linearGradient>
+  <radialGradient id="rvGlass" cx=".38" cy=".16" r=".89"><stop stop-color="#4b536f"/><stop offset=".68" stop-color="#22243f"/><stop offset=".9" stop-color="#15172c"/><stop offset="1" stop-color="#393958"/></radialGradient>
+  <radialGradient id="rvLens" cx=".6" cy=".7" r=".75"><stop stop-color="#373977"/><stop offset=".42" stop-color="#0d1230"/><stop offset=".79" stop-color="#272950"/><stop offset="1" stop-color="#111329"/></radialGradient>
+  <linearGradient id="rvShine" x2=".35" y2=".97"><stop stop-color="#eaf2ff" stop-opacity=".52"/><stop offset="1" stop-color="#b1c2ff" stop-opacity="0"/></linearGradient>
+</defs>
+<ellipse cx="50" cy="99" rx="50" ry="10.6" fill="url(#rvShade)"/>
+<path d="M15 90q1 11 35 11t35-11" fill="#888faf"/>
+<path d="M19 69Q15 75 14 88C13 104 87 104 86 88Q85 76 81 69Z" fill="url(#rvBase)" stroke="#b2badb" stroke-width=".8"/>
+<path d="M14.5 86c3.5 15.5 67.5 15.5 71 0" stroke="#a7aed2" stroke-width=".9" fill="none"/>
+<path d="M14.5 87c4.5 15 66.5 15 71 0" stroke="#fff" stroke-opacity=".62" fill="none"/>
+<ellipse cx="50" cy="70" rx="31.4" ry="13.7" fill="#959fc8"/>
+<ellipse cx="50" cy="68.2" rx="31.4" ry="13.7" fill="url(#rvRim)"/>
+<g stroke="#b9bfdd" stroke-width=".85" fill="url(#rvPorcelain)">
+ <circle cx="76" cy="15" r="12.8"/>
+ <circle cx="23" cy="17.5" r="13.9"/>
+</g>
+<ellipse cx="77" cy="15" rx="7.5" ry="8" fill="url(#rvEar)"/>
+<ellipse cx="24.5" cy="17.5" rx="8.4" ry="8.6" fill="url(#rvEar)"/>
+<ellipse cx="50" cy="43" rx="41.8" ry="38" fill="url(#rvPorcelain)" stroke="#bec5e2" stroke-width=".85"/>
+<path d="M23 26Q33 10 54 9" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M41 6c-27 11-39 56-5 72" fill="none" stroke="#ced2eb" stroke-width=".85"/>
+<path d="M41 6C15 18 4 62 37 78" fill="none" stroke="#fff" stroke-opacity=".58" stroke-width=".8"/>
+<ellipse cx="56" cy="43.6" rx="31.2" ry="32.7" fill="url(#rvRim)"/>
+<ellipse cx="56.4" cy="43.6" rx="29.2" ry="30.5" fill="url(#rvGlass)" stroke="#12172b" stroke-width=".9"/>
+<ellipse cx="56.5" cy="43" rx="16.1" ry="16.6" fill="#0e1128" stroke="#666c91" stroke-width="1"/>
+<circle cx="56.5" cy="43" r="12.8" fill="url(#rvLens)" stroke="#555b83" stroke-width=".8"/>
+<circle cx="56.5" cy="43" r="7.7" fill="#080d21" stroke="#333b76"/>
+<path d="M48 50Q55 58 64 51" stroke="#7571d5" stroke-linecap="round" stroke-width="1.4" opacity=".85" fill="none"/>
+<path d="M32 44C30 29 44 12 63 17Q64 33 32 44" fill="url(#rvShine)"/>
+<ellipse cx="51.6" cy="37.6" rx="3.7" ry="3.1" transform="rotate(-35 51.6 37.6)" fill="#edf9ff" opacity=".91"/>
+<circle cx="60" cy="47" r="1.6" fill="#a9b4ff"/>
+<circle cx="56.5" cy="64.5" r="4.6" fill="#77ffcd" opacity=".13"/>
+<circle cx="56.5" cy="64.5" r="2.55" fill="#62ffd6"/>
+<circle cx="56" cy="63.9" r="1.13" fill="#ceffef"/>
+</svg>

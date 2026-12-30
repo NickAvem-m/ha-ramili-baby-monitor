@@ -4,11 +4,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const root = new URL("../custom_components/ramili_talk/", import.meta.url);
 const read = name => readFile(new URL(name, root), "utf8");
-const {version} = JSON.parse(await read("manifest.json"));
-const fields = "./settings-fields.js?v=" + version;
+const fields = '"./settings-fields.js" + buildQuery';
 const source = await read("settings.js");
 assert(source.includes(fields));
-assert((await read("panel.js")).includes("settings.js?v=" + version));
+assert((await read("panel.js")).includes('settings.js" + new URL(import.meta.url).search'));
 const url = text => "data:text/javascript;base64," + Buffer.from(text).toString("base64");
 let Window;
 globalThis.HTMLElement = class {};
@@ -16,7 +15,7 @@ globalThis.customElements = {
   get() {},
   define(name, klass) {assert.equal(name,"ramili-settings"); Window = klass;}
 };
-const editor = source.replace(fields, url(await read("settings-fields.js")));
+const editor = source.replace(fields, JSON.stringify(url(await read("settings-fields.js"))));
 const {openSettings, Flow} = await import(url(editor + "\nexport { Flow };"));
 
 // No DOM access, API calls or dialog for non-admin / disconnected sessions.

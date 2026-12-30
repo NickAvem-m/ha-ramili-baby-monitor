@@ -402,6 +402,7 @@ class AlertOptionsMixin:
         speakers = self._targets("voice")
         prefs = recipients.event_preferences(prefs, "critical")
         causes = {
+            "camera": "камера не выбрана" if self._ru else "camera not selected",
             "pause": "пауза" if self._ru else "paused",
             "night": "по расписанию" if self._ru else "quiet hours",
             "disabled": "отключено" if self._ru else "disabled",
@@ -432,7 +433,7 @@ class AlertOptionsMixin:
                         continue
                     labels = (self._monitor_alerts(model, cameras[model], key)
                               if key in recipients.MONITOR_KINDS else [recipients.ALERTS[key][not self._ru]])
-                    why = recipients.suppressed(prefs, phone, key, model, sent, now=now)
+                    why = recipients.suppressed(prefs, phone, key, model, sent, now=now, binding=cameras[model])
                     if why:
                         skipped.extend(f"{label} ({causes[why]})" for label in labels)
                     else:

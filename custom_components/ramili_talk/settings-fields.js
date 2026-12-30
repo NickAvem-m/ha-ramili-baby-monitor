@@ -150,7 +150,8 @@ function control(parent, field, title, value, context, change) {
     return;
   }
   const label = el("label", "field");
-  const unit = config.unit_of_measurement;
+  const rawUnit = config.unit_of_measurement;
+  const unit = context.ru ? ({min:"мин",s:"с"}[rawUnit] || rawUnit) : rawUnit;
   label.append(el("span", "", unit ? title + " · " + unit : title));
   let editor;
   if (type === "select" || type === "entity") {

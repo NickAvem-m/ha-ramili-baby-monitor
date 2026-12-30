@@ -1333,17 +1333,46 @@
     get description() { return text("description", appLanguage()); }
   });
 
-  // Only a slot key travels in a notification. Resolve the current camera under
-  // the signed-in user's HA permissions, including on a cold Companion start.
+  // The PiP module and the dashboard can finish loading in either order.
+  // Hand off one short-lived request, bound to this viewer and HA login.
+  const pipRequest = Symbol.for("ramili.android.pip.request");
+  function armPip(slot, id, user, connection, event) {
+    const lifecycle = new AbortController();
+    const options = {capture:true, signal:lifecycle.signal};
+    const expires = Date.now() + 12000;
+    const request = window[pipRequest] = {
+      slot, id, user, connection, expires, path:new URL(location.href).pathname,
+      signal:lifecycle.signal,
+      cancel() {
+        if (window[pipRequest] === request) delete window[pipRequest];
+        clearTimeout(timeout);
+        lifecycle.abort();
+      }
+    };
+    const timeout = setTimeout(request.cancel, 12000);
+    for (const name of ["pagehide","pointerdown","keydown"]) window.addEventListener(name, request.cancel, options);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) request.cancel();
+    }, options);
+    window.addEventListener("hass-more-info", e => {
+      if (e !== event) request.cancel();
+    }, options);
+  }
+
+  // Resolve the slot under the signed-in user's HA permissions, including on a cold start.
   let opening;
   function openFromNotification() {
     const url = new URL(location.href);
     const values = url.searchParams.getAll("ramili-view");
+    const previous = window[pipRequest];
+    if (previous && (values.length || previous.path !== url.pathname)) previous.cancel();
     if (values.length !== 1 || !validSlot(values[0])) {
       opening = undefined;
       return;
     }
     if (opening?.url === url.href) return;
+    const markers = url.searchParams.getAll("ramili-pip");
+    const wantsPip = markers.length === 1 && markers[0] === "1" && /Android/i.test(navigator.userAgent);
     const pending = opening = { url: url.href };
     const current = () => opening === pending && location.href === pending.url;
     const finish = () => {
@@ -1351,6 +1380,7 @@
       // Preserve HA's history state and the dashboard's other parameters.
       // Consume before dispatch so closing the dialog cannot reopen it.
       url.searchParams.delete("ramili-view");
+      url.searchParams.delete("ramili-pip");
       history.replaceState(history.state, "", url);
       opening = undefined;
     };
@@ -1380,9 +1410,13 @@
           }
           if (camera && hass.states[camera]) {
             finish();
-            main.dispatchEvent(new CustomEvent("hass-more-info", {
+            const event = new CustomEvent("hass-more-info", {
               bubbles: true, composed: true, detail: { entityId: camera, large: true }
-            }));
+            });
+            if (wantsPip && !localCall) armPip(values[0], camera, account, connection, event);
+            main.dispatchEvent(event);
+            // HA may reuse the already open dialog without a new stream event.
+            if (window[pipRequest]) window.dispatchEvent(new CustomEvent("ramili-notification-pip"));
             return;
           }
         }

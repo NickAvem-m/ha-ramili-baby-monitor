@@ -122,6 +122,7 @@ class Actions(unittest.IsolatedAsyncioTestCase):
         await recipients.push(
             self.hass, self.registry, self.entry.options, self.mode._active,
             kind, "Title", "Event", model=SLOT, extras=self.extras,
+            binding=self.entry.data["cameras"][SLOT],
         )
         return {c.kwargs["target"][0]: c.kwargs["data"] for c in self.send.await_args_list}
 
@@ -146,6 +147,85 @@ class Actions(unittest.IsolatedAsyncioTestCase):
             self.assertIn("image", data)
             self.assertIn("actions", data)
 
+    async def test_button_combinations_keep_the_tap_target_and_snapshot_on_both_platforms(self):
+        labels = {
+            "route_1": ["PiP", "Ночник", "Пауза 15 мин"],
+            "route_2": ["Камера и рация", "Включить ночник", "Движение и звук · пауза 15 мин"],
+        }
+        for mask in range(8):
+            selected = [i for i in range(3) if mask & (1 << i)]
+            buttons = [("camera", "light", "pause")[i] for i in selected]
+            self.status["event_attachments"] = {"cry": {"buttons": buttons}}
+            self.extras.handles.clear()
+            payload = await self.push()
+            for route, field in (("route_1", "clickAction"), ("route_2", "url")):
+                data = payload[route]
+                self.assertEqual(data[field], "/dashboard-baby/monitor?ramili-view=RV100_13")
+                if "camera" in buttons:
+                    expected = data[field] + ("&ramili-pip=1" if field == "clickAction" else "")
+                    self.assertEqual(data["actions"][0]["uri"], expected)
+                self.assertIn("image", data)
+                self.assertEqual("actions" in data, bool(selected))
+                self.assertEqual([item["title"] for item in data.get("actions", ())],
+                                 [labels[route][i] for i in selected])
+            self.assertEqual(len(self.extras.handles), 2 * len(set(buttons) - {"camera"}))
+
+    async def test_light_only_never_falls_back_to_other_buttons(self):
+        self.status["event_attachments"] = {"cry": {"buttons": ["light"]}}
+        for state in ("on", "unknown", "unavailable"):
+            self.registry.states[LIGHT].state = state
+            for data in (await self.push()).values():
+                self.assertNotIn("actions", data)
+                self.assertIn("image", data)
+        self.assertFalse(self.extras.handles)
+
+    async def test_recheck_each_command_on_old_notifications(self):
+        light, pause = await self.tokens()
+        self.status["event_attachments"] = {"cry": {"buttons": ["camera", "pause"]}}
+        await self.tap(light)
+        self.services.assert_not_awaited()
+        self.status["event_attachments"]["cry"]["buttons"] = ["light"]
+        await self.tap(pause)
+        self.update.assert_not_called()
+        data = (await self.push())["route_1"]
+        await self.tap(data["actions"][0]["action"])
+        self.services.assert_awaited_once()
+
+    async def test_replacement_with_same_buttons_never_inherits_old_handles(self):
+        light, pause = await self.tokens()
+        replacement = {**PAIR, "entry": "new"}
+        self.entry.data["cameras"][SLOT] = replacement
+        self.entry.options["monitor"][SLOT]["binding"] = replacement
+        await self.tap(light)
+        await self.tap(pause)
+        self.update.assert_not_called()
+        self.services.assert_not_awaited()
+
+    async def test_settings_changed_during_permission_check_suppress_stale_buttons(self):
+        self.status["event_attachments"] = {"cry": {"buttons": ["pause"]}}
+
+        async def disable(_owner):
+            self.status["event_attachments"]["cry"]["buttons"].clear()
+            return self.user
+
+        self.hass.auth.async_get_user.side_effect = disable
+        for data in (await self.push()).values():
+            self.assertNotIn("actions", data)
+        self.assertFalse(self.extras.handles)
+
+    async def test_excluding_camera_blocks_only_that_event_and_its_old_buttons(self):
+        light, pause = await self.tokens()
+        self.entry.options.update(voice_kinds=["cry"], event_camera_exclusions={"cry": {SLOT: dict(PAIR)}})
+        self.assertEqual(await self.push("cry"), {})
+        self.send.assert_not_awaited()
+        await self.tap(light)
+        await self.tap(pause)
+        self.services.assert_not_awaited()
+        self.update.assert_not_called()
+        self.assertEqual(set(await self.push("motion")), {"route_1", "route_2"})
+        self.entry.data["cameras"][SLOT] = {**PAIR, "entry": "replacement"}
+        self.assertEqual(set(await self.push("cry")), {"route_1", "route_2"})
+
     async def test_platform_payloads_respect_shared_settings_and_are_unique(self):
         self.registry.phones.append(self.one)
         payload = await self.push()
@@ -159,13 +239,39 @@ class Actions(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(data[field], "/dashboard-baby/monitor?ramili-view=RV100_13")
             uri, light, pause = data["actions"]
             self.assertEqual(uri["action"], "URI")
-            self.assertEqual(uri["uri"], data[field])
+            self.assertEqual(uri["uri"], data[field] + ("&ramili-pip=1" if field == "clickAction" else ""))
             for button in (light, pause):
                 self.assertTrue(button["authenticationRequired"])
                 self.assertNotIn(hook, button["action"])
                 tokens.add(button["action"])
         self.assertEqual(len(tokens), 4)
         self.services.assert_not_awaited()
+
+    async def test_android_actions_preserve_motion_text_and_speech(self):
+        self.entry.options["voice_kinds"] = ["motion"]
+        await self.push("motion")
+        calls = [call.kwargs for call in self.send.await_args_list]
+        visible = {c["target"][0]: c for c in calls if c["message"] != "TTS"}
+        android, ios = visible["route_1"], visible["route_2"]
+        self.assertEqual([b["title"] for b in android["data"]["actions"]],
+                         ["PiP", "Ночник", "Пауза 15 мин"])
+        self.assertEqual(android["message"], "Обнаружено движение")
+        self.assertEqual(ios["message"], "Обнаружено движение")
+        self.assertEqual(ios["data"]["actions"][0]["title"], "Камера и рация")
+        self.assertEqual([c["data"]["tts_text"] for c in calls if c["message"] == "TTS"],
+                         ["Nursery. Обнаружено движение."])
+
+    async def test_pause_button_preserves_cry_text_without_light(self):
+        self.hass.config.language = "en"
+        self.registry.states[LIGHT].state = "on"
+        payload = await self.push("cry")
+        self.assertEqual([b["title"] for b in payload["route_1"]["actions"]], ["PiP", "Pause 15 min"])
+        android = next(c.kwargs for c in self.send.await_args_list if c.kwargs["target"] == ["route_1"])
+        self.assertEqual(android["message"], "Crying detected")
+        self.status["actions"] = False
+        await self.push("cry")
+        for call in self.send.await_args_list:
+            self.assertEqual(call.kwargs["message"], "Crying detected")
 
     async def test_pause_only_this_phone_for_fifteen_minutes_and_never_repeat(self):
         _, pause = await self.tokens()
@@ -299,9 +405,9 @@ class Actions(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("actions", data)
             self.assertIn("image", data)
         self.status.update(actions=True, snapshots=False)
-        for data in (await self.push("ring")).values():
+        for hook, data in (await self.push("ring")).items():
             self.assertNotIn("image", data)
-            self.assertEqual(data["actions"][0]["title"], "Camera & talk")
+            self.assertEqual(data["actions"][0]["title"], "PiP" if hook == "route_1" else "Camera & talk")
 
     async def test_privacy_and_unavailable_camera_do_not_leak_images(self):
         for value in ("on", "unavailable", "unknown"):

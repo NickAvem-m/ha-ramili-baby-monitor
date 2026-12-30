@@ -47,22 +47,42 @@ Administrators can set [Talkback volume](talk.md#talkback-volume) below each cam
 
 Sign in as an administrator. Finish talkback and Smart Life pairing and wait for the motor to stop. Tap **Ramili settings** at the bottom of the **Settings** card. The window covers all cameras even on a single-camera card.
 
-![Ramili settings menu](../../assets/en/settings-window.png)
+![Ramili settings overview](../../assets/en/settings-window.png)
 
-| Task | Section |
+Tap an **event name** to choose recipients, sound and other settings. Tap **Save** to apply your changes.
+
+To change one alert on one phone, tap the **icon under the phone name**. Choosing a mode saves it immediately. **No speech** keeps the notification and uses the phone’s sound settings. **Off** disables that event on the phone. An orange dot marks an alert that would currently be skipped. Tap **Who gets it?** to see why without sending a message.
+
+Under **Cameras**, tap a camera card. A check mark identifies the selected camera. Its shortcuts appear below the cards.
+
+| What to change | Shortcut |
 |---|---|
-| Check connection, power, temperature or humidity and set the night light and lullaby timers | [Cameras and timers](monitoring.md) → choose a camera |
-| Link Smart Life, check audio or set a minimum speaker level | [Talkback](talk.md) → expand the camera’s controls |
-| Add phones, name cameras, configure an event or pause alerts | [Notifications](alerts-settings.md) |
-| Check camera connections, preview recipients or test a single phone | [Checks and tests](recipients.md#test-one-phone) |
-| See which camera reported an event and when | [Event log](alerts-settings.md#event-log) |
-| Add, replace or remove a camera | [Camera assignments](extra-cameras.md) |
+| Night light and lullaby shutoff times | [Timers](monitoring.md#sleep-timers) |
+| Temperature and humidity sensors and limits | [Climate](monitoring.md#temperature-and-humidity) |
+| Video, connection and power checks | [Connection and power](monitoring.md#connection-and-power) |
 
-Use **Back** for the previous step or **All settings** for this menu. Tap **Save** to apply a form. Talkback volume saves immediately. Camera assignments take effect when you choose **Save list**.
+Tap **Names and view** to edit [camera names and the destination view](recipients.md#notification-appearance).
+
+If there are no phones yet, tap **Alerts → Add a phone**. After you save the first phone, the event table, **Who gets it?** and **Edit multiple events** appear.
+
+Under **Alerts**, tap **Call**, **Crying**, **Motion** or **Sound**. Choose [snapshots and buttons](alerts-settings.md#snapshots-and-actions) for each camera on that event screen.
+
+| Task | Where to find it on the overview |
+|---|---|
+| Set shared events, Android channels, iPhone sounds and priorities or speech | [Alerts → Edit multiple events](alerts-settings.md) |
+| Set exclusions or speech language for one phone | **Alerts** → tap the phone’s column heading → [Language and exceptions](recipients.md#speech-language) |
+| Pause alerts or set a schedule | **Modes** → [Pause alerts or Quiet hours](alerts-settings.md#exceptions-and-pauses) |
+| Add, replace or remove a camera | [Cameras → Camera assignments](extra-cameras.md) |
+| Link Smart Life, check audio or set a minimum speaker level | [More → Talkback and volume](talk.md) |
+| Add phones or assign owners | [More → Phones and owners](recipients.md) |
+| Check camera connections, preview recipients or test a single phone | [More → Checks and tests](recipients.md#test-one-phone) |
+| See which camera reported an event and when | [More → Event log](alerts-settings.md#event-log) |
+
+Use **Back** for the previous step, **Overview** for the main screen and **×** to close the window. Tap **Save** to apply a form. Talkback volume saves immediately. Camera assignments take effect when you choose **Save list**.
 
 The **Event log** button next to **Ramili settings** shows events for the cameras on the card. The log inside the settings window covers all cameras.
 
-The standard menu is available under **Settings → Devices & services → Ramili Baby Monitor → Configure**. To review a single alert, open **Notifications → By event**. Both interfaces share the same settings. After saving in one, reopen the section in the other.
+If the overview is unavailable, use the built-in HA form under **Settings → Devices & services → Ramili Baby Monitor → Configure**. To review a single alert, open **Notifications → By event**. Both interfaces share the same settings. After saving in one, reopen the section in the other.
 
 ## Edit a card
 

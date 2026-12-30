@@ -277,7 +277,8 @@ class Options(unittest.IsolatedAsyncioTestCase):
         ):
             result = await edit(self._event_request(**changes))
             self.assertEqual(result["errors"][key], error)
-        for changes in ({"phones": ["third"]}, {"voice": "loud"}, {"actions": ["RV100_9"]}):
+        for changes in ({"phones": ["third"]}, {"voice": "loud"}, {"actions": ["RV100_9"]},
+                        {"event_cameras": ["RV100_9"]}):
             self.assertEqual((await edit(self._event_request(**changes)))["reason"], "changed")
         await edit(self._event_request(ios_level="critical"))
         f.config_entry.options = {**self.prefs, "revision": "new"}
@@ -300,6 +301,32 @@ class Options(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(prefs["voice_kinds"], ["ring", "climate"])
         self.assertEqual(prefs["voice_streams"], {"climate": "music_stream"})
         self.assertEqual(prefs["ios_critical"], ["climate"])
+
+    async def test_event_cameras_are_per_binding_and_preserved_by_old_forms(self):
+        self.install_entries()
+        f = self.flow
+        f.config_entry.data["cameras"]["VRC400"] = {"entry": "portable"}
+        for kind in self.module.recipients.ALERTS:
+            form = await getattr(f, "async_step_event_" + kind)()
+            self.assertEqual("event_cameras" in form["data_schema"], kind in ("motion", "sound", "cry", "ring"))
+        await f.async_step_event_ring(self._event_request(event_cameras=["RV100"]))
+        await f.async_step_event_cry(self._event_request(event_cameras=[]))
+        await f.async_step_event_ring(self._event_request(importance="high"))
+        prefs = f.config_entry.options
+        self.assertEqual(prefs["event_camera_exclusions"], {
+            "ring": {"VRC400": {"entry": "portable"}},
+            "cry": {"RV100": {}, "VRC400": {"entry": "portable"}},
+        })
+        self.assertNotIn("monitor", prefs)
+        mode = Stub(_active=lambda: self.module.recipients.ALL, last_sent={})
+        f.hass.data["ramili_talk"] = Stub(call=None, pair=None, notification_mode=mode)
+        report = (await f.async_step_routing())["description_placeholders"]["report"]
+        self.assertEqual(report.count("Call button (camera not selected)"), 2)
+        self.assertEqual(report.count("Crying (camera not selected)"), 4)
+        await f.async_step_event_ring(self._event_request(event_cameras=["RV100", "VRC400"]))
+        self.assertNotIn("ring", f.config_entry.options["event_camera_exclusions"])
+        await f.async_step_event_cry(self._event_request(event_cameras=["RV100", "VRC400"]))
+        self.assertEqual(f.config_entry.options["event_camera_exclusions"], {})
 
     async def test_event_quiet_hours_and_attachments_remain_camera_specific(self):
         self.install_entries()
@@ -332,13 +359,91 @@ class Options(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(f.config_entry.options["monitor"]["RV100"]["status"],
                          {"actions": False, "snapshots": False, "tuya": True})
 
+    async def test_button_defaults_and_independent_choices_by_camera_and_event(self):
+        self.install_entries()
+        f = self.flow
+        f.config_entry.data["cameras"].update(VRC400={"entry": "portable"}, RV100_2={"entry": "new"})
+        self.prefs["monitor"] = {
+            "RV100": {"binding": {}, "status": {
+                "actions": True, "tuya": True, "event_attachments": {"cry": {"actions": False}},
+            }},
+            "VRC400": {"binding": {"entry": "portable"}, "status": {
+                "event_attachments": {"cry": {"actions": True, "snapshots": True}},
+            }},
+            "RV100_2": {"binding": {"entry": "old"}, "status": {
+                "event_attachments": {"ring": {"buttons": ["light"]}},
+            }},
+        }
+        before = json.dumps(self.prefs)
+        suggested = {}
+
+        def capture(schema, values):
+            suggested.update(values)
+            return schema
+
+        f.add_suggested_values_to_schema = capture
+        keys = ("button_camera", "button_light", "button_pause")
+        for kind, expected in (("ring", "RV100"), ("cry", "VRC400"), ("motion", "RV100"), ("sound", "RV100")):
+            schema = (await getattr(f, "async_step_event_" + kind)())["data_schema"]
+            self.assertNotIn("actions", schema)
+            for key in keys:
+                self.assertTrue(schema[key]["multiple"])
+                self.assertEqual(suggested[key], [expected])
+        payload = self._event_request(
+            button_camera=["VRC400"], button_light=["RV100", "VRC400"], button_pause=[],
+            snapshots=["RV100"], repeat=30, night=True,
+        )
+        await f.async_step_event_motion(payload)
+        self.assertEqual(json.dumps(self.prefs), before)
+        stored = f.config_entry.options["monitor"]
+        self.assertEqual(stored["RV100"]["status"], {
+            "actions": True, "tuya": True, "event_attachments": {
+                "cry": {"actions": False}, "motion": {"buttons": ["light"], "snapshots": True},
+            },
+        })
+        self.assertEqual(stored["VRC400"]["status"]["event_attachments"], {
+            "cry": {"actions": True, "snapshots": True}, "motion": {"buttons": ["camera", "light"]},
+        })
+        await f.async_step_event_motion()
+        for key in (*keys, "snapshots"):
+            self.assertEqual(suggested[key], payload[key])
+        await f.async_step_event_motion(payload)
+        self.assertEqual(self.reloads, ["demo"])
+        await f.async_step_event_motion({**payload, **dict.fromkeys(keys, [])})
+        stored = f.config_entry.options["monitor"]
+        self.assertEqual(stored["RV100"]["status"]["event_attachments"]["motion"],
+                         {"actions": False, "snapshots": True})
+        self.assertNotIn("motion", stored["VRC400"]["status"]["event_attachments"])
+        await f.async_step_event_motion({**payload, **dict.fromkeys(keys, ["RV100", "VRC400"]), "snapshots": []})
+        stored = f.config_entry.options["monitor"]
+        self.assertNotIn("motion", stored["RV100"]["status"]["event_attachments"])
+        self.assertEqual(stored["VRC400"]["status"]["event_attachments"]["motion"], {"actions": True})
+        f._monitor_slot = "VRC400"
+        await f.async_step_monitor_attachments({"reset": True, "navigation": "save"})
+        self.assertNotIn("event_attachments", f.config_entry.options["monitor"]["VRC400"]["status"])
+        self.assertEqual(f.config_entry.options["monitor"]["RV100"], stored["RV100"])
+
+    async def test_reject_invalid_button_choices_and_stale_forms(self):
+        self.install_entries()
+        f = self.flow
+        for invalid in ({"button_camera": ["RV100_3"]}, {"button_light": "RV100"}, {"button_pause": None},
+                        {"button_pause": [[]]}, {"button_new": ["RV100"]},
+                        {"actions": ["RV100"], "button_camera": []}):
+            self.assertEqual((await f.async_step_event_ring(self._event_request(**invalid)))["reason"], "changed")
+        payload = self._event_request(button_camera=["RV100"], button_pause=[], button_light=[])
+        self.assertEqual((await f.async_step_event_climate(payload))["reason"], "changed")
+        await f.async_step_event_ring()
+        f.config_entry.data = {"cameras": {"RV100": {"entry": "new"}}}
+        self.assertEqual((await f.async_step_event_ring(payload))["reason"], "changed")
+        self.assertEqual(self.reloads, [])
+
     async def test_three_sections_and_platforms_are_visible_without_phones(self):
         self.flow.config_entry.options = {}
         menu = (await self.flow.async_step_init())["menu_options"]
         self.assertEqual(menu, ["monitor", "notifications", "readiness"])
         notifications = (await self.flow.async_step_notifications())["menu_options"]
         self.assertEqual(notifications, [
-            "phones", "by_event", "events", "phone", "appearance", "attachments",
+            "phones", "by_event", "events", "phone", "appearance",
             "android", "ios", "voice", "quiet", "init",
         ])
         for file in ("strings.json", "translations/ru.json", "translations/en.json"):
@@ -849,7 +954,7 @@ class Options(unittest.IsolatedAsyncioTestCase):
         self.flow._kinds = ["ring"]
         first, second = self.phones
         self.rows["owner"] = Stub(id="owner", disabled_by=None, entity_id="person.owner")
-        for changes in ({"owner": "owner"}, {"label": "other"}, {"entry": "new"}):
+        for changes in ({"owner": "owner"}, {"entry": "new"}):
             with self.subTest(changes=changes):
                 self.flow._rows = [dict(first, **changes), second]
                 self.rows["first"].config_entry_id = self.flow._rows[0]["entry"]
@@ -857,10 +962,21 @@ class Options(unittest.IsolatedAsyncioTestCase):
                 self.assertNotEqual(changed["revision"], "original")
                 self.assertEqual(changed["voice_kinds"], [])
 
-    async def test_swapping_phone_labels_cannot_retarget_single_phone_mode(self):
+    async def test_swapping_phone_labels_keeps_revision_and_all_speech_rules(self):
+        self.prefs.update(voice_kinds=["ring", "cry", "climate"],
+                          phone_rules={"first": {"entry": "first", "silent": ["ring"]}})
         self.flow._kinds = ["ring"]
-        self.flow._rows = [dict(self.phones[0], label="second"), dict(self.phones[1], label="first")]
-        self.assertNotEqual(self.flow._save()["data"]["revision"], "original")
+        self.flow._rows = [dict(self.phones[1], label="first"), dict(self.phones[0], label="second")]
+        saved = self.flow._save()["data"]
+        self.assertEqual(saved["revision"], "original")
+        self.assertEqual(saved["voice_kinds"], self.prefs["voice_kinds"])
+        self.assertEqual(saved["phone_rules"], self.prefs["phone_rules"])
+        self.flow.config_entry.options = saved
+        self.flow._rows = self.phones
+        again = self.flow._save()["data"]
+        self.assertEqual(again["legacy_recipient_labels"], saved["legacy_recipient_labels"])
+        self.flow._rows = self.phones[:1]
+        self.assertFalse(self.flow._save()["data"]["legacy_recipient_labels"])
 
     async def test_stale_registration_is_rejected_even_for_unchanged_phones(self):
         self.flow._kinds = ["ring"]
@@ -944,7 +1060,7 @@ class Options(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("phones", f.config_entry.options)
         saved = await f.async_step_initial_events({"navigation":"save", "kinds":["ring", "sound"]})
         self.assertEqual(saved["step_id"], "notifications")
-        self.assertIn("Уведомления и вызов", saved["description_placeholders"]["status"])
+        self.assertIn("Получатели", saved["description_placeholders"]["status"])
         self.assertIn("Голос на Android", saved["description_placeholders"]["status"])
         self.assertEqual(self.reloads, ["demo"])
         prefs = f.config_entry.options
@@ -999,9 +1115,9 @@ class Options(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(f.config_entry.options, self.prefs)
                 self.assertEqual(self.reloads, [])
             else:
-                self.assertIn("Select recipients", result["description_placeholders"]["status"])
-                self.assertEqual(f.config_entry.options["voice_kinds"], [])
-                self.assertNotEqual(f.config_entry.options["revision"], "original")
+                self.assertEqual(result["description_placeholders"]["status"], "✓ Saved")
+                self.assertEqual(f.config_entry.options["voice_kinds"], ["ring"])
+                self.assertEqual(f.config_entry.options["revision"], "original")
                 self.assertEqual(self.reloads, ["demo"])
 
     async def test_single_camera_skips_picker_and_separate_pages_preserve_status_fields(self):
@@ -1018,7 +1134,9 @@ class Options(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("actions", status["data_schema"])
         form = await f.async_step_attachments()
         self.assertEqual(form["step_id"], "monitor_attachments")
-        self.assertEqual(list(form["data_schema"]), ["snapshots", "actions", "navigation"])
+        self.assertEqual(list(form["data_schema"]),
+                         ["snapshots", "button_camera", "button_light", "button_pause", "navigation"])
+        self.assertEqual([k.default for k in form["data_schema"] if k.startswith("button_")], [True] * 3)
         result = await f.async_step_monitor_attachments({"navigation":"back","snapshots":True})
         self.assertEqual(result["step_id"], "notifications")
         self.assertEqual(self.reloads, [])
@@ -1037,6 +1155,78 @@ class Options(unittest.IsolatedAsyncioTestCase):
         })
         self.assertEqual(self.reloads, ["demo","demo"])
         self.assertEqual(self.prefs["monitor"]["RV100"]["status"], old)
+
+    async def test_camera_default_subset_keeps_event_exceptions_until_explicit_reset(self):
+        self.install_entries()
+        f = self.flow
+        overrides = {
+            "ring": {"actions": True}, "cry": {"actions": False},
+            "sound": {"buttons": ["pause"]}, "motion": {"snapshots": False},
+        }
+        old = {"actions": True, "event_attachments": overrides, "onvif": True}
+        self.prefs["monitor"] = {"RV100": {"binding": {}, "status": old}}
+        form = await f.async_step_attachments()
+        self.assertIn("Motion", form["description_placeholders"]["overrides"])
+        self.assertEqual(list(form["data_schema"]), [
+            "snapshots", "button_camera", "button_light", "button_pause", "reset", "navigation",
+        ])
+        edit = f.async_step_monitor_attachments
+        payload = dict(navigation="save", snapshots=True, button_camera=True, button_light=True, button_pause=False)
+        for invalid in ({"button_pause": "no"}, {"button_new": True}, {"actions": True}, {"reset": 1}):
+            self.assertEqual((await edit({**payload, **invalid}))["reason"], "changed")
+        self.assertEqual(self.reloads, [])
+        await edit(payload)
+        status = f.config_entry.options["monitor"]["RV100"]["status"]
+        self.assertEqual(status, {"snapshots": True, "buttons": ["camera", "light"],
+                                  "event_attachments": overrides, "onvif": True})
+        buttons = self.module.recipients.notification_buttons
+        self.assertEqual(buttons(status, "ring"), ["camera", "light", "pause"])
+        self.assertEqual(buttons(status, "cry"), [])
+        self.assertEqual(buttons(status, "sound"), ["pause"])
+        self.assertEqual(buttons(status, "motion"), ["camera", "light"])
+        self.assertEqual(buttons(status, "battery"), [])
+        form = await f.async_step_attachments()
+        self.assertEqual([k.default for k in form["data_schema"] if k != "navigation"],
+                         [True, True, True, False, False])
+        stale = await edit({"actions": True, "navigation": "save"})
+        self.assertEqual(stale["reason"], "changed")
+        await edit({**payload, "reset": False})
+        self.assertEqual(self.reloads, ["demo"])
+        await edit({**payload, "reset": True})
+        self.assertEqual(f.config_entry.options["monitor"]["RV100"]["status"],
+                         {"snapshots": True, "buttons": ["camera", "light"], "onvif": True})
+        self.assertNotIn("reset", (await f.async_step_attachments())["data_schema"])
+        await edit({**payload, "button_pause": True})
+        self.assertEqual(f.config_entry.options["monitor"]["RV100"]["status"],
+                         {"snapshots": True, "actions": True, "onvif": True})
+        await edit({**payload, "button_light": False, "button_camera": False})
+        self.assertEqual(f.config_entry.options["monitor"]["RV100"]["status"],
+                         {"snapshots": True, "actions": False, "onvif": True})
+
+    async def test_event_selection_relative_to_partial_camera_default(self):
+        self.install_entries()
+        f = self.flow
+        self.prefs["monitor"] = {"RV100": {"binding": {}, "status": {"buttons": ["light"]}}}
+        edit = f.async_step_event_ring
+        def status():
+            return f.config_entry.options["monitor"]["RV100"]["status"]
+        def request(camera, light, pause):
+            return self._event_request(
+                button_camera=["RV100"] if camera else [], button_light=["RV100"] if light else [],
+                button_pause=["RV100"] if pause else [], snapshots=["RV100"],
+            )
+        for choice, expected in (
+            ((True, True, True), {"actions": True}),
+            ((False, False, False), {"actions": False}),
+            ((True, False, True), {"buttons": ["camera", "pause"]}),
+            ((False, True, False), {}),
+        ):
+            await edit(request(*choice))
+            self.assertEqual(status()["event_attachments"]["ring"], {"snapshots": True, **expected})
+        await edit({**request(False, True, False), "snapshots": []})
+        self.assertEqual(status(), {"buttons": ["light"]})
+        await edit(self._event_request(actions=["RV100"], snapshots=[]))
+        self.assertEqual(status(), {"buttons": ["light"]})
 
     async def test_attachments_require_matching_camera_and_clear_stale_binding(self):
         self.install_entries()
@@ -1101,6 +1291,7 @@ class Options(unittest.IsolatedAsyncioTestCase):
         self.assertIn("VRC400 №12", str(choose["data_schema"]["slot"]))
         await f.async_step_monitor({"navigation": "next", "slot": "VRC400_12"})
         timer = await f.async_step_monitor_timers()
+        self.assertEqual(set(map(str, timer["data_schema"])), {"nightlight", "lullaby", "navigation"})
         nav = timer["data_schema"]["navigation"]
         self.assertEqual(nav["options"], ["save", "back", "home"])
         for key in timer["data_schema"]:
@@ -1109,7 +1300,7 @@ class Options(unittest.IsolatedAsyncioTestCase):
         back = await f.async_step_monitor_timers({"navigation":"back", "lullaby":-1})
         self.assertEqual(back["step_id"], "monitor_setup")
         self.assertEqual(self.reloads, [])
-        data = {"navigation":"save", "lullaby":15, "nightlight":30, "fade":5}
+        data = {"navigation":"save", "lullaby":15, "nightlight":30}
         saved = await f.async_step_monitor_timers(data)
         self.assertEqual(saved["step_id"], "monitor_setup")
         self.assertEqual(saved["description_placeholders"]["camera"], "VRC400 №12")
@@ -1117,7 +1308,7 @@ class Options(unittest.IsolatedAsyncioTestCase):
         await f.async_step_monitor_timers(data)
         self.assertEqual(self.reloads, ["demo"])
         options = f.config_entry.options
-        self.assertEqual(options["monitor"]["VRC400_12"]["timers"]["lullaby"], 15)
+        self.assertEqual(options["monitor"]["VRC400_12"]["timers"], {"nightlight":30, "lullaby":15})
         self.assertEqual(options["phones"], self.phones)
         self.assertNotIn("navigation", options)
         await f.async_step_monitor({"navigation":"next", "slot":"RV100"})

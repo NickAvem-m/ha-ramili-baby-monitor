@@ -64,9 +64,11 @@ Refresh Home Assistant. On an editable dashboard, select **Add card → Ramili �
 |---|---|
 | ![View and camera selection](assets/en/editor.png) | ![Lullabies, night light, detection and diagnostics](assets/en/settings.png) |
 
-On the **Settings** card, administrators can set **Talkback volume** for each camera. Tap [Ramili settings](docs/en/dashboard.md#ramili-settings) next to [Event log](docs/english.md#event-log) to manage cameras, Smart Life, timers, notifications and tests. **Back** returns to the previous step. **All settings** opens the main menu.
+On the **Settings** card, administrators can set **Talkback volume** for each camera. Tap [Ramili settings](docs/en/dashboard.md#ramili-settings) next to [Event log](docs/english.md#event-log) to manage cameras, Smart Life, timers, notifications and tests. **Back** returns to the previous step. **Overview** returns to the main screen.
 
-![Ramili settings on the dashboard](assets/en/settings-window.png)
+Under **Cameras**, tap a camera to open its [timers and checks](docs/en/monitoring.md). Open **Camera assignments** to add, replace or remove a camera.
+
+![Ramili settings overview](assets/en/settings-window.png)
 
 | Minimum speaker level during talkback | Recent camera events |
 |---|---|
@@ -84,15 +86,13 @@ Expand **Talk and lullabies** under the video to [set up talkback](docs/english.
 
 ## Phone alerts
 
-1. On the **Settings** card, tap **Ramili settings → Notifications → [Phones and names](docs/en/recipients.md)**. Select Companion phones, name each one and choose events. Link each phone to a person if you use **Home only**.
-2. Open **Alerts and calls**. Choose **All**, **Home only** or a single phone and tap **Save**. The selector above the video controls the same setting. Delivery is off by default.
-3. Open an event and select recipients. Expand **Android** to set the channel, importance and speech or **iPhone** to set the sound and priority. **Preview** shows the draft without sending it. Tap **Save**.
+1. On the **Settings** card, tap **Ramili settings → More → [Phones and owners](docs/en/recipients.md)**. Select Companion phones, name each one and choose events. Link each phone to a person if you use **Home only**.
+2. Under **Alerts → Recipients**, choose **All**, **Home only** or a single phone. The selector above the video controls the same setting. Delivery is off by default.
+3. Tap the event name to select recipients. Expand **Android** to set the channel, importance and speech or **iPhone** to set the sound and priority. **Preview** shows the draft without sending it. Tap **Save**.
 
-| [Notifications by event](docs/en/alerts-settings.md#choose-an-event) | [VRC400 low battery](docs/en/recipients.md#low-battery-on-vrc400) |
-|---|---|
-| ![Event list and shared settings](assets/en/alert-events.png) | ![Recipients and sound settings for low battery](assets/en/battery-alert.png) |
+[Alerts by event](docs/en/alerts-settings.md#choose-an-event) · [VRC400 low battery](docs/en/recipients.md#low-battery-on-vrc400)
 
-For spoken calls on Android, set **Call button → Android → Speech** to **Alarm**. Speech may play even on vibrate. Set **Speech** to **Off** for **Low battery** and **Critical battery · 10%**. Use a regular Android notification channel for both. The phone controls its sound.
+For spoken calls on Android, set **Call → Android → Speech** to **Alarm**. Speech may play even on vibrate. Set **Speech** to **Off** for **Low battery** and **Critical battery · 10%**. Use a regular Android notification channel for both. The phone controls its sound.
 
 **Home Assistant forms** under **Settings → Devices & services → Ramili Baby Monitor → Configure → Notifications** edit the same settings. Choose **By event** for individual alerts.
 
@@ -100,14 +100,14 @@ For spoken calls on Android, set **Call button → Android → Speech** to **Ala
 |---|---|---|
 | ![Phone selection](assets/en/phones.png) | ![Recipient name and presence](assets/en/owner.png) | ![Events for all cameras](assets/en/events.png) |
 
-| Notifications | Snapshots and buttons | Delivery mode |
-|---|---|---|
-| ![Notification settings](assets/en/notifications.png) | ![Optional snapshot and actions for a camera](assets/en/attachments.png) | ![Delivery options](assets/en/recipients.png) |
+| Motion alert buttons | Delivery mode |
+|---|---|
+| ![Snapshot and button choices for motion alerts](assets/en/attachments.png) | ![Delivery options](assets/en/recipients.png) |
 
-- In **Notifications**, choose [camera names and the destination view](docs/english.md#notification-appearance), [snapshots and buttons](docs/en/alerts-settings.md#snapshots-and-actions), [Android and iPhone alerts](docs/en/alerts-settings.md#mobile-alerts) and quiet hours.
+- Under **Cameras → Names and view**, choose [camera names and the destination view](docs/english.md#notification-appearance). Use **Alerts → Edit multiple events** for shared [Android and iPhone settings](docs/en/alerts-settings.md#mobile-alerts).
 - For Android, [choose a speech language](docs/en/recipients.md#speech-language) for each phone. Written alerts follow the HA server language.
-- In **Cameras and timers**, set up [connection, video, battery and climate checks](docs/en/monitoring.md#monitoring-and-timers).
-- In **Checks and tests**, preview recipients or [send a test to one phone](docs/english.md#test-one-phone).
+- Open **Call**, **Crying**, **Motion** or **Sound** under **Alerts**. In [Snapshots and buttons](docs/en/alerts-settings.md#snapshots-and-actions), choose the snapshot and buttons for each camera. The former **Camera** selection now controls [experimental PiP on Android](docs/en/pip.md#from-a-notification) and **Camera & talk** on iPhone. Existing choices are preserved. Tapping the notification itself still opens the regular player.
+- In **More → Checks and tests**, preview recipients or [send a test to one phone](docs/english.md#test-one-phone).
 
 > [!WARNING]
 > Keep an independent way to monitor your child. Video, alerts and motor controls can fail if a connection drops. Keep camera ports closed to the internet.

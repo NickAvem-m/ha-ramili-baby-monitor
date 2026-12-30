@@ -2,9 +2,11 @@
 
 **English** · [Русский](../monitoring.md) · [All guides](../../README.md) · [Install](install.md) · [Dashboard](dashboard.md) · [Phone alerts](recipients.md)
 
-Open **[Ramili settings](dashboard.md#ramili-settings) → Cameras and timers**. Choose a camera if prompted, then open a section and save. Each camera has independent settings. Checks and timers are off by default.
+Open **[Ramili settings](dashboard.md#ramili-settings)**. Under **Cameras**, tap a camera. Below the cards, choose **Connection and power**, **Climate** or **Timers**. Save your changes. Each camera has independent settings. Checks and timers are off by default.
 
-For alerts, [add phones and select a delivery mode](recipients.md). In **Notifications**, open **Connection, video and power** or **Temperature and humidity**. Each group has separate [recipients, channel and speech settings](alerts-settings.md#choose-an-event). Speech starts off for both. Only cameras with the relevant checks enabled generate events. Timers also work without phones.
+In the built-in HA form, open **Ramili Baby Monitor → Configure → Cameras and timers**.
+
+For alerts, [add phones and select a delivery mode](recipients.md). Under **Alerts**, open **Connection** or **Climate**. Each group has separate [recipients, channel and speech settings](alerts-settings.md#choose-an-event). Speech starts off for both. Only cameras with the relevant checks enabled generate events. Timers also work without phones.
 
 ## Connection and power
 
@@ -12,7 +14,7 @@ Open **Connection and power**. HA monitors the ONVIF camera entity and Tuya Loca
 
 On the VRC400, turn on **Monitor external power** to report a sustained disconnection and recovery with the same delay. Monitoring starts once HA sees the camera on external power. An unplugged start or missing Tuya data alone does not trigger an alert.
 
-For battery alerts, enable **Notifications → Low battery** and configure the [10% alert](recipients.md#low-battery-on-vrc400) separately. Set a threshold of 10–50% or leave the field blank for the camera threshold. HA only alerts on a downward crossing while unplugged. If a reading crosses both levels, only the critical rule applies. The device setting stays unchanged.
+For battery alerts, enable **Alerts → Low battery** and configure the [10% alert](recipients.md#low-battery-on-vrc400) separately. Set a threshold of 10–50% or leave the field blank for the camera threshold. HA only alerts on a downward crossing while unplugged. If a reading crosses both levels, only the critical rule applies. The device setting stays unchanged.
 
 ![Connection and power settings](../../assets/en/power.png)
 
@@ -45,14 +47,14 @@ For 24-hour graphs, open the **Ramili · Baby monitors** card editor, choose **V
 
 ![One-off timer with a countdown](../../assets/en/timer.png)
 
-**Integration settings.** Under **Cameras and timers**, open **Lullaby and night light timers**. The lullaby duration here is the same setting you change on the dashboard before playback.
+**Integration settings.** Under **Cameras**, select a camera and tap **Timers**. The lullaby duration here is the same setting you change on the dashboard before playback.
 
-Set the night light and lullaby durations independently from 1 to 720 minutes. Zero disables a timer. The night light fade lasts up to 60 minutes and must fit within the timer. A 30-minute timer with a five-minute fade starts dimming after 25 minutes. Dimming needs a steady light and a reported brightness. Adjusting brightness during the fade stops dimming but keeps the switch-off time. The camera may remember the reduced brightness.
+Set the night light and lullaby durations independently from 1 to 720 minutes. Zero disables a timer. For example, you can set the same camera to turn off its night light after 30 minutes and stop its lullaby after 15 minutes.
 
 An automatic countdown starts when HA sees the device switch from off to on. Switching off manually, entering privacy mode or losing the controlled entity cancels the countdown. Changing an automatic duration cancels the corresponding active automatic countdown. Talkback defers commands. HA checks the deadline about every five seconds.
 
-![Automatic shutoff and dimming](../../assets/en/timers.png)
+![Night light and lullaby timers](../../assets/en/timers.png)
 
 ### After a restart
 
-One-off and automatic timers keep their original deadline across HA restarts and integration reloads. HA waits up to two minutes for the same device to report that the light or music is still on. If the deadline passed during the restart, HA can turn it off up to five minutes late. Older deadlines are discarded. Recovery never starts playback, turns on the light or resumes dimming.
+One-off and automatic timers keep their original deadline across HA restarts and integration reloads. HA waits up to two minutes for the same device to report that the light or music is still on. If the deadline passed during the restart, HA can turn it off up to five minutes late. Older deadlines are discarded. Recovery never starts playback or turns on the light.

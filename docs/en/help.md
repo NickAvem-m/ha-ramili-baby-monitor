@@ -29,7 +29,7 @@ Open **Settings → Devices & services → Ramili Baby Monitor → Configure →
 | Video works but sensors do not | End talkback and close the camera app. Check the [Tuya Local profile](profiles.md) and any [profile warnings](#tuya-local-updates) in HA |
 | Unknown `ramili-panel` | Check the Ramili entry. Fully refresh the page or restart Companion. Ramili registers its own card |
 | Camera or controls missing | Check the card’s camera selector, entity availability and permissions. After a replacement check **⋮ → Reconfigure** |
-| Model shown instead of name | Enter names in **Configure → Notifications → Notification appearance** and refresh the dashboard |
+| Model shown instead of name | Enter names in **Configure → Notifications → Camera names and notification link** and refresh the dashboard |
 | No minimum volume or event log | Open the **Settings** card as an administrator. Look below each speaker volume and at the bottom of the card |
 | Entity ID changed | Verify live video. Check **⋮ → Reconfigure → Edit assignment**, then check custom cards and automations |
 | Microphone unavailable | Check HTTPS, microphone permissions, local Wi-Fi access and [Smart Life pairing](talk.md) |
@@ -38,7 +38,7 @@ Open **Settings → Devices & services → Ramili Baby Monitor → Configure →
 
 ## Missing notifications
 
-1. Check **[Ramili settings](dashboard.md#ramili-settings) → Notifications → Phones and names**. Open the [event](alerts-settings.md#choose-an-event) and check **Send notifications** and **Recipients**. If the phone is missing, sign in through Companion on this server and enable the device’s `notify` entity.
+1. Check **[Ramili settings](dashboard.md#ramili-settings) → More → Phones and owners**. Open the [event](alerts-settings.md#choose-an-event) and check **Send notifications** and **Recipients**. If the phone is missing, sign in through Companion on this server and enable the device’s `notify` entity.
 2. On the [monitor card](dashboard.md) choose your phone under **Alerts and calls**. Check delivery mode after changes to phones, owners or camera assignments. For home-only delivery link a person whose current state is `home`.
 3. Open **Configure → Checks and tests → Who would receive an alert now?**. Compare recipients. [Test one phone](recipients.md#test-one-phone) if appropriate.
 4. To check a physical call, end talkback and press the camera button once when safe. Under **Developer tools → States**, find the [call event](profiles.md#verify-the-call-button). Inspect the timestamp and `event_type`. Look for `ring`. A later `missed` event does not send another alert.
@@ -46,7 +46,7 @@ Open **Settings → Devices & services → Ramili Baby Monitor → Configure →
 
 **Battery alerts audible in vibrate mode.** Open [Low battery and Critical battery · 10%](recipients.md#low-battery-on-vrc400) separately. For each, set **Android → Speech → Off** and choose a regular channel. Check the channel in the phone’s Home Assistant notification settings.
 
-**Message without speech.** Open the event under **Ramili settings → Notifications**. Check [Android → Speech](recipients.md#voice-on-android), per-phone exclusions, text-to-speech support and the selected audio stream volume. With the recipient’s permission run **Checks and tests → Test voice**. Alarm volume can be audible in vibrate mode.
+**Message without speech.** Open the event under **Ramili settings → Alerts**. Check [Android → Speech](recipients.md#voice-on-android), per-phone exclusions, text-to-speech support and the selected audio stream volume. With the recipient’s permission run **More → Checks and tests → Test voice**. Alarm volume can be audible in vibrate mode.
 
 **Wrong language.** Check [Speech language](recipients.md#speech-language) for this phone, its installed voice and language support. **Auto** uses the server language. Existing Tuya Local entities may retain their original names.
 

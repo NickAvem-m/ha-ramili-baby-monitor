@@ -20,6 +20,7 @@ EVENTS = {
 }
 BATTERY_KINDS = ("battery", "critical")
 MEDIA_KINDS = ("ring", "cry", "motion", "sound")
+NOTIFICATION_BUTTONS = ("camera", "light", "pause")
 ALERTS = {
     **EVENTS,
     "connectivity": ("Связь, видео и питание", "Connection, video and power"),
@@ -411,8 +412,18 @@ def phone_settings(prefs, phone):
     return rules if rules.get("entry") == phone["entry"] else {}
 
 
-def suppressed(prefs, phone, kind, model, sent, *, now=None):
+def event_camera_enabled(prefs, kind, model, binding):
+    """An excluded camera never suppresses a different pair reusing its slot."""
+    if kind not in MEDIA_KINDS or binding is None:
+        return True
+    excluded = prefs.get("event_camera_exclusions", {}).get(kind, {})
+    return excluded.get(model) != binding
+
+
+def suppressed(prefs, phone, kind, model, sent, *, now=None, binding=None):
     """Use one eligibility check in both the read-only preview and dispatch."""
+    if not event_camera_enabled(prefs, kind, model, binding):
+        return "camera"
     rules = phone_settings(prefs, phone)
     if kind in rules.get("muted", ()):
         return "disabled"
@@ -474,7 +485,30 @@ def voice_mode(prefs, kind):
     return prefs.get("voice_streams", {}).get(kind, prefs.get("voice_stream", "music_stream"))
 
 
+def notification_buttons(status, kind=None):
+    """Read the camera defaults or apply the given event's own selection."""
+    if kind is not None and kind not in MEDIA_KINDS:
+        return []
+    event = status.get("event_attachments", {}).get(kind, {}) if kind else {}
+    source = event if "buttons" in event or "actions" in event else status
+    if "buttons" not in source:
+        return list(NOTIFICATION_BUTTONS) if source.get("actions") is True else []
+    selected = source["buttons"]
+    if not isinstance(selected, (list, tuple)):
+        return []
+    return [name for name in NOTIFICATION_BUTTONS if name in selected]
+
+
+def button_settings(selected):
+    """Keep full and empty selections compatible with the old on/off switch."""
+    if 0 < len(selected) < len(NOTIFICATION_BUTTONS):
+        return {"buttons": selected}
+    return {"actions": bool(selected)}
+
+
 def attachment_enabled(status, kind, name):
+    if name == "actions":
+        return bool(notification_buttons(status, kind))
     return status.get("event_attachments", {}).get(kind, {}).get(name, status.get(name, False))
 
 
@@ -496,7 +530,7 @@ async def push_monitor(hass, registry, prefs, selection, kind, title, message, *
 
 
 async def push(hass, registry, prefs, selection, kind, title, message, *, model=None, tag=None,
-               sent=None, extras=None):
+               sent=None, extras=None, binding=None):
     """Send at most one visible notification per phone, even after a timeout."""
     if kind == "critical":
         prefs = event_preferences(prefs, kind)
@@ -514,16 +548,16 @@ async def push(hass, registry, prefs, selection, kind, title, message, *, model=
             if kind == "ring":
                 tag += "_" + uuid4().hex
     await _dispatch(hass, registry, prefs, selection, kind, title, message, model, tag,
-                    speech=speech, sent=sent, extras=extras)
+                    speech=speech, sent=sent, extras=extras, binding=binding)
 
 
 async def _dispatch(hass, registry, prefs, selection, kind, title, message, model, tag,
-                    *, speech=None, sent=None, extras=None):
+                    *, speech=None, sent=None, extras=None, binding=None):
     async def send(phone, target):
         def active():
             return _destination(phone, selection(), registry, hass.states) == target
 
-        if not active() or suppressed(prefs, phone, kind, model, sent):
+        if not active() or suppressed(prefs, phone, kind, model, sent, binding=binding):
             return
         reservation = None
         if sent is not None and kind in QUIET_KINDS:

@@ -25,7 +25,10 @@ class Frontend(unittest.IsolatedAsyncioTestCase):
         urls, cleanup = [], []
         entry = SimpleNamespace(async_on_unload=cleanup.append)
         register = AsyncMock()
-        hass = SimpleNamespace(http=SimpleNamespace(async_register_static_paths=register))
+        hass = SimpleNamespace(
+            http=SimpleNamespace(async_register_static_paths=register), data={},
+            async_add_executor_job=AsyncMock(side_effect=lambda fn, *args: fn(*args)),
+        )
         stubs = {
             "homeassistant.components.frontend": SimpleNamespace(
                 add_extra_js_url=lambda _, url: urls.append(url),
@@ -44,6 +47,7 @@ class Frontend(unittest.IsolatedAsyncioTestCase):
         version = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))["version"]
         paths = {f"/ramili_talk/{name}": COMPONENT / name for name in MODULES}
         editor = {f"/ramili_talk/{name}": COMPONENT / name for name in (
+            "matrix.js", "matrix-icons.js", "matrix.css", "rv.svg", "vrc.svg", "dream.svg",
             "settings.js", "settings-fields.js", "settings.css", "translations/ru.json", "translations/en.json"
         )}
         icons = {}
@@ -56,9 +60,18 @@ class Frontend(unittest.IsolatedAsyncioTestCase):
             [(url, str(path), False) for url, path in (paths | editor | icons).items()],
         )
         self.assertTrue(all(path.is_file() for path in (paths | editor).values()))
+        build = mod._panel_build(COMPONENT)
+        self.assertRegex(build, r"^[0-9a-f]{16}$")
+        read = Path.read_bytes
+        for changed in ("matrix.js", "ramili-talk.js", "ramili-pip.js"):
+            with patch.object(Path, "read_bytes", lambda path: read(path) + (b" " if path.name == changed else b"")):
+                self.assertNotEqual(build, mod._panel_build(COMPONENT))
         for _ in range(2):
             mod.attach(hass, entry)
-            self.assertCountEqual(urls, [f"{url}?v={version}" for url in paths])
+            updated = ("/panel.js", "/ramili-pip.js", "/ramili-talk.js")
+            self.assertCountEqual(urls, [
+                f"{url}?v={version}" + (f"&ui={build}" if url.endswith(updated) else "") for url in paths
+            ])
             while cleanup:
                 cleanup.pop()()
             self.assertEqual(urls, [])

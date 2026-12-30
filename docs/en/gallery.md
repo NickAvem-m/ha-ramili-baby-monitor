@@ -6,7 +6,7 @@ The examples use RV100 and VRC400, demo readings and [CC0 photographs](../../THI
 
 ## 1. Camera settings
 
-The **Settings** card groups lullabies, night light, night vision, status LED, timestamp, detection and diagnostics by camera. Set the column names under [Notification appearance](recipients.md#notification-appearance).
+The **Settings** card groups lullabies, night light, night vision, status LED, timestamp, detection and diagnostics by camera. Set the column names under [Cameras → Names and view](recipients.md#notification-appearance).
 
 ![Settings for both cameras](../../assets/en/settings.png)
 
@@ -38,13 +38,11 @@ The card shows video, temperature and humidity, VRC400 charge and [RV100 control
 
 Go to **Ramili Baby Monitor → Configure → Notifications → Phones and names**. Select devices registered in Home Assistant Companion.
 
-| Notifications | Phones and names |
-|---|---|
-| ![Notification menu](../../assets/en/notifications.png) | ![Select phones](../../assets/en/phones.png) |
+![Select phones](../../assets/en/phones.png)
 
 ## 7. Names and events
 
-Name each phone and link the owner for home-only delivery. On first setup, choose events after naming the phones. To edit one event, open **Ramili settings → Notifications** and select [the event](#24-phone-notifications).
+Name each phone and link the owner for home-only delivery. On first setup, choose events after naming the phones. To edit one event, open **Ramili settings → Alerts** and select [the event](#24-phone-notifications).
 
 | Owner and display name | Events |
 |---|---|
@@ -146,9 +144,7 @@ Choose the account region and select [Link to Smart Life](talk.md#link-to-smart-
 
 ## 23. Checks and tests
 
-At the bottom of the **Settings** card, tap **[Ramili settings](dashboard.md#ramili-settings) → Checks and tests**. Use **Back** for the previous step and **All settings** for the menu.
-
-![Camera, talkback, alert and test settings](../../assets/en/settings-window.png)
+At the bottom of the **Settings** card, tap **[Ramili settings](dashboard.md#ramili-settings) → More → Checks and tests**. Use **Back** for the previous step and **Overview** to return to the main screen.
 
 Open **Ramili Baby Monitor → Configure → Checks and tests** to inspect ONVIF, Tuya Local, camera profiles and Smart Life pairing. Opening the page leaves video and phone tests idle.
 
@@ -158,15 +154,9 @@ Open **Ramili Baby Monitor → Configure → Checks and tests** to inspect ONVIF
 
 ## 24. Phone notifications
 
-Under **Ramili settings → Notifications**, [select an event](alerts-settings.md#choose-an-event) and its recipients. Tap **Preview** to check the draft without sending anything.
+Under **Ramili settings → Alerts**, [select an event](alerts-settings.md#choose-an-event) and its recipients. Tap **Preview** to check the draft without sending anything.
 
-| Events | VRC400 low battery |
-|---|---|
-| ![Select an event](../../assets/en/alert-events.png) | ![Low battery options](../../assets/en/battery-alert.png) |
-
-Set [sounds and priorities per event](alerts-settings.md), [snapshots and buttons per camera](alerts-settings.md#snapshots-and-actions) and [speech language per Android phone](recipients.md#speech-language).
-
-![Individual phone settings](../../assets/en/phone-settings.png)
+Set [sounds and priorities per event](alerts-settings.md), [snapshots and individual buttons per event and camera](alerts-settings.md#snapshots-and-actions) and [speech language per Android phone](recipients.md#speech-language).
 
 | Android | iPhone |
 |---|---|
@@ -176,13 +166,13 @@ Set [sounds and priorities per event](alerts-settings.md), [snapshots and button
 |---|---|
 | ![Motion and sound intervals](../../assets/en/quiet.png) | ![Notification test](../../assets/en/test.png) |
 
-| Snapshots and buttons | Recipient preview |
+| Motion alert snapshots and buttons | Recipient preview |
 |---|---|
 | ![Optional snapshot and actions](../../assets/en/attachments.png) | ![Who would receive an alert now](../../assets/en/routing.png) |
 
 ## 25. Monitoring and timers
 
-[Each camera](monitoring.md) has its own video, control and power checks, room sensors and timers. Set the usual lullaby duration before starting music. During playback, change or cancel only the current countdown.
+Under **Cameras**, [select a camera](monitoring.md). Below the cards, tap **Timers**, **Climate** or **Connection and power**. Use **Camera assignments** to add or replace cameras. Set the usual lullaby duration before starting music. During playback, change or cancel only the current countdown.
 
 | Before starting | During playback |
 |---|---|
