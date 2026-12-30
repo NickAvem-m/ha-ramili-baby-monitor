@@ -195,4 +195,8 @@ Open **Ramili settings → Checks and tests**. Check ONVIF, Tuya Local and the S
 > [!WARNING]
 > Keep an independent way to monitor your child. Video, alerts and motor controls can fail if a connection drops. Keep camera ports closed to the internet.
 
+## Development
+
+OpenAI Codex assisted with writing the code, tests, and documentation. The integration was tested on real hardware.
+
 [Gallery with sample images and readings](docs/en/gallery.md) · [Security](SECURITY.en.md) · [Third-party notices](THIRD_PARTY_NOTICES.en.md) · [Release notes](CHANGELOG.en.md)

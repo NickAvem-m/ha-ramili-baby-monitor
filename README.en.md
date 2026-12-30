@@ -112,4 +112,8 @@ For spoken calls on Android, set **Call button → Android → Speech** to **Ala
 > [!WARNING]
 > Keep an independent way to monitor your child. Video, alerts and motor controls can fail if a connection drops. Keep camera ports closed to the internet.
 
+## Development
+
+OpenAI Codex assisted with writing the code, tests, and documentation. The integration was tested on real hardware.
+
 [Gallery with sample images and readings](docs/en/gallery.md) · [Security](SECURITY.en.md) · [Third-party notices](THIRD_PARTY_NOTICES.en.md) · [Release notes](CHANGELOG.en.md)
