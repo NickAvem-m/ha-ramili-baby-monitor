@@ -23,6 +23,7 @@ Open **Settings → Devices & services → Ramili Baby Monitor → Configure →
 | ONVIF reports `no_h264` | Enable H.264 on at least one stream |
 | No Add card button | Use an administrator account on an [editable dashboard](dashboard.md#create-a-blank-dashboard) |
 | Temperature appears but video is blank | Open [ONVIF video](start.md) directly. Check address, password, connectivity from HA, H.264 and privacy mode. Verify live video and snapshots separately |
+| Two entities appear for one camera after it reconnects | Check **Monitor** first. If video works there, update [your cards](dashboard.md#automatic-video-selection) and check automations that use the old ID. If Ramili cannot verify the camera and profile, it will not switch. Check the [video and speaker assignment](extra-cameras.md) |
 | No timer | Refresh the page and expand **Talk and lullabies**. Check permissions for the ONVIF camera and Tuya Local lullaby switch. [Timer](monitoring.md#sleep-timers) is below **Play** |
 | No snapshot or buttons | Check [this camera’s settings](alerts-settings.md#snapshots-and-actions), the event type and Companion access to HA. Expand the notification |
 | Frozen frame warning | Check live video. [Three identical snapshots](monitoring.md#frame-checks) can also indicate a still scene |

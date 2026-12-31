@@ -229,6 +229,7 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
     from .camera_slots import model_for
     from .recipients import alert_enabled, destinations, push_monitor, suppressed
     from .roles import dashboard_entities
+    from .video_binding import video_row
     from .transport import LanError
 
     record = entry.data["cameras"][slot]
@@ -363,7 +364,7 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
                     or _value(state("privacy")) != "off" or _value(state("lullaby")) != expected):
                 raise LanError("timer_unavailable")
             manager.targets(slot)
-            roles = dashboard_entities(hass, record, lambda *_: True)
+            roles = dashboard_entities(hass, record, lambda *_: True, monitor_only=True)
             if any(not identity(key) or roles.get(key) != entities.get(key) for key in ("privacy", "lullaby")):
                 raise LanError("timer_unavailable")
             if default_minutes is not None:
@@ -481,7 +482,7 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
                         or _value(state("privacy")) != "off" or _value(state(key)) != "on"):
                     return
             manager.targets(slot)
-            roles = dashboard_entities(hass, record, lambda *_: True)
+            roles = dashboard_entities(hass, record, lambda *_: True, monitor_only=True)
             if (not roles.get(key) or roles[key] != entities.get(key)
                     or roles.get("privacy") != entities.get("privacy") or identity(key) != timer.entity):
                 return
@@ -569,7 +570,7 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
         nonlocal entities, stop_states
         if not current():
             return
-        roles = dashboard_entities(hass, record, lambda *_: True)
+        roles = dashboard_entities(hass, record, lambda *_: True, monitor_only=True)
         updated = {key: roles[key] for key in (
             "nightlight", "lullaby", "onvif", "powered", "battery", "privacy", "temperature", "humidity"
         ) if key in roles}
@@ -578,8 +579,8 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
             ref = record[key] if key in ("camera", "volume") else climate.get(key + "_source")
             if ref:
                 updated.pop(key, None)
-                row = registry.async_get(ref)
-                if row and row.id == ref and not row.disabled_by:
+                row = video_row(hass, record) if key == "camera" else registry.async_get(ref)
+                if row and (key == "camera" or row.id == ref) and not row.disabled_by:
                     updated[key] = row.entity_id
         if updated != entities:
             stop_states()
@@ -596,6 +597,7 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
         ready = hass.loop.time() + 60
         restore_until = hass.loop.time() + _RESTORE_WAIT
         stop_registry = hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, refresh)
+        manager.video_listeners.add(refresh)
         schedule()
         refresh()
 
@@ -611,6 +613,7 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
         stop_tick()
         stop_states()
         stop_registry()
+        manager.video_listeners.discard(refresh)
         for task in tasks:
             task.cancel()
         countdowns.clear()

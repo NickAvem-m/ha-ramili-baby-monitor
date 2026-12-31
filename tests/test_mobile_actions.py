@@ -104,6 +104,7 @@ class Actions(unittest.IsolatedAsyncioTestCase):
             "_actions_test.recipients": recipients,
         }
         self.enterContext(patch.dict(sys.modules, deps))
+        sys.modules["_actions_test.video_binding"] = load("video_binding")
         sys.modules["_actions_test.roles"] = load("roles")
         self.module = load("mobile_actions")
         self.module.monotonic = lambda: self.now

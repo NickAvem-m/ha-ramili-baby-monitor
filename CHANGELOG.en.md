@@ -2,6 +2,12 @@
 
 [Русский](CHANGELOG.md) · [Installation](docs/en/install.md) · [GitHub releases](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases)
 
+## 0.12.0 · Video selection after reconnection
+
+- If Home Assistant creates a different video entity for the same camera, Ramili can select it automatically. The ONVIF connection, serial number and video profile must match.
+- The dashboard, connection checks, snapshots and notification links share the same source. Talkback stays paired.
+- Added `custom:ramili-video-source` for [cards with a fixed camera ID](docs/en/dashboard.md#automatic-video-selection).
+
 ## [0.11.1](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.11.1) · Connection alerts
 
 - When both video and controls go offline, each phone gets one **Baby monitors · camera name** alert. If only one is unavailable, the message identifies it.

@@ -59,6 +59,7 @@ Return to Ramili Baby Monitor. Under **Camera and speaker**, [check the suggeste
 | Features | RV100 | VRC400 |
 |---|:---:|:---:|
 | Live video with audio, fullscreen and Android picture-in-picture | ✓ | ✓ |
+| [Automatic video selection](docs/en/dashboard.md#automatic-video-selection) after reconnection | ✓ | ✓ |
 | Talkback with a minimum speaker volume per camera | ✓ | ✓ |
 | Call button, motion, crying and sound alerts | ✓ | ✓ |
 | Night light color and effects, lullabies, volume, repeat and timers | ✓ | ✓ |

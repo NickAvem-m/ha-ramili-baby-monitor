@@ -2,12 +2,12 @@
 
 import re
 
-from homeassistant.helpers import entity_registry as er
+from .video_binding import video_row
 
 
 def presets(hass, record):
     """Read the cached GetPresets response. Never guess a position or move to probe."""
-    camera = er.async_get(hass).async_get(record["camera"])
+    camera = video_row(hass, record)
     if (not camera or camera.disabled_by or camera.platform != "onvif"
             or not camera.config_entry_id or not hass.services.has_service("onvif", "ptz")):
         return []

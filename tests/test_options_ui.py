@@ -115,7 +115,7 @@ class Options(unittest.IsolatedAsyncioTestCase):
         self.module.recipients.local_now = lambda: datetime(2026, 1, 1, 23, 30, tzinfo=timezone.utc)
         self.module.recipients.can_speak = lambda h, r, phone: phone == self.phones[1]
 
-        self.module.readiness.form_values = lambda hass, data: {}
+        self.module.readiness.form_values = lambda hass, data, *, effective: {}
         self.enterContext(patch.dict(sys.modules, {"_ramili_options_test.readiness": self.module.readiness}))
 
     async def test_add_same_model_repeatedly_with_a_manual_pair_in_between(self):
@@ -469,7 +469,7 @@ class Options(unittest.IsolatedAsyncioTestCase):
         flow.hass.data["ramili_talk"] = Stub(
             pair=None, call=None, pairing_status=lambda model: model == "RV100"
         )
-        self.module.readiness.form_values = lambda hass, data: {
+        self.module.readiness.form_values = lambda hass, data, *, effective: {
             "rv100_camera": "camera.demo", "rv100_volume": "number.speaker",
             "vrc400_camera": "camera.other",
         }

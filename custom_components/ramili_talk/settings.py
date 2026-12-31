@@ -3,6 +3,7 @@
 from homeassistant.helpers import entity_registry as er
 
 from .camera_slots import MODELS, model_for, valid_slot
+from .video_binding import binding_for, is_automatic, video_row
 
 # Marketplace, config entries and stored pairings all depend on the original domain.
 DOMAIN = "ramili_talk"
@@ -64,6 +65,11 @@ def _lookup(hass, entity, domain, platform):
 
 def _resolve(hass, model, camera, volume):
     video, onvif = _lookup(hass, camera, "camera", "onvif")
+    speaker, local, cfg = _speaker(hass, model, volume, onvif)
+    return video, speaker, local, cfg
+
+
+def _speaker(hass, model, volume, onvif):
     speaker, local = _lookup(hass, volume, "number", "tuya_local")
     cfg = {**local.data, **local.options}
     if (not local.unique_id or cfg.get("device_id") != local.unique_id
@@ -76,7 +82,24 @@ def _resolve(hass, model, camera, volume):
     video_host = onvif.options.get("host", onvif.data.get("host"))
     if not video_host or cfg.get("host") != video_host:
         raise ValueError("wrong_device")
-    return video, speaker, local, cfg
+    return speaker, local, cfg
+
+
+def event_source(hass, model, record):
+    """Keep Tuya text alerts independent of video. Media always rechecks video_row."""
+    pin = binding_for(hass, record)
+    if pin is None:
+        _, speaker, local, _ = _resolve(hass, model, record["camera"], record["volume"])
+    else:
+        if not is_automatic({"video_binding": pin}):
+            raise ValueError("wrong_device")
+        onvif = hass.config_entries.async_get_entry(pin["onvif_entry"])
+        if not onvif or onvif.disabled_by or onvif.domain != "onvif":
+            raise ValueError("wrong_device")
+        speaker, local, _ = _speaker(hass, model, record["volume"], onvif)
+    if local.entry_id != record["entry"] or speaker.id != record["volume"]:
+        raise ValueError("wrong_device")
+    return speaker, local
 
 
 def make_config(hass, user_input):
@@ -121,19 +144,24 @@ def make_config(hass, user_input):
     return {"cameras": cameras}
 
 
-def form_values(hass, data):
+def form_values(hass, data, *, effective=False):
+    """Keep stable UUIDs for editing. Report the live profile for diagnostics."""
     values = {}
     registry = er.async_get(hass)
     for model, record in data.get("cameras", {}).items():
         for key in ("camera", "volume"):
-            if item := registry.async_get(record[key]):
+            item = video_row(hass, record) if effective and key == "camera" else registry.async_get(record[key])
+            if item:
                 values[model.lower() + "_" + key] = item.entity_id
     return values
 
 
 def resolve(hass, model, record):
     """Check the association again immediately before use."""
-    video, speaker, local, cfg = _resolve(hass, model, record["camera"], record["volume"])
+    current = video_row(hass, record)
+    if not current:
+        raise ValueError("wrong_device")
+    video, speaker, local, cfg = _resolve(hass, model, current.id, record["volume"])
     if local.entry_id != record["entry"]:
         raise ValueError("wrong_device")
     entities = {"camera": video.entity_id, "volume": speaker.entity_id}

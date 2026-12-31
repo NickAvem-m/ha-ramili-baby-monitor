@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components" / "ramili_talk"
-MODULES = {"ramili-talk.js", "ramili-ptz.js", "ramili-pip.js", "panel.js"}
+MODULES = {"ramili-talk.js", "ramili-ptz.js", "ramili-pip.js", "panel.js", "video-source.js"}
 
 
 class Frontend(unittest.IsolatedAsyncioTestCase):
@@ -68,7 +68,7 @@ class Frontend(unittest.IsolatedAsyncioTestCase):
                 self.assertNotEqual(build, mod._panel_build(COMPONENT))
         for _ in range(2):
             mod.attach(hass, entry)
-            updated = ("/panel.js", "/ramili-pip.js", "/ramili-talk.js")
+            updated = ("/video-source.js", "/panel.js", "/ramili-pip.js", "/ramili-talk.js")
             self.assertCountEqual(urls, [
                 f"{url}?v={version}" + (f"&ui={build}" if url.endswith(updated) else "") for url in paths
             ])

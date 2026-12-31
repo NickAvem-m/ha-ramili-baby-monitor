@@ -17,7 +17,8 @@ def module(name, registry):
     mod = module_from_spec(spec)
     deps = {
         pkg: Stub(),
-        pkg + ".settings": Stub(DOMAIN="ramili_talk", form_values=lambda h, d: d["values"]),
+        pkg + ".settings": Stub(DOMAIN="ramili_talk", form_values=lambda h, d, *, effective: d["values"]),
+        pkg + ".video_binding": Stub(video_row=lambda h, row: registry.async_get(row["camera"])),
         pkg + ".camera_slots": Stub(slot_label=lambda slot: slot.replace("_", " №")),
         pkg + ".recipients": Stub(
             OFF="Выключено", mobile=lambda *args: None,

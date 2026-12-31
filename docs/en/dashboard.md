@@ -106,6 +106,23 @@ view: monitor
 | `climate_graphs: true` | Show 24-hour graphs in `settings` |
 | `live: false` | Use HA `auto` mode in `monitor` |
 
+### Automatic video selection
+
+After a camera reconnects, HA may show a second video entity. **Monitor** automatically selects the new entity when it can uniquely match the camera’s serial number and selected video profile on the same ONVIF connection. No setup or deletion of the old entity is needed. Ramili does not create another camera or poll the camera to find the source.
+
+**If you built your own card**, check its YAML. A card with a fixed ID like `camera.nursery` keeps using that ID. To follow Ramili’s selection, place the card’s configuration under `card`, enter the [camera identifier](extra-cameras.md#one-card-per-camera) in `model` and replace the camera entity ID with `'@ramili_camera'`.
+
+```yaml
+type: custom:ramili-video-source
+model: VRC400
+card:
+  type: picture-entity
+  entity: '@ramili_camera'
+  camera_view: auto
+```
+
+Keep the quotes. The placeholder must fill the entire field. For a separate timer card, replace the value of `camera` and keep the lullaby switch in `entity`.
+
 ### Separate timer card
 
 The monitor and [talkback](talk.md#standalone-card) cards include a timer. For a separate timer use your camera identifier, ONVIF entity and Tuya Local lullaby switch.

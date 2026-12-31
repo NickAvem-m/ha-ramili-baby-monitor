@@ -12,7 +12,7 @@ def readiness(hass, entry, *, ru=None):
     if ru is None:
         ru = (hass.config.language or "en").lower().split("-")[0] == "ru"
     manager = hass.data.get(DOMAIN)
-    values = form_values(hass, entry.data)
+    values = form_values(hass, entry.data, effective=True)
     rows = []
     hints = []
 

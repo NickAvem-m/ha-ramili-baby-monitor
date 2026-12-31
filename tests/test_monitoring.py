@@ -194,7 +194,7 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
             async_create_task=asyncio.create_task, is_stopping=False, config=Stub(language="en"),
         )
         self.manager = Stub(
-            available=True, is_talking=lambda _slot: self.talking, targets=Mock(),
+            available=True, video_listeners=set(), is_talking=lambda _slot: self.talking, targets=Mock(),
             notification_mode=Stub(async_deliver_monitor=self.push, _active=lambda: self.selection),
         )
 
@@ -241,7 +241,8 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
             "_watch_test.settings": Stub(DOMAIN="ramili_talk"),
             "_watch_test.camera_slots": load("camera_slots"),
             "_watch_test.recipients": self.recipients,
-            "_watch_test.roles": Stub(dashboard_entities=lambda *args: self.roles),
+            "_watch_test.video_binding": Stub(video_row=lambda h, r: self.rows.get(r["camera"])),
+            "_watch_test.roles": Stub(dashboard_entities=lambda *args, **kwargs: self.roles),
             "_watch_test.transport": Stub(LanError=ValueError),
         }
         with patch.dict(sys.modules, deps):
@@ -266,6 +267,22 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
         self.now = 0  # HA restart resets the loop clock but not the wall clock.
         await self.setup(**prefs)
         await asyncio.sleep(0)
+
+    async def test_video_rebind_subscribes_without_resetting_timer(self):
+        await self.setup(timers={"lullaby": 20}, status=LINKS)
+        self.set("switch.l", state("on"))
+        timer = self.manager.lullaby_timers[SLOT]
+        before = timer()
+        self.assertEqual(before["remaining"], 1200)
+        self.rows["video"] = Stub(id="replacement", entity_id="camera.alternate", disabled_by=None)
+        self.states["camera.alternate"] = state("idle")
+        for refresh in self.manager.video_listeners:
+            refresh()
+        self.assertIn("camera.alternate", self.ids)
+        self.assertNotIn("camera.video", self.ids)
+        self.assertEqual(timer(), before)
+        self.command.assert_not_called()
+        self.push.assert_not_called()
 
     async def test_menu_sets_duration_before_playback_without_turning_music_on(self):
         self.manager.notification_mode = None

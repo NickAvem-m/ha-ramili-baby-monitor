@@ -138,6 +138,22 @@
     return result;
   }
 
+  function watchSource(connection, refresh) {
+    let active = true;
+    const subscription = connection?.subscribeMessage?.(() => {
+      if (active && connection.connected !== false) refresh();
+    }, {type:"ramili_talk/subscribe_video"}).catch(() => undefined);
+    return () => {
+      active = false;
+      subscription?.then(stop => stop?.()).catch(() => {});
+    };
+  }
+
+  function videoReady(state) {
+    return !!state?.state && !state.attributes?.restored &&
+      !["unknown", "unavailable", "off"].includes(state.state);
+  }
+
   let localCall;
   let recoveringUntil = 0;
   const changed = "ramili-talk-status";
@@ -770,6 +786,7 @@
     reset(message) {
       clearTimeout(this.pending?.timer);
       this.pending = null;
+      this.waitingCamera = undefined;
       this.adjusting = false;
       this.ids = {};
       this.paired = undefined;
@@ -821,6 +838,9 @@
         this.reset();
         this.listen();
         this.refresh();
+      } else if (this.waitingCamera && hass?.states?.[this.waitingCamera]) {
+        this.waitingCamera = undefined;
+        this.refresh();
       } else if (languageChanged && this.lastStatus) {
         this.show(...this.lastStatus);
       } else if (languageChanged || Object.keys(domains).some(key => {
@@ -834,9 +854,14 @@
     listen() {
       this.connection?.removeEventListener("disconnected", this.offline);
       this.connection?.removeEventListener("ready", this.refresh);
+      this.unwatchSource?.();
       this.connection = this.isConnected ? this._hass?.connection : null;
       this.connection?.addEventListener("disconnected", this.offline);
       this.connection?.addEventListener("ready", this.refresh);
+      // The panel rebuilds bound controls. Only a standalone card needs its
+      // own mapping refresh. Never interrupt a talk or pairing in progress.
+      this.unwatchSource = this.connection && !this.expectedCamera && !this.boundTo
+        ? watchSource(this.connection, this.refresh) : undefined;
     }
 
     connectedCallback() {
@@ -918,8 +943,10 @@
         if (this.revision !== revision) return;
         if (!this.allowed(ids)) {
           this.reset("unavailableCamera");
+          if (ids?.camera && !this._hass?.states?.[ids.camera]) this.waitingCamera = ids.camera;
           return;
         }
+        this.waitingCamera = undefined;
         this.ids = ids;
         if (localCall) {
           if (this.sameCall()) {
@@ -1350,6 +1377,16 @@
       }
     };
     const timeout = setTimeout(request.cancel, 12000);
+    // Revalidate a pending PiP launch if ONVIF reconnects while the native
+    // player is loading. Do not leave HA on behalf of an obsolete camera.
+    const unwatch = watchSource(connection, async () => {
+      const hass = document.querySelector("home-assistant")?.hass;
+      if (hass?.connection !== connection || hass.user?.id !== user) return request.cancel();
+      try {
+        if ((await targets(hass))[slot]?.camera !== id) request.cancel();
+      } catch { request.cancel(); }
+    });
+    lifecycle.signal.addEventListener("abort", unwatch, {once:true});
     for (const name of ["pagehide","pointerdown","keydown"]) window.addEventListener(name, request.cancel, options);
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) request.cancel();
@@ -1408,7 +1445,11 @@
             }
             continue;
           }
-          if (camera && hass.states[camera]) {
+          // HA restores old entity IDs before the integration is loaded. A
+          // state object alone is not a live binding. Resolve the logical
+          // slot again on the existing bounded cold-start retry schedule.
+          if (camera && !videoReady(hass.states[camera])) camera = undefined;
+          if (camera) {
             finish();
             const event = new CustomEvent("hass-more-info", {
               bubbles: true, composed: true, detail: { entityId: camera, large: true }
@@ -1460,6 +1501,7 @@
 
     function remove() {
       view?.connection.removeEventListener("ready", reload);
+      view?.unwatchSource?.();
       view = undefined;
       cancelAnimationFrame(layoutFrame);
       changes?.disconnect();
@@ -1550,12 +1592,21 @@
           user: hass.user.id, admin: hass.user.is_admin };
         closeCurrent = remove;
         hass.connection.addEventListener("ready", reload);
-        // Lit updates often. Resolve once per dialog, account, camera or reconnect.
-        targets(hass).then(entries => {
-          if (request !== view || !sameView(camera)) return;
-          request.model = Object.keys(entries).find(key => validSlot(key) && entries[key]?.camera === camera);
-          if (request.model) render();
-        }).catch(() => { /* An unknown camera gets no overlay. */ });
+        // A native dialog stays tied to its own camera. Drop stale overlays
+        // without tearing down a healthy call on an unrelated camera.
+        let revision = 0;
+        const check = async () => {
+          const id = ++revision;
+          const entries = await targets(currentHass()).catch(() => ({}));
+          if (request !== view || id !== revision || !sameView(camera)) return;
+          const model = Object.keys(entries).find(key => entries[key].camera === camera);
+          if (request.model === model) return;
+          if (request.model) return remove();
+          request.model = model;
+          request.unwatchSource = watchSource(hass.connection, check);
+          render();
+        };
+        check();
         return;
       }
       const model = view.model;

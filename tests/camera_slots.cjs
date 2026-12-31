@@ -9,10 +9,22 @@ class Element {
   attachShadow() { return this.shadowRoot = new Element(); }
   children = [];
   replaceChildren(...items) { this.children = items; }
-  append(...items) { this.children.push(...items); }
+  append(...items) { for (const item of items) this.insertBefore(item,null); }
+  insertBefore(item, next) {
+    const index = next ? this.children.indexOf(next) : this.children.length;
+    assert.ok(index >= 0);
+    this.children.splice(index,0,item);
+    if (typeof item === "object") item.parentNode = this;
+  }
+  remove() {
+    if (!this.parentNode) return;
+    const siblings = this.parentNode.children;
+    siblings.splice(siblings.indexOf(this),1);
+    this.parentNode = null;
+  }
   showModal() { this.open = true; }
   close() { this.open = false; this.onclose?.(); }
-  replaceWith() {}
+  replaceWith(item) { this.parentNode.insertBefore(item,this); this.remove(); }
   listeners = {};
   addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
   removeEventListener(type, fn) {
@@ -249,6 +261,95 @@ async function testDynamicCards() {
   editor.disconnectedCallback();
   for (const model of Object.keys(mapping)) {
     if (!slots.includes(model) && model !== "presets" && model !== "ptz") delete mapping[model];
+  }
+}
+
+async function testVideoBinding() {
+  const panel = new (tags.get("ramili-panel"))();
+  const conn = new Element();
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  let handler, stopped = false, reads = 0;
+  conn.subscribeMessage = async (fn, message) => {
+    if (message.type === "frontend/subscribe_extra_js") return () => {};
+    assert.deepEqual(message, {type:"ramili_talk/subscribe_video"});
+    handler = fn;
+    return () => { stopped = true; };
+  };
+  const first = {camera:"camera.main"};
+  const old = {camera:"camera.old"};
+  const next = {camera:"camera.next", video_binding:{automatic:true,last_change:1700000000}};
+  let rows = {RV100:first, VRC400:old};
+  const data = {connection:conn, user:{id:"demo"}, language:"ru",
+    states:{[first.camera]:{state:"idle"},[old.camera]:{state:"idle"}},
+    callWS:async msg => { assert.equal(msg.type, "ramili_talk/panel"); ++reads; return rows; }};
+  panel.setConfig({view:"monitor"});
+  panel.hass = data;
+  panel.isConnected = true;
+  panel.connectedCallback();
+  await tick();
+  const [heading, healthy, previous] = panel.childrenHA;
+  assert.equal(reads,1);
+  const feeds = () => panel.grid.children.filter(el => el.spec?.type === "vertical-stack");
+  const source = stack => stack.spec.cards[0].camera_image;
+  assert.deepEqual(feeds().map(source), [first.camera,old.camera]);
+
+  // Let a newer source choice overtake the previous lookup.
+  let finish;
+  rows = new Promise(resolve => { finish = resolve; });
+  handler();
+  rows = {RV100:first,VRC400:next};
+  handler();
+  await tick();
+  finish({RV100:first,VRC400:old});
+  await tick();
+  assert.deepEqual(feeds().map(source), [first.camera]);
+  assert.equal(previous.parentNode,null);
+  assert.equal(panel.pending.length,1);
+  data.states[next.camera] = {state:"idle"};
+  panel.hass = data;
+  assert.deepEqual(feeds().map(source), [first.camera,next.camera]);
+  assert.equal(feeds()[0],healthy);
+  assert.equal(panel.childrenHA[0],heading);
+  const active = feeds()[1];
+  assert.equal(active.spec.cards.find(c=>c.type==="custom:ramili-talk").camera, next.camera);
+  handler();
+  await tick();
+  assert.equal(feeds()[1],active);
+  rows = {RV100:first};
+  handler();
+  await tick();
+  assert.deepEqual(feeds().map(source),[first.camera]);
+  rows = {RV100:first,VRC400:next,VRC400_2:next};
+  handler();
+  await tick();
+  assert.deepEqual(feeds().map(source),[first.camera], "reject duplicate sources");
+  rows = {RV100:first,VRC400:old};
+  handler();
+  await tick();
+  assert.deepEqual(feeds().map(source), [first.camera,old.camera]);
+  assert.equal(feeds()[0],healthy);
+  panel.isConnected = false;
+  panel.disconnectedCallback();
+  const count = reads;
+  handler();
+  await tick();
+  assert.equal(reads,count);
+  assert.equal(stopped,true);
+
+  for (const en of [true,false]) {
+    rows = {VRC400:next};
+    panel.ha = {...data,language:en?"en":"ru"};
+    panel.isConnected = true;
+    panel.setConfig({view:"settings"});
+    await tick();
+    const row = panel.childrenHA.at(-1).spec.cards.at(-1).entities.at(-1);
+    assert.equal(row.type,"custom:ramili-video-binding");
+    const info = new (tags.get("ramili-video-binding"))();
+    info.setConfig(row);
+    assert.match(info.shadowRoot.querySelector("small").textContent,en ? /serial number/ : /серийному номеру/);
+    assert.match(info.shadowRoot.querySelector("#time").textContent,en ? /Last switch/ : /Последняя смена/);
+    info.setConfig({...row,last_change:null});
+    assert.equal(info.shadowRoot.querySelector("#time").textContent,"");
   }
 }
 async function testAdminCards() {
@@ -519,6 +620,7 @@ async function testPtz([bar, overlay], [second]) {
   await testPtz(ptzCards(automatic[0]), ptzCards(automatic[2]));
   await testDynamicCards();
   await testAdminCards();
+  await testVideoBinding();
 
   const original = {ptz_script:"script.pad0", ptz_script_2:"script.pad2"};
   let rendered = await render(original);

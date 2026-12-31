@@ -1218,7 +1218,9 @@
   const cameraId = value => typeof value === "string" && /^camera\.[a-z0-9_]+$/.test(value);
   // Keep the original pairs side by side, including sparse and multi-digit slots.
   function slots(mapping) {
-    return Object.keys(mapping).filter(key => isSlot(key) && mapping[key]?.camera).sort((a,b) => {
+    const keys = Object.keys(mapping).filter(key => isSlot(key) && cameraId(mapping[key]?.camera));
+    const cameras = keys.map(key => mapping[key].camera);
+    return keys.filter((_, i) => cameras.indexOf(cameras[i]) === cameras.lastIndexOf(cameras[i])).sort((a,b) => {
       const [m, i="1"] = a.split("_"), [n, j="1"] = b.split("_");
       return i.length - j.length || i.localeCompare(j) || m.localeCompare(n);
     });
@@ -1368,6 +1370,37 @@
     }
   }
   customElements.define("ramili-choice", LocalChoice);
+
+  // No serial numbers, network addresses or registry IDs reach this row.
+  class VideoBinding extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({mode:"open"}).innerHTML = `
+        <style>
+          :host{display:flex;align-items:center;gap:12px;min-height:48px;padding:4px 0}
+          ha-icon{color:var(--state-icon-color,var(--primary-color));padding:0 6px}
+          small{display:block;color:var(--secondary-text-color);line-height:1.4}
+        </style>
+        <ha-icon icon="mdi:video-switch-outline"></ha-icon>
+        <div><span></span><small></small><small id="time"></small></div>`;
+    }
+    setConfig(cfg) {
+      const {automatic, last_change, en, zone} = cfg;
+      this.shadowRoot.querySelector("span").textContent = en ? "Video source" : "Источник видео";
+      this.shadowRoot.querySelector("small").textContent = automatic
+        ? (en ? "Automatic by serial number" : "Автовыбор по серийному номеру")
+        : (en ? "Selected camera" : "Выбранная камера");
+      const stamp = this.shadowRoot.querySelector("#time");
+      stamp.textContent = "";
+      if (!automatic || !Number.isFinite(last_change) || last_change <= 0) return;
+      const date = new Date(last_change * 1000);
+      if (!Number.isFinite(date.getTime())) return;
+      const options = {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit", timeZone:zone};
+      stamp.textContent = (en ? "Last switch · " : "Последняя смена · ") +
+        date.toLocaleString(en ? "en-GB" : "ru-RU", options);
+    }
+  }
+  customElements.define("ramili-video-binding", VideoBinding);
 
   function localizeModes(cards, ids, en) {
     // Replace rows only for a mixed-language installation. HA already translates
@@ -2237,18 +2270,23 @@
       this.conn = !stop && this.isConnected ? this.ha?.connection : null;
       this.conn?.addEventListener?.("ready",this.retry);
       this.conn?.addEventListener?.("disconnected",this.offline);
-      if (!this.conn?.subscribeMessage) return;
+      if (!this.conn) return;
       // Reload the selected cameras when the config entry is reconfigured
       // while this dashboard stays open. Do not retain old controls.
       let active = true;
-      const subscription = this.conn.subscribeMessage(event => {
+      const subscription = this.conn.subscribeMessage?.(event => {
         if (!active || event?.item?.url?.split("?")[0] !== "/ramili_talk/panel.js") return;
         if (event.change_type === "removed") this.clear(english(this.ha) ? "Ramili Baby Monitor is unavailable." : "Интеграция «Видеоняни Ramili» недоступна.");
         if (event.change_type === "added") this.load();
       }, {type:"frontend/subscribe_extra_js"}).catch(() => undefined);
+      // The event carries no camera data. Request the current user's mapping
+      // again, including when a previously absent camera comes back online.
+      const video = this.conn.subscribeMessage?.(() => {
+        if (active && this.conn?.connected !== false) this.load(true);
+      }, {type:"ramili_talk/subscribe_video"}).catch(() => undefined);
       this.unsubscribe = () => {
         active = false;
-        subscription.then(stop => stop?.()).catch(() => {});
+        for (const sub of [subscription, video]) sub?.then(stop => stop?.()).catch(() => {});
       };
     }
 
@@ -2257,6 +2295,8 @@
       ++this.generation;
       this.childrenHA = [];
       this.pending = [];
+      this.rows = new Map();
+      this.grid = this.waiting = null;
       this.shadowRoot.replaceChildren();
       if (!message) return;
       const p = document.createElement("p");
@@ -2268,8 +2308,9 @@
       this.shadowRoot.append(p);
     }
 
-    async load() {
-      this.clear();
+    async load(sourceChanged = false) {
+      if (!sourceChanged || !this.grid) this.clear();
+      else ++this.generation;
       if (!this.isConnected || !this.ha || !this.config) return;
       const id = this.generation;
       try {
@@ -2289,31 +2330,47 @@
         if (!chosen.length && !adminSettings) return this.clear(unavailable);
         const style = document.createElement("style");
         style.textContent = ":host{display:block;min-width:0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,324px),1fr));gap:12px;align-items:start}.grid>*{min-width:0}.wide{grid-column:1/-1}";
-        const grid = document.createElement("div");
+        const grid = this.grid || document.createElement("div");
         grid.className = "grid";
-        let waiting;
+        this.waiting?.remove();
+        this.waiting = null;
         if (!chosen.some(m => this.ha.states[mapping[m].camera])) {
-          waiting = document.createElement("p");
+          const waiting = this.waiting = document.createElement("p");
           waiting.textContent = !chosen.length ? unavailable :
             en ? "Waiting for camera data from Home Assistant…" : "Ожидаем данные камер от Home Assistant…";
           grid.append(waiting);
         }
+        // Keep unchanged stacks in place. Moving even an identical camera
+        // element to a new parent tears down its player and talk controls.
+        const rows = new Map();
+        this.childrenHA = [];
+        this.pending = [];
         const append = (spec,wide=false,entity) => {
           if (!spec || (spec.type === "vertical-stack" && !spec.cards.length)) return;
+          const key = JSON.stringify([entity, wide, spec]);
+          const previous = this.rows.get(key);
+          if (previous?.card) {
+            rows.set(key, previous);
+            this.childrenHA.push(previous.card);
+            return;
+          }
           // Registry IDs can arrive before the first state update. Reserve the
           // position so a late camera or selector never restarts an active feed.
-          const slot = document.createComment("ramili");
-          grid.append(slot);
+          const row = {};
+          rows.set(key, row);
           const mount = () => {
-            const card = helpers.createCardElement(spec);
+            const card = row.card = helpers.createCardElement(spec);
             if (wide) card.classList.add("wide");
-            else waiting?.remove();
+            else this.waiting?.remove();
             card.hass = this.ha;
             this.childrenHA.push(card);
-            slot.replaceWith(card);
+            row.node?.replaceWith(card);
+            row.node = card;
           };
-          if (entity && !this.ha.states[entity]) this.pending.push({entity, mount});
-          else mount();
+          if (entity && !this.ha.states[entity]) {
+            row.node = document.createComment("ramili");
+            this.pending.push({entity, mount});
+          } else mount();
         };
         if (cfg.view === "monitor") {
           append(template.heading,true);
@@ -2331,7 +2388,8 @@
           for (const slot of chosen) {
             const model = slot.split("_")[0];
             const name = label(slot, mapping[slot].name, en);
-            const ids = {...mapping[slot], slot, label:name,
+            const {video_binding, ...entities} = mapping[slot];
+            const ids = {...entities, slot, label:name,
               subtitle:name, nightlight_name:(en ? "Night light · " : "Ночник · ") + name,
               english_profile:mapping.english_profiles?.includes(slot)};
             if (part === "monitor") ids.overlay = videoOverlay(name);
@@ -2348,6 +2406,14 @@
               }
             }
             const cards = expand(template[model][part],ids);
+            if (part === "detection" && typeof video_binding?.automatic === "boolean") {
+              const {automatic,last_change} = video_binding;
+              const row = {type:"custom:ramili-video-binding",automatic,last_change,en,
+                zone:this.ha.config?.time_zone};
+              const last = cards.at(-1);
+              if (last?.type === "entities") last.entities.push(row);
+              else cards.push({type:"entities",entities:[row]});
+            }
             if (part === "monitor" && en) {
               for (const card of cards.filter(c => c.type === "glance")) {
                 for (const row of card.entities) if (row.entity === ids.nightlight) row.name = "Light";
@@ -2373,7 +2439,21 @@
           append({type:"custom:ramili-event-log",
             ...(cfg.model && chosen.length && {model:cfg.model, camera:mapping[cfg.model].camera})}, true);
         }
-        this.shadowRoot.append(style,grid);
+        if (!this.grid) {
+          grid.append(...[...rows.values()].map(row => row.node));
+          this.shadowRoot.append(style, grid);
+          this.grid = grid;
+        } else {
+          for (const [key, row] of this.rows) if (rows.get(key) !== row) row.node.remove();
+          // Slot order is stable. Insert only the new/replaced rows, in front
+          // of their next sibling, so healthy feeds stay connected throughout.
+          let next = null;
+          for (const [key, row] of [...rows].reverse()) {
+            if (this.rows.get(key) !== row) grid.insertBefore(row.node, next);
+            next = row.node;
+          }
+        }
+        this.rows = rows;
       } catch {
         if (this.generation === id) this.clear(english(this.ha) ? "Check your Ramili Baby Monitor connection and permissions." : "Проверьте подключение «Видеоняни Ramili» и права доступа.");
       }

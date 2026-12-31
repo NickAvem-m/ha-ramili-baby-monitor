@@ -4,6 +4,7 @@ from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.helpers import entity_registry as er
 
 from .settings import profile_suffix
+from .video_binding import video_row
 
 # Stable suffixes from the two profiles in this repository.
 ROLES = {
@@ -50,7 +51,7 @@ def ptz_entities(hass, record, access):
     """Require a complete, permitted pad on the already resolved Tuya device."""
     registry = er.async_get(hass)
     speaker = registry.async_get(record["volume"])
-    camera = registry.async_get(record["camera"])
+    camera = video_row(hass, record)
     entry = hass.config_entries.async_get_entry(record["entry"])
     if (not speaker or not speaker.device_id or not entry or not entry.unique_id
             or not camera or not access(camera.entity_id, POLICY_READ)
@@ -70,15 +71,18 @@ def ptz_entities(hass, record, access):
     return result
 
 
-def dashboard_entities(hass, record, access):
+def dashboard_entities(hass, record, access, *, monitor_only=False):
     """Only return permitted siblings of this exact speaker. No device credentials."""
     registry = er.async_get(hass)
     speaker = registry.async_get(record["volume"])
-    camera = registry.async_get(record["camera"])
+    camera = video_row(hass, record)
     result = {}
-    if not speaker or not camera or not access(camera.entity_id, POLICY_READ):
+    if not speaker:
         return result
-    result["camera"] = camera.entity_id
+    if not monitor_only:
+        if not camera or not access(camera.entity_id, POLICY_READ):
+            return result
+        result["camera"] = camera.entity_id
     entry = hass.config_entries.async_get_entry(record["entry"])
     if not entry or not entry.unique_id:
         return {}

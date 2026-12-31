@@ -96,7 +96,7 @@ def setup_events(hass, entry, deliver):
 
     from .roles import ROLES
     from .camera_slots import valid_slot, model_for
-    from .settings import profile_suffix, resolve
+    from .settings import event_source, profile_suffix
 
     registry = er.async_get(hass)
     cameras = entry.data["cameras"]
@@ -122,10 +122,9 @@ def setup_events(hass, entry, deliver):
             return
         model, kind = sources[eid]
         try:
-            targets, local, _ = resolve(hass, model, cameras[model])
+            speaker, local = event_source(hass, model, cameras[model])
         except (ValueError, KeyError):
             return
-        speaker = registry.async_get(targets["volume"])
 
         def sibling(role):
             current = entity_id(local, role, model)

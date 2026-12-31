@@ -13,6 +13,7 @@ Check each camera separately. Keep another way to monitor your child. Before usi
 | Under **Cameras**, select a camera and tap **Timers** | The timer page opens directly with the camera name or model in the title |
 | Inspect **⋮ → Reconfigure → Edit assignment** and close without saving | The video and speaker refer to the same camera |
 | [Open and close the video](start.md) twice | Frames update both times |
+| The next time the camera reconnects, compare **Monitor** and [your cards](dashboard.md#automatic-video-selection) | After a verified source change the cards show the same room. Confirm that frames update. There is no need to drain the battery for this check |
 | [Open the Settings card](dashboard.md#camera-settings) | Temperature, humidity, night light and music controls appear. VRC400 power status matches its cable |
 | With music off, compare **Talk and lullabies → Timer** with **Cameras → selected camera → Timers** | Both show the same [duration](monitoring.md#sleep-timers) without starting playback |
 | Change one detection switch, then restore it | The change reaches the parent monitor. Changes there also appear in HA |

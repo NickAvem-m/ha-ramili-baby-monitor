@@ -46,6 +46,9 @@ class RamiliCoordinator:
         self.ptz = {}
         self.lullaby_timers = {}
         self.climate_graphs = {}
+        self.video_bindings = {}
+        self.video_status = {}
+        self.video_listeners = set()
         self.times = {}
         self.notification_mode = None
         self.available = True
@@ -549,6 +552,9 @@ class RamiliCoordinator:
                 for model in self.visible_targets(conn)
             }
             self._add_names(conn, panel)
+            for slot, row in panel.items():
+                if row.get("camera") and slot in self.video_status:
+                    row["video_binding"] = dict(self.video_status[slot])
 
             check = conn.user.permissions.check_entity
             positions = {}
@@ -694,10 +700,27 @@ def register(hass, name, fields):
 
 
 async def async_setup(hass, config):
+    from homeassistant.core import callback
+
     from .frontend import register_file
+    from .video_sources import SOURCE_CHANGED
     from .ptz import DIRECTIONS
 
     await register_file(hass)
+
+    @callback
+    @websocket_api.websocket_command({vol.Required("type"): DOMAIN + "/subscribe_video"})
+    def subscribe_video(hass, conn, msg):
+        """Invalidate only. Clients must obtain a fresh permission-checked mapping."""
+        @callback
+        def changed(_event):
+            conn.send_message(websocket_api.event_message(msg["id"], {}))
+
+        conn.subscriptions[msg["id"]] = hass.bus.async_listen(SOURCE_CHANGED, changed)
+        conn.send_result(msg["id"])
+
+    websocket_api.async_register_command(hass, subscribe_video)
+
     def slot_key(value):
         if not valid_slot(value):
             raise vol.Invalid("Invalid Ramili camera")
@@ -752,6 +775,7 @@ async def async_setup_entry(hass, entry):
     from homeassistant.exceptions import ConfigEntryError
     from .frontend import attach
     from .profile_guard import watch
+    from .video_sources import setup_sources
 
     if not entry.data.get("cameras") or not all(map(valid_slot, entry.data["cameras"])):
         raise ConfigEntryError("Ramili Baby Monitor requires configuration. Reconfigure the camera pairs.")
@@ -768,6 +792,7 @@ async def async_setup_entry(hass, entry):
     hass.data[DOMAIN] = manager
     manager.has_recipients = bool(entry.options.get("phones"))
     try:
+        await setup_sources(hass, entry, manager)
         if manager.has_recipients:
             await hass.config_entries.async_forward_entry_setups(entry, ["select"])
     except BaseException:
@@ -815,6 +840,9 @@ async def async_unload_entry(hass, entry):
 
 
 async def async_remove_entry(hass, entry):
+    from .video_sources import video_store
+
+    await video_store(hass, entry).async_remove()
     hass.data.pop(f"{DOMAIN}.events.{entry.entry_id}", None)
     await Store(hass, 1, DOMAIN, private=True).async_remove()
     await Store(hass, 1, f"{DOMAIN}.timers.{entry.entry_id}", private=True, atomic_writes=True).async_remove()

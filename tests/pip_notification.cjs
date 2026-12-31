@@ -86,6 +86,7 @@ function companion(query, options = {}) {
   const states = Object.fromEntries([first,second].map(entity_id => [entity_id, {entity_id,state:"streaming",attributes:{}}]));
   states["switch.private"] = {entity_id:"switch.private",state:options.privacy ?? "off",attributes:{}};
   const opened = [], attempts = [], intents = [], checks = [], unexpected = [];
+  const subscriptions = new Set();
   app.hass = {
     states, user:{id:"demo"}, language:"en", connection:Object.assign(new EventTarget(),{connected:true}),
     async callWS({type, model}) {
@@ -97,6 +98,12 @@ function companion(query, options = {}) {
       unexpected.push(type);
       throw Error(type);
     }
+  };
+  app.hass.connection.subscribeMessage = async (handler, message) => {
+    if (message.type === "frontend/subscribe_extra_js") return () => {};
+    assert.equal(message.type, "ramili_talk/subscribe_video");
+    subscriptions.add(handler);
+    return () => subscriptions.delete(handler);
   };
   app.shadowRoot = {querySelector: sel => sel === "home-assistant-main" ? main : null};
   document.querySelector = sel => sel === "home-assistant" ? app : null;
@@ -188,7 +195,8 @@ function companion(query, options = {}) {
   }
   return {
     ...timers, window, document, player, frame, location, opened, attempts, intents, checks, unexpected,
-    show, fullscreen, play, redrawControls, hass:app.hass,
+    show, fullscreen, play, redrawControls, hass:app.hass, rows,
+    sourceChanged: () => { for (const handler of subscriptions) handler(); },
     pip: () => controls.children.find(item => "ramiliPip" in item.dataset),
     retry: () => frame.children.find(item => item.className==="ramili-pip-retry" && !item.hidden)
   };
@@ -240,6 +248,30 @@ async function testControlRedraw(gap) {
   await denied.advance(1000);
   assert.deepEqual(denied.intents,[{id:first,fullscreen:true,home:true}]);
   assert.deepEqual(denied.checks,["RV100","RV100"], "recheck talkback even on a fast manual retry");
+}
+
+async function testVideoBinding() {
+  for (const initial of [{state:"unavailable"}, {state:"unknown"}, {attributes:{restored:true}}]) {
+    const phone = companion("&ramili-pip=1");
+    Object.assign(phone.hass.states[first], initial);
+    await phone.advance(1000);
+    assert.deepEqual(phone.opened,[], "never open a restored or unavailable camera");
+    const next = "camera.returned";
+    phone.hass.states[next] = {state:"idle",entity_id:next};
+    phone.rows.RV100.camera = next;
+    await phone.advance(1500);
+    assert.deepEqual(phone.opened,[next]);
+    assert.deepEqual(phone.attempts,[next]);
+  }
+  const stale = await open("&ramili-pip=1",{loading:true});
+  stale.fullscreen();
+  stale.rows.RV100.camera = "camera.replaced";
+  stale.sourceChanged();
+  await stale.advance(0);
+  stale.play();
+  await stale.advance(30000);
+  assert.deepEqual(stale.intents,[], "do not launch PiP with an outdated camera binding");
+  assert.deepEqual(stale.opened,[first], "do not open a second stream");
 }
 
 async function testEarlyFullscreen() {
@@ -421,5 +453,6 @@ async function testEarlyFullscreen() {
   await testControlRedraw(false);
   await testControlRedraw(true);
   await testEarlyFullscreen();
+  await testVideoBinding();
   console.log("Offline Android notification PiP checks passed");
 })().catch(error => {console.error(error);process.exitCode=1;});

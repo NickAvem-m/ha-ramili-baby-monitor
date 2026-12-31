@@ -6,12 +6,12 @@ from pathlib import Path
 from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 
-FILES = ("ramili-talk.js", "ramili-ptz.js", "ramili-pip.js", "panel.js")
-VERSIONED = ("panel.js", "ramili-talk.js", "ramili-pip.js")
+FILES = ("ramili-talk.js", "ramili-ptz.js", "ramili-pip.js", "panel.js", "video-source.js")
+VERSIONED = ("video-source.js", "panel.js", "ramili-talk.js", "ramili-pip.js")
 EDITOR = ("matrix.js", "matrix-icons.js", "matrix.css", "rv.svg", "vrc.svg", "dream.svg",
             "settings.js", "settings-fields.js", "settings.css", "translations/ru.json", "translations/en.json")
 ICONS = ("battery", "cry", "motion", "ring", "sound")
-VERSION = "0.11.1"
+VERSION = "0.12.0"
 
 
 _PANEL_BUILD = "ramili_talk.panel_build"
