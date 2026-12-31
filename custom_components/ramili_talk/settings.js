@@ -952,7 +952,7 @@ class Settings extends HTMLElement {
       event_battery:[this.t("Низкий заряд","Low battery"),this.t("Подключите камеру к питанию.","Connect the charger.")],
       event_critical:[this.t("Критический заряд","Battery critical"),
         this.t("Осталось 10 %. Подключите камеру к питанию.","10% remaining. Connect the charger.")],
-      event_connectivity:[this.t("Связь","Connection"),this.t("Камера недоступна","Camera unavailable")],
+      event_connectivity:[this.t("Видеоняни","Baby monitors"),this.t("Камера недоступна.","Camera unavailable.")],
       event_climate:[this.t("Микроклимат","Climate"),this.t("Температура выше порога","Temperature above the limit")]
     }[this.page.step_id];
     const cameras = this.mediaCameras().filter(c=>this.data.event_cameras?.includes(c.value));

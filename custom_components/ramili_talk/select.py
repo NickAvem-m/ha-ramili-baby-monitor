@@ -117,5 +117,6 @@ class RecipientMode(SelectEntity, RestoreEntity):
 
     async def async_deliver_monitor(self, model, kind, title, message, tag, *, phrases=None):
         if model in self._entry.data["cameras"]:
-            await push_monitor(self.hass, er.async_get(self.hass), self._prefs, self._active,
-                               kind, title, message, model=model, tag=tag, phrases=phrases)
+            return await push_monitor(self.hass, er.async_get(self.hass), self._prefs, self._active,
+                                      kind, title, message, model=model, tag=tag, phrases=phrases)
+        return set()

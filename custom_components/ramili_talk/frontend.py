@@ -11,7 +11,7 @@ VERSIONED = ("panel.js", "ramili-talk.js", "ramili-pip.js")
 EDITOR = ("matrix.js", "matrix-icons.js", "matrix.css", "rv.svg", "vrc.svg", "dream.svg",
             "settings.js", "settings-fields.js", "settings.css", "translations/ru.json", "translations/en.json")
 ICONS = ("battery", "cry", "motion", "ring", "sound")
-VERSION = "0.11.0"
+VERSION = "0.11.1"
 
 
 _PANEL_BUILD = "ramili_talk.panel_build"

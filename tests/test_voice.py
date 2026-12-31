@@ -453,12 +453,22 @@ class Voice(unittest.IsolatedAsyncioTestCase):
         for selection in (recipients.OFF, "Только Телефон 1"):
             await recipients.push_monitor(
                 self.hass, self.directory, self.prefs, lambda: selection, "connectivity",
-                "Connection lost", "ONVIF unavailable", model="RV100_2")
+                "Video", "Видео недоступно.", model="RV100_2")
         self.companion.assert_awaited_once()
         alert = self.companion.await_args.kwargs
         self.assertEqual(alert["target"], ["route_1"])
-        self.assertEqual(alert["title"], "Connection lost · North")
+        self.assertEqual(alert["title"], "Видеоняни · North")
+        self.assertEqual(alert["message"], "Видео недоступно.")
         self.assertNotIn("icon_url", alert["data"])
+
+    async def test_connection_dispatch_distinguishes_failure_from_uncertain_delivery(self):
+        self.prefs.update(voice_kinds=[])
+        self.companion.side_effect = [RuntimeError(), TimeoutError()]
+        with self.assertLogs(recipients._LOGGER, "WARNING"):
+            reserved = await recipients.push_monitor(
+                self.hass, self.directory, self.prefs, lambda: recipients.ALL, "connectivity",
+                "Video", "Видео недоступно.", model="RV100")
+        self.assertEqual(reserved, {"phone_2"})
 
     async def test_selection_rechecked_between_normal_and_speech(self):
         async def leave_house(**kwargs):

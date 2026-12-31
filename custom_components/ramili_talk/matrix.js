@@ -410,6 +410,8 @@ export class Dashboard {
       const selected=cam?.buttons?.[kind]??(cam?.actions?.includes(kind)?Object.keys(labels):[]);
       const actions=Object.keys(labels).filter(k=>media&&selected.includes(k)&&
         (k!=="light"||(light?.state==="off"&&!light.attributes?.restored)));
+      const pushTitle=kind==="connectivity"?[t("Видеоняни","Baby monitors"),cam?.label].filter(Boolean).join(" · "):cam?.label;
+      const pushMessage=kind==="connectivity"?t("Камера недоступна.","Camera unavailable."):this.name(kind);
       if(why(p)==="no_checks"&&cam&&["climate","connectivity"].includes(kind)){
         const climate=kind==="climate";
         body+=action("checkSetup "+cameras.indexOf(cam),climate?t("Настроить микроклимат","Set up climate alerts"):
@@ -419,7 +421,7 @@ export class Dashboard {
       }else if(why(p))body+=["mode","home","off"].includes(why(p))?
         action("recipients",t("Изменить получателей","Change recipients"),"account-group-outline"):
         action("cell "+kind+" "+index,t("Проверить настройки","Review settings"),"tune");
-      else body+='<div class="push"><div class="line">Home Assistant · Ramili</div><div class="flex">'+ebox(kind)+'<div><b>'+esc(cam?.label)+'</b><br>'+this.name(kind)+'</div></div>'+
+      else body+='<div class="push"><div class="line">Home Assistant · Ramili</div><div class="flex">'+ebox(kind)+'<div><b>'+esc(pushTitle)+'</b><br>'+esc(pushMessage)+'</div></div>'+
         (snapshot&&cam?.snapshots?.includes(kind)?'<div class="snapshot">'+img("dream")+'</div>':"")+
         (actions.length?'<div class="buttons sample">'+actions.map(k=>'<span>'+esc(labels[k])+'</span>').join("")+'</div>':"")+'</div>';
       if(!why(p)&&platform==="android"&&actions.includes("camera"))body+=hint(t(

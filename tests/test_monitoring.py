@@ -2,7 +2,9 @@
 
 import asyncio
 from copy import deepcopy
+from datetime import UTC, datetime
 from importlib.util import module_from_spec, spec_from_file_location
+import json
 from pathlib import Path
 import sys
 from types import SimpleNamespace as Stub
@@ -18,6 +20,7 @@ else:
 ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "ramili_talk"
 SLOT = "VRC400_2"
 RECORD = {"camera": "video", "volume": "speaker", "entry": "local"}
+LINKS = {"onvif": True, "tuya": True, "seconds": 15}
 CLIMATE = {
     "temperature": True, "temperature_min": 18, "temperature_max": 26,
     "humidity": True, "humidity_min": 35, "humidity_max": 65, "minutes": 1,
@@ -151,14 +154,15 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
         self.storage = {}
 
         async def save(data):
-            self.storage = data
+            # Simulate the Store boundary. Live objects cannot survive a restart.
+            self.storage = json.loads(json.dumps(data))
 
-        self.store = Stub(async_load=AsyncMock(side_effect=lambda: self.storage),
+        self.store = Stub(async_load=AsyncMock(side_effect=lambda: deepcopy(self.storage)),
                           async_save=AsyncMock(side_effect=save), async_delay_save=Mock())
         self.talking = False
         self.roles = dict(nightlight="light.n", lullaby="switch.l", privacy="switch.p",
                           onvif="binary_sensor.video", powered="binary_sensor.power",
-                          temperature="sensor.t", humidity="sensor.h")
+                          battery="sensor.battery", temperature="sensor.t", humidity="sensor.h")
         self.states = {
             "camera.video": state("idle"), "number.speaker": state(2),
             "binary_sensor.video": state("on"), "switch.p": state("off"),
@@ -171,7 +175,7 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
             self.rows[self.roles[key]] = Stub(id=key, entity_id=self.roles[key], disabled_by=None)
         with patch.dict(sys.modules, {"_watch_test.camera_slots": load("camera_slots")}):
             self.recipients = load("recipients")
-        self.recipients.push_monitor = AsyncMock()
+        self.recipients.push_monitor = AsyncMock(return_value={"a", "b"})
         self.selection = self.recipients.ALL
         self.phones = [{"phone": "a", "label": "A", "entry": "a", "owner": None}]
         for ref in ("a", "b"):
@@ -179,12 +183,14 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
             self.rows[ref] = Stub(id=ref, entity_id=eid, platform="mobile_app",
                                   disabled_by=None, config_entry_id=ref)
             self.states[eid] = state("unknown")
-        self.push = AsyncMock()
+        self.push = AsyncMock(return_value={"a", "b"})
         self.command = AsyncMock()
         self.stop_listeners = [Mock() for _ in range(4)]
         self.hass = Stub(
             loop=Stub(time=lambda: self.now), bus=Stub(async_listen=self.listen),
-            states=Stub(get=self.states.get), services=Stub(async_call=self.command),
+            states=Stub(get=self.states.get, is_state=lambda eid, value:
+                        eid in self.states and self.states[eid].state == value),
+            services=Stub(async_call=self.command),
             async_create_task=asyncio.create_task, is_stopping=False, config=Stub(language="en"),
         )
         self.manager = Stub(
@@ -514,9 +520,9 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
         await self.advance(65)
         self.command.assert_awaited_once()
 
-    async def test_startup_privacy_talkback_and_distinct_links(self):
+    async def test_startup_privacy_and_talkback_interrupt_link_checks(self):
         self.states["camera.video"] = state("unavailable")
-        await self.setup(status=dict(onvif=True, tuya=True, seconds=15))
+        await self.setup(status=LINKS)
         await self.advance(59)
         self.set("camera.video", state("idle"))
         await self.advance(60)
@@ -532,25 +538,308 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
         self.set("number.speaker", state("3"))
         await self.advance(200)
         self.push.assert_not_awaited()
+
+    def assert_connection(self, count, message="Camera unavailable."):
+        self.assertEqual(self.push.await_count, count)
+        call = self.push.await_args
+        title = "Видеоняни" if self.hass.config.language == "ru" else "Baby monitors"
+        self.assertEqual(call.args, (SLOT, "connectivity", title, message, "ramili_vrc400_2_connectivity"))
+
+    async def test_video_and_controls_report_independent_outages_with_the_same_tag(self):
+        await self.setup(status=LINKS)
+        await self.advance(60)
+        self.set("binary_sensor.video", state("off"))
+        self.set("camera.video", state("unavailable"))
+        await self.advance(100)
+        self.push.assert_not_awaited()
+        self.set("binary_sensor.video", state("on"))
+        await self.advance(115)
+        self.assert_connection(1, "Video unavailable.")
+        self.set("camera.video", state("idle"))
+        await self.advance(129)
+        self.push.assert_awaited_once()
+        await self.advance(130)
+        self.assert_connection(2, "Video restored.")
+        self.set("number.speaker", state("unknown"))
+        await self.advance(145)
+        self.assert_connection(3, "Camera controls unavailable.")
+        self.set("number.speaker", state(0))
+        await self.advance(159)
+        self.assertEqual(self.push.await_count, 3)
+        await self.advance(160)
+        self.assert_connection(4, "Camera controls restored.")
+
+    async def test_joint_loss_is_one_alert_until_both_links_recover(self):
+        await self.setup(status=LINKS)
+        await self.advance(200)
         self.set("camera.video", state("unavailable"))
         await self.advance(214)
         self.push.assert_not_awaited()
+        # The second fault affects the description, not the first fault's deadline.
         self.set("number.speaker", state("unknown"))
         await self.advance(215)
-        self.assertEqual(self.push.await_args.args[:3], (SLOT, "connectivity", "ONVIF"))
-        await self.advance(230)
-        self.assertEqual(self.push.await_args.args[2], "Tuya Local")
+        self.assert_connection(1)
         self.set("camera.video", state("idle"))
+        await self.advance(230)
+        self.assert_connection(1)
+        self.set("number.speaker", state(2))
         await self.advance(241)
+        # Reconnect for less than the recovery threshold, then lose video again.
         self.set("camera.video", state("unavailable"))
         await self.advance(255)
-        self.assertEqual(self.push.await_count, 2)
+        self.assert_connection(1)
         self.set("camera.video", state("idle"))
-        self.set("number.speaker", state(2))
+        await self.advance(269)
+        self.assert_connection(1)
         await self.advance(270)
+        self.assert_connection(2, "Connection restored.")
         await self.advance(310)
-        self.assertEqual(self.push.await_count, 4)
-        self.assertIn("restored", self.push.await_args.args[3])
+        self.assert_connection(2, "Connection restored.")
+
+    async def test_new_video_failure_when_controls_recover_during_restart(self):
+        await self.setup(status=LINKS)
+        self.set("number.speaker", state("unavailable"))
+        await self.advance(60)
+        await self.advance(75)
+        self.assert_connection(1, "Camera controls unavailable.")
+        self.states["number.speaker"] = state(5)
+        self.states["camera.video"] = state("unavailable")
+        await self.restart(10, status=LINKS)
+        await self.advance(60)
+        await self.advance(74)
+        self.push.assert_awaited_once()
+        await self.advance(75)
+        self.assert_connection(2, "Video unavailable.")
+        self.set("number.speaker", state("unknown"))
+        self.set("camera.video", state("idle"))
+        await self.advance(90)
+        self.assert_connection(3, "Camera controls unavailable.")
+        self.set("number.speaker", state(2))
+        await self.advance(105)
+        self.assert_connection(4, "Camera controls restored.")
+
+    async def test_definite_rejection_is_not_restored_or_reported_as_a_recovery(self):
+        self.phones.append({"phone": "b", "label": "B", "entry": "b", "owner": None})
+        self.push.return_value = {"a"}
+        await self.setup(status=LINKS)
+        self.set("camera.video", state("unavailable"))
+        await self.advance(60)
+        await self.advance(75)
+        await self.advance(120)
+        self.assert_connection(1, "Video unavailable.")
+        await self.manager.flush_timers()
+        self.assertEqual(set(self.storage[SLOT]["connection"]["phones"]), {"a"})
+        self.set("camera.video", state("idle"))
+        await self.advance(135)
+        self.push.assert_awaited_once()
+        self.recipients.push_monitor.assert_awaited_once()
+        self.assertEqual(self.recipients.push_monitor.await_args.args[2]["phones"], self.phones[:1])
+
+    async def test_short_faults_on_different_links_do_not_add_up(self):
+        await self.setup(status=LINKS)
+        await self.advance(60)
+        self.set("number.speaker", state("unavailable"))
+        await self.advance(70)
+        self.set("camera.video", state("unavailable"))
+        self.set("number.speaker", state(3))
+        await self.advance(80)
+        self.set("camera.video", state("idle"))
+        await self.advance(100)
+        self.push.assert_not_awaited()
+
+    async def test_restart_keeps_one_incident_for_the_same_registration_and_binding(self):
+        await self.setup(status=LINKS)
+        self.set("number.speaker", state("unavailable"))
+        self.set("camera.video", state("unavailable"))
+        await self.advance(60)
+        await self.advance(75)
+        self.assert_connection(1)
+        # Saving and then consuming a timer must not erase the active outage.
+        self.set("switch.l", state("on"))
+        self.manager.lullaby_timers[SLOT](1)
+        self.phones = [dict(self.phones[0], label="Renamed")]
+        await self.restart(30, status=LINKS)
+        self.assertEqual(self.manager.lullaby_timers[SLOT]()["remaining"], 30)
+        await self.advance(30)
+        self.command.assert_awaited_once()
+        await self.restart(10, status=LINKS)
+        await self.advance(60)
+        await self.advance(75)
+        await self.advance(150)
+        self.assert_connection(1)
+        self.set("camera.video", state("idle"))
+        self.set("number.speaker", state(3))
+        await self.advance(164)
+        self.assert_connection(1)
+        await self.advance(165)
+        self.assert_connection(2, "Connection restored.")
+        # A resolved incident must not suppress a genuinely new outage.
+        await self.restart(10, status=LINKS)
+        await self.advance(60)
+        self.set("camera.video", state("unavailable"))
+        self.set("number.speaker", state("unknown"))
+        await self.advance(75)
+        self.assert_connection(3)
+
+    async def test_replaced_registration_or_camera_does_not_inherit_an_open_incident(self):
+        self.states["camera.video"] = state("unavailable")
+        self.states["number.speaker"] = state("unavailable")
+        await self.setup(status=LINKS)
+        await self.advance(60)
+        await self.advance(75)
+        self.assert_connection(1)
+        self.phones = [dict(self.phones[0], entry="other-app")]
+        self.rows["a"].config_entry_id = "other-app"
+        await self.restart(1, status=LINKS)
+        await self.advance(60)
+        await self.advance(75)
+        self.assert_connection(2)
+        with patch.dict(globals(), RECORD=dict(RECORD, entry="replacement")):
+            await self.restart(1, status=LINKS)
+            await self.advance(60)
+            await self.advance(75)
+            self.assert_connection(3)
+
+    async def test_new_owner_or_changed_checks_never_inherit_a_recovery(self):
+        self.phones[0]["owner"] = "previous"
+        self.states["camera.video"] = state("unavailable")
+        self.states["number.speaker"] = state("unavailable")
+        await self.setup(status=LINKS)
+        await self.advance(60)
+        await self.advance(75)
+        self.assert_connection(1)
+
+        # The phone ref and registration are unchanged. Only its owner changed.
+        self.phones = [dict(self.phones[0], owner="next")]
+        self.states["camera.video"] = state("idle")
+        self.states["number.speaker"] = state(2)
+        await self.restart(5, status=LINKS)
+        await self.advance(60)
+        await self.advance(75)
+        self.push.assert_awaited_once()
+        self.set("number.speaker", state("unknown"))
+        await self.advance(90)
+        self.assert_connection(2, "Camera controls unavailable.")
+
+        # Disabling control checks does not mean camera controls recovered.
+        await self.restart(5, status={"onvif": True, "seconds": 15})
+        await self.advance(60)
+        await self.advance(75)
+        self.assertEqual(self.push.await_count, 2)
+        self.set("camera.video", state("unavailable"))
+        await self.advance(90)
+        self.assert_connection(3, "Video unavailable.")
+
+    async def test_unplugged_zero_and_lost_controls_precede_late_onvif_outage(self):
+        self.hass.config.language = "ru"
+        await self.setup(status=LINKS)
+        await self.advance(60)
+        self.set("binary_sensor.power", state("off"))
+        self.set("sensor.battery", state(0))
+        await self.advance(65)
+        self.set("sensor.battery", state("unavailable"))
+        self.set("binary_sensor.power", state("unavailable"))
+        self.set("number.speaker", state("unavailable"))
+        await self.advance(79)
+        self.push.assert_not_awaited()
+        await self.advance(80)
+        self.assertEqual(self.states["camera.video"].state, "idle")
+        discharged = "Камера недоступна. Вероятно, разрядился аккумулятор."
+        self.assert_connection(1, discharged)
+        ru, en = self.push.await_args.kwargs["phrases"]
+        self.assertIn(discharged, ru)
+        self.assertIn("Camera unavailable. The battery may be empty.", en)
+        await self.restart(5, status=LINKS)
+        await self.advance(60)
+        await self.advance(75)
+        self.set("camera.video", state("unavailable"))
+        await self.advance(100)
+        await self.advance(900)
+        self.assert_connection(1, discharged)
+        self.set("number.speaker", state(3))
+        self.set("camera.video", state("idle"))
+        await self.advance(915)
+        self.assert_connection(2, "Связь восстановлена.")
+
+    async def test_powered_stale_and_restored_zero_are_not_evidence_of_discharge(self):
+        await self.setup(status=LINKS)
+        await self.advance(60)
+        for i, (power, battery, wait) in enumerate((
+            ("on", state(0), 5), ("off", state(0, restored=True), 5), ("off", state(0), 605),
+        )):
+            with self.subTest(power=power, battery=battery, wait=wait):
+                self.set("binary_sensor.power", state(power))
+                self.set("sensor.battery", battery)
+                await self.advance(self.now + 1)
+                self.set("sensor.battery", state("unavailable"))
+                self.set("binary_sensor.power", state("unavailable"))
+                await self.advance(self.now + wait)
+                self.set("number.speaker", state("unavailable"))
+                await self.advance(self.now + 15)
+                self.assert_connection(i * 2 + 1, "Camera controls unavailable.")
+                self.set("number.speaker", state(2))
+                await self.advance(self.now + 15)
+                self.assert_connection(i * 2 + 2, "Camera controls restored.")
+
+    async def test_zero_age_is_measured_at_control_loss_not_at_alert_time(self):
+        await self.setup(status=LINKS)
+        await self.advance(60)
+        self.set("binary_sensor.power", state("off"))
+        reading = state(0)
+        reading.last_changed = datetime.fromtimestamp(self.epoch + self.now - 600, UTC)
+        self.set("sensor.battery", reading)
+        self.set("number.speaker", state("unavailable"))
+        await self.advance(75)
+        self.assert_connection(1, "Camera unavailable. The battery may be empty.")
+        self.set("number.speaker", state(2))
+        await self.advance(90)
+        self.set("number.speaker", state("unavailable"))
+        await self.advance(105)
+        self.assert_connection(3, "Camera controls unavailable.")
+
+    async def test_disabled_or_muted_connection_does_not_consume_the_alert(self):
+        await self.setup(status=LINKS)
+        self.entry.options["disabled_monitors"] = ["connectivity"]
+        self.set("camera.video", state("unavailable"))
+        self.set("number.speaker", state("unavailable"))
+        await self.advance(60)
+        await self.advance(75)
+        self.entry.options["disabled_monitors"] = []
+        self.entry.options["phone_rules"] = {"a": {"entry": "a", "muted": ["connectivity"]}}
+        await self.advance(80)
+        await self.advance(100)
+        self.push.assert_not_awaited()
+        # A motion/sound pause does not suppress a connectivity alert.
+        self.entry.options["phone_rules"]["a"] = {"entry": "a", "pause_until": self.epoch + 900}
+        await self.advance(105)
+        await self.advance(119)
+        self.push.assert_not_awaited()
+        await self.advance(120)
+        self.assert_connection(1)
+
+    async def test_only_phones_notified_of_loss_can_receive_recovery(self):
+        self.phones.append({"phone": "b", "label": "B", "entry": "b", "owner": None})
+        await self.setup(status=LINKS)
+        self.entry.options["phone_rules"] = {"b": {"entry": "b", "muted": ["connectivity"]}}
+        await self.advance(60)
+        self.set("number.speaker", state("unknown"))
+        self.set("camera.video", state("unavailable"))
+        await self.advance(75)
+        # Switch the filter from A to B, then recover before B has an alert.
+        self.entry.options["phone_rules"] = {"a": {"entry": "a", "muted": ["connectivity"]}}
+        await self.advance(80)
+        self.set("number.speaker", state(3))
+        self.set("camera.video", state("idle"))
+        await self.advance(95)
+        self.entry.options["phone_rules"] = {}
+        await self.advance(115)
+        await self.advance(130)
+        self.push.assert_not_awaited()
+        self.recipients.push_monitor.assert_awaited_once()
+        call = self.recipients.push_monitor.await_args
+        self.assertEqual(call.args[2]["phones"], self.phones[:1])
+        self.assertEqual(call.args[6], "Camera unavailable.")
+        self.assertEqual(call.kwargs["tag"], "ramili_vrc400_2_connectivity")
 
     async def test_off_or_absent_recipients_do_not_consume_the_alert(self):
         self.selection = self.recipients.OFF
@@ -568,7 +857,35 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
         await self.advance(150)
         await self.advance(166)
         self.push.assert_awaited_once()
-        self.assertIn("lost", self.push.await_args.args[3])
+        self.assertIn("unavailable", self.push.await_args.args[3])
+
+    async def test_home_only_requires_a_continuously_eligible_recipient(self):
+        self.selection = self.recipients.HOME
+        self.phones[0]["owner"] = "owner"
+        self.rows["owner"] = Stub(id="owner", entity_id="person.owner", disabled_by=None)
+        self.states["person.owner"] = state("not_home")
+        self.states["camera.video"] = state("unavailable")
+        self.states["number.speaker"] = state("unavailable")
+        await self.setup(status=LINKS)
+        await self.advance(60)
+        await self.advance(600)
+        self.push.assert_not_awaited()
+        self.states["person.owner"] = state("home")
+        await self.advance(605)
+        self.states["person.owner"] = state("unknown")
+        await self.advance(615)
+        self.states["person.owner"] = state("home")
+        await self.advance(620)
+        await self.advance(634)
+        self.push.assert_not_awaited()
+        await self.advance(635)
+        self.assert_connection(1)
+        self.states["person.owner"] = state("not_home")
+        await self.advance(640)
+        self.states["person.owner"] = state("home")
+        await self.advance(700)
+        await self.advance(720)
+        self.assert_connection(1)
 
     async def test_no_recovery_to_a_new_recipient(self):
         self.phones.append({"phone": "b", "label": "B", "entry": "b", "owner": None})

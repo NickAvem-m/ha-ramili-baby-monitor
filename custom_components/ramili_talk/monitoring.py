@@ -65,6 +65,90 @@ class _Alarm:
         return 0
 
 
+_LOSS = {
+    "video": ("Видео недоступно.", "Video unavailable."),
+    "controls": ("Управление недоступно.", "Camera controls unavailable."),
+    "camera": ("Камера недоступна.", "Camera unavailable."),
+    "empty": ("Камера недоступна. Вероятно, разрядился аккумулятор.",
+              "Camera unavailable. The battery may be empty."),
+}
+_RESTORED = {
+    "video": ("Видео восстановлено.", "Video restored."),
+    "controls": ("Управление восстановлено.", "Camera controls restored."),
+    "camera": ("Связь восстановлена.", "Connection restored."),
+}
+
+
+class _Connection:
+    """One incident per phone and camera, with independent loss clocks."""
+
+    def __init__(self):
+        self.active = None
+        self.since = {}
+        self.reported = False
+
+    def update(self, missing, now, delay, empty, eligible, video_disabled):
+        # When the *other* link alone is down, debounce a new, distinct
+        # failure. Never announce a recovery between the two outages.
+        switched = self.active in ("controls", "video") and missing and self.active not in missing
+        if self.active and not switched:
+            # A deliberately disabled service cannot confirm video recovery.
+            if missing or (video_disabled and self.active != "controls"):
+                self.since.clear()
+            elif "healthy" not in self.since:
+                self.since = {"healthy": now}
+            elif now - self.since["healthy"] >= delay:
+                previous = self.active
+                self.active = None
+                self.since.clear()
+                if eligible and self.reported:
+                    return _RESTORED.get(previous, _RESTORED["camera"])
+            return None
+
+        if not eligible or not missing:
+            self.since.clear()
+            return None
+        # Alternating short outages must not add up to a confirmed failure.
+        self.since = {key: self.since.get(key, now) for key in missing}
+        if now - min(self.since.values()) < delay:
+            return None
+        if empty and "controls" in missing:
+            self.active = "empty"
+        else:
+            self.active = "camera" if len(missing) > 1 else next(iter(missing))
+        # Reserve before dispatch. A definite send failure releases the
+        # persistent reservation without retrying on every monitoring tick.
+        self.reported = True
+        self.since.clear()
+        return _LOSS[self.active]
+
+
+class _BatteryEvidence:
+    """A fresh, unplugged zero shortly before controls vanished is a clue, not proof."""
+
+    def __init__(self):
+        self.zero_at = None
+        self.empty = False
+        self.offline = False
+
+    def observe(self, battery, power, offline, now):
+        level = _value(battery)
+        if power == "on" or (level is not None and level not in ("0", "0.0")):
+            self.zero_at = None
+            self.empty = False
+        elif level is not None and power == "off" and self.zero_at is None:
+            # Re-reading the same HA state on every tick must not refresh it.
+            stamp = getattr(battery, "last_changed", None)
+            age = max(0, time.time() - stamp.timestamp()) if stamp else 0
+            self.zero_at = now - age
+        if offline and not self.offline:
+            self.empty = self.zero_at is not None and now - self.zero_at <= 600
+        elif not offline and self.offline:
+            self.empty = False
+            self.zero_at = None
+        self.offline = offline
+
+
 class _Timer:
     """Dim in bounded steps. A manual brightness change ends the fade."""
 
@@ -127,11 +211,6 @@ def _messages(key, value, active, en):
         if en:
             return "External power", "Power disconnected." if active else "Power restored."
         return "Внешнее питание", "Питание отключено." if active else "Питание восстановлено."
-    if key in ("onvif", "tuya"):
-        title = "ONVIF" if key == "onvif" else "Tuya Local"
-        if en:
-            return title, "Connection lost." if active else "Connection restored."
-        return title, "Связь потеряна." if active else "Связь восстановлена."
     if key == "temperature":
         title, unit = ("Temperature" if en else "Температура"), "°C"
     else:
@@ -147,7 +226,8 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
     from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
     from homeassistant.helpers.start import async_at_started
 
-    from .recipients import destinations, push_monitor
+    from .camera_slots import model_for
+    from .recipients import alert_enabled, destinations, push_monitor, suppressed
     from .roles import dashboard_entities
     from .transport import LanError
 
@@ -158,8 +238,11 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
     climate = prefs.get("climate", {})
     timers = prefs.get("timers", {})
     phones = entry.options.get("phones", ())
+    links = [key for key in ("onvif", "tuya") if status.get(key)]
+    incidents = {p["phone"]: _Connection() for p in phones if links}
+    battery = _BatteryEvidence() if "tuya" in links and model_for(slot) == "VRC400" else None
     alarms = {key: {phone["phone"]: _Alarm() for phone in phones}
-              for key in ("onvif", "tuya", "power", "temperature", "humidity")
+              for key in ("power", "temperature", "humidity")
               if phones and (status.get(key) or climate.get(key))}
     registry = er.async_get(hass)
     entities = {}
@@ -187,9 +270,27 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
                   "minutes": 0 if t.manual else timers[key]}
             for key, t in countdowns.items() if not t.consumed
         }
+        opened = {
+            phone["phone"]: {"entry": phone["entry"], "owner": phone.get("owner"),
+                             "issue": incidents[phone["phone"]].active}
+            for phone in phones if incidents and incidents[phone["phone"]].active
+            and incidents[phone["phone"]].reported
+        }
+        if opened:
+            active["connection"] = {"checks": links, "phones": opened}
         save(slot, {"binding": dict(record), **active} if active else None)
 
     if isinstance(saved, dict) and saved.get("binding") == record:
+        connection = saved.get("connection")
+        if (incidents and isinstance(connection, dict) and connection.get("checks") == links
+                and isinstance(connection.get("phones"), dict)):
+            for phone in phones:
+                row = connection["phones"].get(phone["phone"])
+                if (isinstance(row, dict) and row.get("entry") == phone["entry"]
+                        and row.get("owner") == phone.get("owner")
+                        and isinstance(row.get("issue"), str) and row["issue"] in _LOSS):
+                    incidents[phone["phone"]].active = row["issue"]
+                    incidents[phone["phone"]].reported = True
         for key in ("nightlight", "lullaby"):
             if timer := _Timer.restore(saved.get(key), hass.loop.time(), key, timers):
                 countdowns[key] = timer
@@ -211,7 +312,7 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
 
     def schedule():
         nonlocal stop_tick
-        if alarms or timers.get("nightlight") or timers.get("lullaby") or countdowns:
+        if incidents or alarms or timers.get("nightlight") or timers.get("lullaby") or countdowns:
             if stop_tick is async_noop:
                 stop_tick = async_track_time_interval(hass, tick, timedelta(seconds=5))
         elif stop_tick is not async_noop:
@@ -277,23 +378,65 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
 
     manager.lullaby_timers[slot] = lullaby_timer
 
+    async def deliver(mode, targets, kind, title, body, tag, phrases, opening=None):
+        if len(targets) == len(phones):
+            accepted = await mode.async_deliver_monitor(slot, kind, title, body, tag, phrases=phrases)
+        else:
+            accepted = await push_monitor(hass, registry, {**entry.options, "phones": targets},
+                                          mode._active, kind, title, body, model=slot,
+                                          tag=tag, phrases=phrases)
+        if opening and current():
+            for ref, issue in opening.items():
+                if ref not in accepted and incidents[ref].active == issue:
+                    incidents[ref].reported = False
+                    persist()
+
+    def check_connection(now, mode, enabled, en):
+        video_disabled = "onvif" in links and _value(state("onvif")) == "off"
+        missing = set()
+        if "onvif" in links and not video_disabled and _value(state("camera")) in (None, "off"):
+            missing.add("video")
+        if "tuya" in links and _value(state("volume")) in (None, "off"):
+            missing.add("controls")
+        notices = {}
+        changed = False
+        for phone in phones:
+            ref = phone["phone"]
+            alarm = incidents[ref]
+            previous = alarm.active
+            eligible = (ref in enabled and alert_enabled(entry.options, "connectivity")
+                        and not suppressed(entry.options, phone, "connectivity", slot, None))
+            message = alarm.update(missing, now, status["seconds"], battery and battery.empty,
+                                   eligible, video_disabled)
+            if alarm.active != previous:
+                changed = True
+            if message:
+                notices.setdefault(message, []).append(phone)
+        if changed:
+            persist()
+        for phrases, targets in notices.items():
+            opening = {p["phone"]: incidents[p["phone"]].active for p in targets
+                       if incidents[p["phone"]].active}
+            spawn(deliver(mode, targets, "connectivity", "Baby monitors" if en else "Видеоняни",
+                          phrases[en], f"ramili_{slot.lower()}_connectivity", phrases, opening))
+
     def check(now):
         nonlocal power_seen
         mode = manager.notification_mode
-        if now < ready or not alarms:
+        if battery:
+            battery.observe(state("battery"), _value(state("powered")),
+                            _value(state("volume")) in (None, "off"), now)
+        if now < ready or not (alarms or incidents):
             return
         # A phone joining later has its own delay and never inherits a recovery.
         selection = mode._active() if mode else None
         enabled = {phone["phone"] for phone in phones
                    if any(destinations([phone], selection, registry, hass.states))}
+        en = (hass.config.language or "en").lower().split("-")[0] != "ru"
+        if incidents:
+            check_connection(now, mode, enabled, en)
         for key, per_phone in alarms.items():
-            if key in ("onvif", "tuya"):
-                value = _value(state("camera" if key == "onvif" else "volume"))
-                target = int(value is None or value == "off")
-                if key == "onvif" and _value(state("onvif")) == "off":
-                    target = None
-                kind, delay = "connectivity", status["seconds"]
-            elif key == "power":
+            if key == "power":
                 # A portable monitor can legitimately start unplugged. A missing
                 # Tuya state or a reboot is not proof of an unplug event.
                 value = _value(state("powered"))
@@ -317,14 +460,10 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
                     notices.setdefault(target, []).append(phone)
             for change, targets in notices.items():
                 notices_by_locale = [_messages(key, value, change, en) for en in (False, True)]
-                title, body = notices_by_locale[(hass.config.language or "en").lower().split("-")[0] != "ru"]
+                title, body = notices_by_locale[en]
                 phrases = tuple(f"{name}. {text}" for name, text in notices_by_locale)
                 tag = f"ramili_{slot.lower()}_{key}"
-                if len(targets) == len(phones):
-                    spawn(mode.async_deliver_monitor(slot, kind, title, body, tag, phrases=phrases))
-                else:
-                    spawn(push_monitor(hass, registry, {**entry.options, "phones": targets},
-                                       mode._active, kind, title, body, model=slot, tag=tag, phrases=phrases))
+                spawn(deliver(mode, targets, kind, title, body, tag, phrases))
 
     async def command(key, timer, level):
         """Recheck the pair and device identity immediately before any write."""
@@ -381,6 +520,8 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
             # The local profile may disappear and return during the handover.
             resume = now + 15
         if private or now < resume:
+            for incident in incidents.values():
+                incident.since.clear()
             for per_phone in alarms.values():
                 for alarm in per_phone.values():
                     alarm.pending = None
@@ -430,7 +571,7 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
             return
         roles = dashboard_entities(hass, record, lambda *_: True)
         updated = {key: roles[key] for key in (
-            "nightlight", "lullaby", "onvif", "powered", "privacy", "temperature", "humidity"
+            "nightlight", "lullaby", "onvif", "powered", "battery", "privacy", "temperature", "humidity"
         ) if key in roles}
         # A missing speaker must not hide an otherwise healthy ONVIF camera.
         for key in ("camera", "volume", "temperature", "humidity"):
@@ -478,7 +619,7 @@ def _watch(hass, entry, manager, slot, saved, save, flush):
 
 
 async def setup_monitoring(hass, entry, manager):
-    """Keep local deadlines separate from settings, credentials and pairing data."""
+    """Store timer deadlines and open connection incidents outside the config entry."""
     from homeassistant.helpers.storage import Store
 
     from .camera_slots import valid_slot

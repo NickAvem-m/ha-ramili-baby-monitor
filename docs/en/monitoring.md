@@ -10,7 +10,13 @@ For alerts, [add phones and select a delivery mode](recipients.md). Under **Aler
 
 ## Connection and power
 
-Open **Connection and power**. HA monitors the ONVIF camera entity and Tuya Local speaker volume separately. It checks HA availability without opening a stream. A frozen picture can go undetected. Both loss and recovery must last for the selected delay, from 15 seconds to 30 minutes. The default is two minutes. Connection and room checks pause during the first minute after startup, in privacy mode and during talkback. HA allows reconnection time after talkback.
+Open **Connection and power**. HA checks video and controls separately using the ONVIF camera entity and the Tuya Local speaker volume entity. ONVIF can take time to report a disconnection. This check does not open the video stream or detect frozen images. The delay for both loss and recovery is 15 seconds to 30 minutes, with a default of two minutes.
+
+**Baby monitors · camera name** is the title of a connection alert. If both video and controls are unavailable, HA sends one alert per selected phone. If only one is unavailable, the alert identifies which one. Restarting HA does not repeat the same outage alert on that phone.
+
+If the VRC400 reported 0% while unplugged shortly before controls went offline, HA sends a single alert that the battery may have run out.
+
+Connection and room checks pause during the first minute after startup, in privacy mode and during talkback. HA allows reconnection time after talkback.
 
 On the VRC400, turn on **Monitor external power** to report a sustained disconnection and recovery with the same delay. Monitoring starts once HA sees the camera on external power. An unplugged start or missing Tuya data alone does not trigger an alert.
 

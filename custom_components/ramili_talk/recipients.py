@@ -521,12 +521,14 @@ async def push_monitor(hass, registry, prefs, selection, kind, title, message, *
                        phrases=None):
     """Monitoring requires camera-side opt-in and its own delivery permission."""
     if kind not in MONITOR_KINDS or not valid_slot(model) or not alert_enabled(prefs, kind):
-        return
+        return set()
     name = camera_name(prefs, model)
+    if kind == "connectivity":
+        title = "Видеоняни" if russian(hass.config.language) else "Baby monitors"
     title = f"{title} · {name}"
     tag = tag or f"ramili_{model.lower()}_{kind}"
     speech = tuple(f"{name}. {text}" for text in phrases) if phrases else None
-    await _dispatch(hass, registry, prefs, selection, kind, title, message, model, tag, speech=speech)
+    return await _dispatch(hass, registry, prefs, selection, kind, title, message, model, tag, speech=speech)
 
 
 async def push(hass, registry, prefs, selection, kind, title, message, *, model=None, tag=None,
@@ -594,7 +596,11 @@ async def _dispatch(hass, registry, prefs, selection, kind, title, message, mode
             del sent[key]
         if voice and kind != "ring" and active():
             await _speak(hass, registry, phone, stream, spoken)
+        # A timeout leaves delivery uncertain. Do not repeat the same
+        # notification on restart just because the acknowledgement was late.
+        return phone["phone"] if accepted is not False else None
 
-    await asyncio.gather(*(send(phone, target) for phone, target in _selected(
+    results = await asyncio.gather(*(send(phone, target) for phone, target in _selected(
         prefs["phones"], selection(), registry, hass.states
     )))
+    return {ref for ref in results if ref is not None}

@@ -195,7 +195,7 @@ async function install({locale,dark,oldTimers,legacy,cameraTest}){
       fail('Unexpected options form payload '+JSON.stringify(payload));
     }
   };
-  const Settings=await import('/ramili_talk/settings.js?v=0.11.0&ui=abc123');
+  const Settings=await import('/ramili_talk/settings.js?v=0.11.1&ui=abc123');
   window.launch=()=>Settings.openSettings(ha);
   await window.launch();
 }
@@ -367,7 +367,19 @@ async function smoke(browser,width){
       assert.equal(await $('select[data-pick=camera]').inputValue(),'VRC400');
       await $('select[data-pick=kind]').selectOption('battery');
       assert.equal(await $('select[data-pick=camera]').inputValue(),'VRC400');
+      await $('select[data-pick=kind]').selectOption('connectivity');
+      const heading=locale==='en'?'Baby monitors':'Видеоняни';
+      const message=locale==='en'?'Camera unavailable.':'Камера недоступна.';
+      const cameraName=await page.evaluate(()=>model.cameras[1].label);
+      assert.equal(await $('.push b').textContent(),heading+' · '+cameraName);
+      assert.equal(await $('.push b').evaluate(el=>el.parentElement.lastChild.textContent),message);
+      assert.doesNotMatch(await $('.push').innerText(),/ONVIF|Tuya Local/i);
       await act('dismiss');
+      await act('event connectivity');await tap($('[data-act="preview"]'));
+      assert.equal(await $('dialog.ask .card .title').textContent(),heading);
+      assert.equal(await $('dialog.ask .card .sub').textContent(),message);
+      assert.doesNotMatch(await $('dialog.ask .card').innerText(),/ONVIF|Tuya Local/i);
+      await tap($('dialog.ask button'));await back();await home();
       await page.evaluate(()=>{model.phones[0].camera_blocks={VRC400:{climate:'no_checks'}}});
       await page.evaluate(()=>document.querySelector('ramili-settings').dashboard.refresh());
       await act('preview');await $('select[data-pick=kind]').selectOption('climate');

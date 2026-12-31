@@ -2,6 +2,15 @@
 
 [Русский](CHANGELOG.md) · [Installation](docs/en/install.md) · [GitHub releases](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases)
 
+## [0.11.1](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.11.1) · Connection alerts
+
+- When both video and controls go offline, each phone gets one **Baby monitors · camera name** alert. If only one is unavailable, the message identifies it.
+- If an unplugged VRC400 reports 0% and controls go offline within 10 minutes, the alert mentions a possible flat battery.
+- Restarting Home Assistant no longer repeats the same outage alert on the same phone. A single recovery message follows once the connection is stable.
+- Updated the notification previews in settings.
+
+If the camera was already offline when you upgraded from 0.11.0, you may receive one combined alert. Earlier versions did not save ongoing outages.
+
 ## [0.11.0](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases/tag/0.11.0) · Camera settings and phone alerts
 
 - **Ramili settings** now shows events and phones in one table. Tap an icon under a phone name to enable alerts, choose Android speech or turn off that event for the phone.
