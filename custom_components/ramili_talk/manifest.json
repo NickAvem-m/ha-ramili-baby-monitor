@@ -6,7 +6,8 @@
     "mobile_app",
     "script",
     "onvif",
-    "lovelace"
+    "lovelace",
+    "recorder"
   ],
   "categories": [
     "security_safety.cameras"
