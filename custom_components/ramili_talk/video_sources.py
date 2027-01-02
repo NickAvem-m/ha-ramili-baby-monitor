@@ -8,8 +8,9 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 
+from .repairs import sync_video_repairs
 from .settings import DOMAIN
-from .video_binding import bind_record, is_automatic, video_row
+from .video_binding import bind_record, disabled_video_row, is_automatic, video_row
 
 SOURCE_CHANGED = f"{DOMAIN}_video_source_changed"
 
@@ -31,6 +32,7 @@ async def setup_sources(hass, entry, manager):
             manager.video_bindings[pair["camera"]] = row["video_binding"]
 
     signature = None
+    had_issues = False
     subscriptions = {}
     tracked = set()
     stop_states = async_noop
@@ -40,12 +42,13 @@ async def setup_sources(hass, entry, manager):
 
     @callback
     def refresh():
-        nonlocal pending, tracked, stop_states, dirty, signature
+        nonlocal pending, tracked, stop_states, dirty, signature, had_issues
         pending = None
         if closed or hass.is_stopping or not manager.available or entry.data["cameras"] != manager.cameras:
             return
         entries = set()
         new_ids = set()
+        blocked = {}
         for slot, pair in manager.cameras.items():
             original = registry.async_get(pair["camera"])
             if slot not in saved:
@@ -61,6 +64,8 @@ async def setup_sources(hass, entry, manager):
             elif original and original.config_entry_id:
                 entries.add(original.config_entry_id)
             current = video_row(hass, pair)
+            if item and not current and (disabled := disabled_video_row(hass, slot, pair, for_notice=True)):
+                blocked[slot] = disabled
             state = hass.states.get(current.entity_id) if current else None
             live = bool(state and state.state not in ("unknown", "unavailable", "off")
                         and not state.attributes.get("restored"))
@@ -71,7 +76,12 @@ async def setup_sources(hass, entry, manager):
                 "automatic": item is not None,
                 "last_change": item.get("last_change") if item else None,
             }
-            new_ids.add((slot, current.entity_id if current else None, live, item is not None))
+            new_ids.add((slot, current.entity_id if current else None, live, item is not None,
+                         blocked[slot].id if slot in blocked else None))
+
+        if blocked or had_issues or signature is None:
+            sync_video_repairs(hass, entry, blocked)
+            had_issues = bool(blocked)
 
         # Track all profiles of each paired ONVIF entry. New registry rows and
         # setup retries can arrive in either order, including after HA startup.
@@ -120,6 +130,8 @@ async def setup_sources(hass, entry, manager):
         stop_states()
         for unsubscribe in subscriptions.values():
             unsubscribe()
+        if had_issues and not hass.is_stopping:
+            sync_video_repairs(hass, entry, {})
 
     entry.async_on_unload(stop)
     entry.async_on_unload(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, registry_changed))

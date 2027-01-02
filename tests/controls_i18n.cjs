@@ -177,6 +177,45 @@ async function testTalk() {
   app.hass = en;
   assert.equal(window.customCards[0].name,"Ramili · Talk");
 }
+async function testDisabledTalk() {
+  const card = create("talk"), conn = new Element();
+  let event;
+  conn.subscribeMessage = async (callback,{type}) => {
+    assert.equal(type,"ramili_talk/subscribe_video");
+    event = callback;
+    return () => {};
+  };
+  const blocked = {video_disabled:true,name:"Луна"};
+  const map = {RV100:blocked,VRC400:blocked};
+  const requests = [];
+  const ha = {...ru,connection:conn,callWS:async msg=>{
+    requests.push(msg.type);
+    return msg.type==="ramili_talk/targets" ? map : {paired:true};
+  }};
+  card.setConfig({model:"RV100"});
+  card.hass = ha;
+  card.isConnected = true;
+  card.connectedCallback();
+  card.setExpanded(true);
+  await next();
+  assert.equal(card.heading.textContent,"Луна · Рация недоступна");
+  assert.match(card.status.textContent,/Настройки → Система → Исправления/);
+  assert.ok(card.button.disabled && card.music.hidden);
+  assert.ok(requests.length && requests.every(t=>t==="ramili_talk/targets"));
+  map.RV100 = row;
+  event();
+  await next();
+  assert.equal(card.ids.camera,row.camera);
+  assert.equal(requests.at(-1),"ramili_talk/status");
+  assert.ok(!card.button.disabled && !card.music.hidden);
+  map.RV100 = blocked;
+  event();
+  await next();
+  assert.equal(requests.at(-1),"ramili_talk/targets");
+  assert.ok(!card.ids.camera && card.button.disabled && card.music.hidden);
+  card.isConnected = false;
+  card.disconnectedCallback();
+}
 function testPtz() {
   const bar = create("ptz-controls"), dock = create("ptz-dock");
   for (const el of [bar,dock]) {
@@ -241,6 +280,7 @@ async function testPip() {
 }
 (async()=>{
   await testTalk();
+  await testDisabledTalk();
   testPtz();
   await testPip();
   assert.deepEqual(writes,[]);

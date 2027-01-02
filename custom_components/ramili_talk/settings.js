@@ -224,6 +224,7 @@ class Settings extends HTMLElement {
       if (this.closed) return;
       this.dashboard ??= new Dashboard(this);
       this.form = null;
+      this.stopTalkWatch?.();
       this.widgets = [];
       await this.dashboard.show();
       this.shell.replaceChildren();
@@ -309,6 +310,7 @@ class Settings extends HTMLElement {
   close() {
     if (this.closed) return;
     this.closed = true;
+    this.stopTalkWatch?.();
     this.dashboard?.hide();
     this.ha.connection.removeEventListener("disconnected",this.disconnect);
     window.removeEventListener("pagehide",this.disconnect);
@@ -530,6 +532,7 @@ class Settings extends HTMLElement {
       this.dashboard.host.inert = false;
     }
     this.page = page;
+    this.stopTalkWatch?.();
     this.widgets = [];
     this.dirty = false;
     this.form = null;
@@ -1051,23 +1054,58 @@ class Settings extends HTMLElement {
       "Значение 0 оставляет громкость как есть. Если она ниже минимума, HA попробует поднять её на время разговора и вернуть обратно. Изменения сохраняются сразу. Для привязки Smart Life раскройте камеру.",
       "Zero keeps the current volume. If the speaker is quieter than the minimum, HA tries to raise it during talkback and restore it afterwards. Changes save immediately. Expand a camera to link Smart Life.")));
     const talks = node("div","talks");
-    body.append(talks);
-    for (const [model,row] of Object.entries(mapping)) {
-      if (!/^(RV100|VRC400)(_[1-9]\d*)?$/.test(model) || !row.camera) continue;
-      const title = row.name && row.name !== model ? row.name + " · " + model : model;
-      const camera = {model,camera:row.camera};
-      const group = node("section","talk-group");
-      group.append(node("h2","",title));
-      talks.append(group);
-      for (const tag of ["ramili-talk-volume","ramili-talk"]) {
-        const widget = node(tag);
-        widget.setConfig(camera);
-        widget.hass = this.ha;
-        this.widgets.push(widget);
-        group.append(widget);
+    const empty = node("p","err",this.t("Нет доступных камер","No cameras available"));
+    body.append(talks,empty);
+    // Replace only a changed camera. Remounting a different camera's widgets
+    // while its microphone is in use would interrupt the call.
+    const groups = new Map();
+    const paint = rows => {
+      for (const [model,group] of groups) {
+        if (rows[model]?.camera || rows[model]?.video_disabled === true) continue;
+        group.remove();
+        groups.delete(model);
       }
-    }
-    if (!this.widgets.length) body.append(node("p","err",this.t("Нет доступных камер","No cameras available")));
+      for (const [model,row] of Object.entries(rows)) {
+        if (!/^(RV100|VRC400)(_[1-9]\d*)?$/.test(model) || (!row?.camera && row?.video_disabled !== true)) continue;
+        const key = JSON.stringify([row.camera,row.name,row.video_disabled]);
+        const previous = groups.get(model);
+        if (previous?.key === key) continue;
+        const group = node("section","talk-group");
+        group.key = key;
+        groups.set(model,group);
+        const title = row.name && row.name !== model ? row.name + " · " + model : model;
+        group.append(node("h2","",title));
+        if (row.video_disabled === true) {
+          group.append(node("p","note",this.t(
+            "Рация недоступна. Включите видео ONVIF в Home Assistant → Настройки → Система → Исправления.",
+            "Talk is unavailable. Enable ONVIF video in Home Assistant → Settings → System → Repairs.")));
+        } else for (const tag of ["ramili-talk-volume","ramili-talk"]) {
+          const widget = node(tag);
+          widget.setConfig({model,camera:row.camera});
+          widget.hass = this.ha;
+          group.append(widget);
+        }
+        if (previous) previous.replaceWith(group);
+        else talks.append(group);
+      }
+      this.widgets = talks.querySelectorAll("ramili-talk-volume,ramili-talk");
+      empty.hidden = groups.size > 0;
+    };
+    paint(mapping);
+    let version = 0, active = true;
+    const sub = this.ha.connection.subscribeMessage?.(() => {
+      if (!active) return;
+      const request = ++version;
+      this.ha.callWS({type:"ramili_talk/panel"}).then(rows => {
+        if (request === version && talks.isConnected && !this.closed) paint(rows);
+      }).catch(()=>{});
+    },{type:"ramili_talk/subscribe_video"}).catch(()=>{});
+    this.stopTalkWatch = () => {
+      this.stopTalkWatch = null;
+      active = false;
+      ++version;
+      sub?.then(stop => stop?.()).catch(()=>{});
+    };
   }
   async setRecipients(snapshot, value) {
     const {entity,options,revision} = snapshot;

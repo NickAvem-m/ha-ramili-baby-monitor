@@ -23,8 +23,8 @@ def is_automatic(record):
             and re.fullmatch("[0-9a-f]{64}", pin["serial_fingerprint"]) is not None)
 
 
-def _enabled(row, onvif_entry):
-    return (row and not row.disabled_by and row.config_entry_id == onvif_entry
+def _belongs_to(row, onvif_entry):
+    return (row and row.config_entry_id == onvif_entry
             and row.platform == "onvif" and row.entity_id.startswith("camera."))
 
 
@@ -82,7 +82,7 @@ def bind_record(hass, record):
         return record
     camera = er.async_get(hass).async_get(record["camera"])
     if (not camera or camera.id != record["camera"] or not camera.config_entry_id
-            or not _enabled(camera, camera.config_entry_id)):
+            or camera.disabled_by or not _belongs_to(camera, camera.config_entry_id)):
         return record
     token = camera.unique_id.partition("#")[2]
     entry = _enrollment_entry(hass, record, camera.config_entry_id)
@@ -105,41 +105,78 @@ def _live(hass, row):
             and not state.attributes.get("restored"))
 
 
-def video_row(hass, record):
-    """Return only the current, verified profile. Never scan by name or address."""
+def _verified_rows(hass, record, pin):
+    """Return the original and current registry rows, including disabled rows.
+
+    Neither a registry hit nor an idle state is permission to use a row. Only
+    video_row can expose a playable source. Repairs checks the same identity.
+    """
     registry = er.async_get(hass)
     original = registry.async_get(record["camera"])
-    pin = binding_for(hass, record)
-    if pin is None:
-        return original
     if not is_automatic({"video_binding": pin}):
-        return None
+        return None, None
     key, profile = pin["onvif_entry"], pin["profile"]
-    if original and (original.id != record["camera"] or not _enabled(original, key)
+    if original and (original.id != record["camera"] or not _belongs_to(original, key)
                      or original.unique_id.partition("#")[2] != profile):
-        return None
+        return None, None
     # Connectivity monitors need the video leg even if Tuya Local is down.
     # settings.resolve independently rechecks the full pair before control.
     entry = hass.config_entries.async_get_entry(key)
     if not entry or entry.domain != "onvif" or entry.disabled_by:
-        return None
-    # Keep an unavailable original as a placeholder while ONVIF is starting.
-    # This preserves Tuya alert handling without selecting a stale, live stream.
-    offline = original if original and not _live(hass, original) else None
+        return None, None
     if not _ready(entry):
-        return offline
+        return original, None
     identity = _identity(entry, profile)
     if not identity or identity[0] != pin["serial_fingerprint"]:
-        return None
+        return None, None
     expected = identity[1]
     if original and original.unique_id == expected:
-        return original
+        return original, original
     # The registry index is unique per domain/platform/unique_id. A stale entity
     # may still be 'idle' during a reload, so availability alone is insufficient.
     eid = registry.async_get_entity_id("camera", "onvif", expected)
     row = registry.async_get(eid) if eid else None
-    if not row:
-        return offline
-    if not _enabled(row, key) or row.unique_id != expected:
+    if row and (not _belongs_to(row, key) or row.unique_id != expected):
+        return None, None
+    return original, row
+
+
+def video_row(hass, record):
+    """Return only the current, verified profile. Never scan by name or address."""
+    pin = binding_for(hass, record)
+    if pin is None:
+        return er.async_get(hass).async_get(record["camera"])
+    original, row = _verified_rows(hass, record, pin)
+    if (original and original.disabled_by) or (row and row.disabled_by):
         return None
-    return row if _live(hass, row) else offline
+    if row and (row is original or _live(hass, row)):
+        return row
+    # Keep an unavailable original as a placeholder during ONVIF startup.
+    return original if original and not _live(hass, original) else None
+
+
+def disabled_video_row(hass, model, record, *, for_notice=False):
+    """Only repair the current profile. An inactive assignment can block it too."""
+    from .settings import event_source
+
+    pin = binding_for(hass, record)
+    if pin is None:
+        return None
+    original, row = _verified_rows(hass, record, pin)
+    if not row:
+        return None
+    if original and original.disabled_by and original is not row:
+        # The user disabled the configured camera, not the currently reported
+        # profile. Explain the conflict, but never offer to enable a stale row.
+        if not for_notice:
+            return None
+        row = original
+    if row.disabled_by not in ("device", "user"):
+        return None
+    # Never suggest enabling a different camera based on a device name or IP.
+    # Revalidate the saved speaker, matching profile and both configured hosts.
+    try:
+        event_source(hass, model, record)
+    except (ValueError, KeyError):
+        return None
+    return row

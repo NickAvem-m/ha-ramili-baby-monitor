@@ -797,6 +797,44 @@
       "test_failed": "Home Assistant could not confirm the test. Check the selected phone before retrying."
     }
   },
+  "issues": {
+    "video_disabled_device": {
+      "title": "Video disabled for {camera}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore video for {camera}?",
+            "description": "Home Assistant has disabled the ONVIF device that now provides video for this camera. Ramili verified the serial number and video profile.\n\nEnabling this device also restores its controls, including the restart button. The camera will stay on. Leave both ONVIF records enabled so Ramili can switch between them.",
+            "submit": "Enable ONVIF device"
+          }
+        },
+        "abort": {
+          "changed": "The camera or connection has changed. Reopen Repairs to check the current status.",
+          "failed": "Home Assistant could not enable the device. Check its settings in the ONVIF integration."
+        }
+      }
+    },
+    "video_disabled_entity": {
+      "title": "Video disabled for {camera}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore video for {camera}?",
+            "description": "The video source this camera needs is disabled in Home Assistant. Ramili verified the serial number and video profile. Only this video source will be enabled. Leave both video sources enabled so Ramili can switch between them.",
+            "submit": "Enable video"
+          }
+        },
+        "abort": {
+          "changed": "The camera or connection has changed. Reopen Repairs to check the current status.",
+          "failed": "Home Assistant could not enable the video source. Check its settings in the ONVIF integration."
+        }
+      }
+    },
+    "video_disabled_manual": {
+      "title": "Check the video source for {camera}",
+      "description": "The ONVIF video source this camera needs is disabled. Open **Settings → Devices & services → ONVIF** and check the disabled devices and video entities for this camera. Enabling a device can also restore other video sources and controls."
+    }
+  },
   "selector": {
     "navigation": {
       "options": {

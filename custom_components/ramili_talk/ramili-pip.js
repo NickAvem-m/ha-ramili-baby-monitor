@@ -26,6 +26,11 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
     .filter(id => /^camera[.][a-z0-9_]+$/.test(id)));
   const pipRequest = Symbol.for("ramili.android.pip.request");
   const installed = Symbol.for("ramili.android.pip.installed");
+  const videoGuard = Symbol.for("ramili.video.guard");
+  const videoStatus = Symbol.for("ramili.video.status");
+  // Versioned managed modules load in any order. The standalone module
+  // has no health endpoint and continues to use its native readiness test.
+  const needsGuard = () => managed && (url.searchParams.has("ui") || !!window[videoGuard]);
   if (!managed && !cameras.size) return;
   if (window[installed]) {
     if (managed) window[installed].manage?.();
@@ -81,7 +86,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
   // One live inset for the current HA client. The standard camera stream gets
   // its Lit providers from home-assistant and releases playback on removal.
   let mini;
-  function showMini(app, id, muted) {
+  function showMini(app, id, muted, slot) {
     if (!app.isConnected || !app.hass?.states?.[id]) return;
     mini?.close();
     const host = document.createElement("ramili-mini");
@@ -101,7 +106,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
           box-shadow:0 3px 14px #0005,0 0 0 1px #ffffff38;
           -webkit-user-select:none;user-select:none;touch-action:none;-webkit-touch-callout:none;
         }
-        ha-camera-stream {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+        #media,ha-camera-stream {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+        #media {isolation:isolate}
         #status {position:absolute;inset:0;display:grid;place-items:center;
           background:#10171d;font:500 13px/1.3 Roboto,sans-serif;pointer-events:none}
         #status:empty {display:none}
@@ -129,8 +135,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
         #sound[aria-pressed=true] .off,#sound[aria-pressed=false] .on {display:none}
       </style>
       <div id="win">
-        <ha-camera-stream></ha-camera-stream>
-        <div id="status" role="status"></div>
+        <div id="media">
+          <ha-camera-stream></ha-camera-stream>
+          <div id="status" role="status"></div>
+        </div>
         <button id="open"></button>
         <button id="close"><svg viewBox="0 0 24 24"><path d="M6 6L18 18M6 18L18 6"/></svg></button>
         <button id="sound" hidden><svg viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z"/>
@@ -149,7 +157,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
     // Companion 2026.11.1 snapshots fullscreen readiness at onUserLeaveHint.
     // Arm it during the PiP tap. The same stream stays mounted on both sides.
     const page = document.documentElement;
-    let owned = false, blurred = false;
+    let owned = false, blurred = false, stopGuard;
     let area = innerWidth * innerHeight;
     const full = () => owned && document.fullscreenElement === page;
     const release = () => {
@@ -185,6 +193,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
       if (mini?.host !== host) return;
       mini = undefined;
       unwatch?.();
+      stopGuard?.();
       abort.abort();
       resize.disconnect();
       release();
@@ -278,6 +287,30 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
     };
     mini = {host,close};
     app.shadowRoot.append(host);
+    if (managed && slot) {
+      const guardMini = () => {
+        if (host.isConnected && !stopGuard && window[videoGuard]) {
+          stopGuard = window[videoGuard].attach({
+            host, container:el("media"), camera:id, slot, getHass:() => app.hass,
+            onChange:status => {
+              audio.disabled = status === "privacy";
+              if (status === "privacy") {
+                stream.muted = true;
+                if (stream.videoElement) stream.videoElement.muted = true;
+                audio.setAttribute("aria-pressed", "false");
+                localize();
+              }
+            },
+            retry:() => {
+              if (mini?.host === host && stream.isConnected && !stream.microphoneTrack)
+                el("media").prepend(stream);
+            }
+          });
+        }
+      };
+      guardMini();
+      if (!stopGuard) window.addEventListener("ramili-video-guard-ready", guardMini, opts);
+    }
     app.addController?.(watch);
     fit();
     resize.observe(host);
@@ -427,10 +460,15 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
         request.slot === scope.slot && request.connection === scope.connection &&
         request.user === scope.user && request.id === current;
     }
+    function verified() {
+      const evidence = frame?.[videoStatus];
+      return !needsGuard() || (evidence?.status === "live" && evidence.camera === current &&
+        evidence.slot === scope?.slot);
+    }
     function streamReady() {
       // A poster or an open dialog does not establish a playing camera stream.
       const video = player._video;
-      return player._status?.connecting === false && player._status.playing !== false &&
+      return verified() && player._status?.connecting === false && player._status.playing !== false &&
         (!video || (!video.paused && video.readyState >= 2));
     }
     function fromNotification() {
@@ -498,7 +536,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
       // retry. A poster alone must never send Companion to the background.
       function waitForVideo() {
         if (!active()) return;
-        if (launch && !streamReady()) {
+        if (!verified() || (launch && !streamReady())) {
           homeTimer = setTimeout(waitForVideo, 120);
           return;
         }
@@ -522,7 +560,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
             return;
           }
         }
-        if (!frame.hasAttribute("data-ramili-ready") || (launch && !streamReady())) return clear();
+        if (!frame.hasAttribute("data-ramili-ready") || !verified() || (launch && !streamReady())) return clear();
         releaseRequest();
         cancelHome();
         const manual = () => {
@@ -584,9 +622,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
         try { await document.exitFullscreen(); }
         catch { if (valid()) tell("exit",3000); return; }
       }
-      if (!valid() || current !== id || !dialog.isConnected || dialog._open === false ||
+      if (!valid() || !verified() || current !== id || !dialog.isConnected || dialog._open === false ||
           (dialog._entityId && dialog._entityId !== id) || talking()) return;
-      showMini(app,id,muted);
+      showMini(app,id,muted,scope?.slot);
       // The regular X also calls closeDialog. Let HA unwind the dialog history itself.
       dialog.closeDialog();
     }

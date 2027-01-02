@@ -251,6 +251,13 @@ async function testControlRedraw(gap) {
 }
 
 async function testVideoBinding() {
+  const blocked = companion("&ramili-pip=1");
+  blocked.rows.RV100 = {video_disabled:true,name:"Demo"};
+  await blocked.advance(31000);
+  assert.deepEqual(blocked.opened,[]);
+  assert.deepEqual(blocked.intents,[]);
+  assert.deepEqual(blocked.checks,[]);
+  assert.ok(!blocked.location.href.includes("ramili-view"));
   for (const initial of [{state:"unavailable"}, {state:"unknown"}, {attributes:{restored:true}}]) {
     const phone = companion("&ramili-pip=1");
     Object.assign(phone.hass.states[first], initial);

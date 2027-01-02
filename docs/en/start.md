@@ -27,4 +27,6 @@ Open **Settings → Devices & services → ONVIF**, choose the device and open t
 
 If you need a lower resolution, check disabled entities on the ONVIF device and enable the desired stream if available. The gear icon in the camera window shows the entity ID. Use it to identify the stream under **Camera and speaker** in Ramili.
 
+If the same camera gains a second record **for the same stream** after a restart, keep both enabled. Even with a fixed IP, the previous record may be needed on the next connection. [How Ramili selects video](dashboard.md#automatic-video-selection).
+
 [Continue with Marketplace](install.md). Use the same IPv4 address in Tuya Local. Preloading and continuous playback consume extra battery on VRC400.

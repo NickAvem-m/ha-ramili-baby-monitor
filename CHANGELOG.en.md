@@ -2,6 +2,11 @@
 
 [Русский](CHANGELOG.md) · [Installation](docs/en/install.md) · [GitHub releases](https://github.com/NickAvem-m/ha-ramili-baby-monitor/releases)
 
+## 0.13.0 · Video checks and ONVIF recovery
+
+- If playback stops, Ramili [covers the last frame with a warning](docs/en/monitoring.md#if-video-stops). Checks run in the background during normal startup and require no additional snapshots or preloading.
+- If the required ONVIF record is disabled in Home Assistant, Ramili cards keep the camera name visible and explain how to recover video. Under **Settings → System → Repairs**, administrators can [review the assignment and confirm the change](docs/en/dashboard.md#automatic-video-selection).
+
 ## 0.12.0 · Video selection after reconnection
 
 - If Home Assistant creates a different video entity for the same camera, Ramili can select it automatically. The ONVIF connection, serial number and video profile must match.

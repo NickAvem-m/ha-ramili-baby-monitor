@@ -157,6 +157,78 @@ class Binding(slots.CameraRegistry):
         pin.pop("serial_fingerprint")
         self.assertIsNone(self.current())
 
+    def test_repair_requires_exact_disabled_profile_and_verified_pair(self):
+        def candidate():
+            return self.binding.disabled_video_row(self.hass, "VRC400", self.record)
+
+        self.assertIsNone(candidate())
+        self.enroll()
+        self.rows["camera.cam2"].disabled_by = "user"
+        self.assertIs(candidate(), self.rows["camera.cam2"])
+        self.rows["camera.cam2"].disabled_by = None
+        self.appear()
+        spare = self.rows["camera.spare"]
+        self.assertIsNone(candidate())
+        spare.disabled_by = "device"
+        self.assertIs(candidate(), spare)
+        self.assertIsNone(self.current())  # Even while the old source still reports idle.
+        for item, attr, value in (
+            (spare, "disabled_by", "integration"),
+            (spare, "config_entry_id", "video4"),
+            (spare, "unique_id", "replacement#other"),
+            (self.info, "serial_number", "unexpected"),
+            (self.onvif, "disabled_by", "user"),
+            (self.rows["number.speaker2"], "disabled_by", "user"),
+            (self.rows["number.speaker2"], "config_entry_id", "local4"),
+            (self.onvif.runtime_data, "profiles", [Stub(token="stream"), Stub(token="stream")]),
+        ):
+            with self.subTest(attr=attr, value=value), patch.object(item, attr, value):
+                self.assertIsNone(candidate())
+        for key, value in (("host", "other.invalid"), ("type", "ramili_rv100"),
+                           ("protocol_version", "auto")):
+            with patch.dict(self.entries["local2"].options, {key: value}):
+                self.assertIsNone(candidate())
+        self.onvif.state = "setup_retry"
+        self.assertIsNone(candidate())
+
+    def test_disabled_original_is_explained_but_not_reenabled_as_the_current_source(self):
+        self.enroll()
+        self.appear()
+        self.rows["camera.cam2"].disabled_by = "device"
+        self.assertIsNone(self.current())
+        self.assertIsNone(self.binding.disabled_video_row(self.hass, "VRC400", self.record))
+        self.assertIs(self.binding.disabled_video_row(self.hass, "VRC400", self.record, for_notice=True),
+                      self.rows["camera.cam2"])
+        self.info.serial_number = "wrong-unit"
+        self.assertIsNone(self.binding.disabled_video_row(self.hass, "VRC400", self.record, for_notice=True))
+
+    async def test_disabled_slot_exposes_only_name_and_notice_to_authorized_users(self):
+        self.enroll()
+        self.appear()
+        self.rows["camera.spare"].disabled_by = "device"
+        self.hass.is_stopping = False
+        self.module.ConfigEntryState = Stub(LOADED="loaded")
+        self.entries["monitor"] = self.manager.entry = Stub(
+            entry_id="monitor", state="loaded", disabled_by=None,
+            data={"cameras": self.manager.cameras}, options={"camera_names": {"VRC400": "Nursery"}},
+        )
+        for command in ("panel", "targets"):
+            msg = {"type": "ramili_talk/" + command}
+            reply = await self.manager.handle(self.conn, msg)
+            self.assertEqual(reply["VRC400"], {"name": "Nursery", "video_disabled": True})
+            self.assertEqual(reply["VRC400_2"]["camera"], "camera.cam4")
+            self.assertNotIn("VRC400", self.manager.visible_targets(self.conn))
+            for right in ("read", "control"):
+                self.denied.add(("camera.spare", right))
+                self.assertNotIn("VRC400", await self.manager.handle(self.conn, msg))
+                self.denied.clear()
+            with patch.object(self.info, "serial_number", "different"):
+                self.assertNotIn("VRC400", await self.manager.handle(self.conn, msg))
+        self.rows["camera.spare"].disabled_by = None
+        active = (await self.manager.handle(self.conn, msg))["VRC400"]
+        self.assertNotIn("video_disabled", active)
+        self.assertEqual(active["camera"], "camera.spare")
+
     def test_tuya_loss_is_independent_and_still_prevents_controls(self):
         self.enroll()
         self.appear()
@@ -229,7 +301,9 @@ class Binding(slots.CameraRegistry):
             row for row in reg.entities.values() if row.config_entry_id == k]
         store = Stub(async_load=AsyncMock(side_effect=lambda: deepcopy(self.stored)),
                      async_delay_save=save)
+        self.repairs = Mock()
         self.enterContext(patch.dict(sys.modules, {
+            self.module.__name__ + ".repairs": Stub(sync_video_repairs=self.repairs),
             "homeassistant.core": Stub(callback=lambda fn: fn, async_noop=lambda: None),
             "homeassistant.helpers.start": Stub(async_at_started=lambda h, fn: subscribe("start", fn)),
             "homeassistant.helpers.event": Stub(async_track_state_change_event=track),
@@ -242,6 +316,39 @@ class Binding(slots.CameraRegistry):
         while self.unload:
             self.unload.pop()()
         self.assertEqual(self.hooks, {})
+
+    async def test_repair_on_restart_and_live_enable_keeps_the_saved_pair(self):
+        self.watcher_fixture()
+        await self.sources.setup_sources(self.hass, self.entry, self.manager)
+        saved = deepcopy(self.stored)
+        self.stop_watchers()
+        self.appear()
+        self.states.pop("camera.spare")
+        self.states["camera.cam2"].state = "unavailable"
+        spare = self.rows["camera.spare"]
+        spare.disabled_by = "device"
+        self.manager = self.configured()
+        self.hass.data["ramili_talk"] = self.manager
+        await self.sources.setup_sources(self.hass, self.entry, self.manager)
+        self.repairs.assert_called_with(self.hass, self.entry, {"VRC400": spare})
+        self.assertEqual(self.stored, saved)
+        self.assertIsNone(self.current())
+        spare.disabled_by = None
+        self.hooks["registry"](Stub(data={"entity_id": "camera.spare"}))
+        await asyncio.sleep(0)
+        self.repairs.assert_called_with(self.hass, self.entry, {})
+        self.states["camera.spare"] = Stub(state="idle", attributes={})
+        self.hooks["state"](None)
+        await asyncio.sleep(0)
+        self.assertIs(self.current(), spare)
+        self.assertEqual(self.events, [self.sources.SOURCE_CHANGED] * 2)
+        self.assertEqual(self.stored["VRC400"]["pair"], saved["VRC400"]["pair"])
+        spare.disabled_by = "user"
+        self.hooks["registry"](Stub(data={"entity_id": "camera.spare"}))
+        await asyncio.sleep(0)
+        self.repairs.assert_called_with(self.hass, self.entry, {"VRC400": spare})
+        self.stop_watchers()
+        self.repairs.assert_called_with(self.hass, self.entry, {})
 
     async def test_watcher_tracks_new_registry_before_state_and_unsubscribes(self):
         self.watcher_fixture()

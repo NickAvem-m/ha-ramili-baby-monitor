@@ -1218,8 +1218,10 @@
   const cameraId = value => typeof value === "string" && /^camera\.[a-z0-9_]+$/.test(value);
   // Keep the original pairs side by side, including sparse and multi-digit slots.
   function slots(mapping) {
-    const keys = Object.keys(mapping).filter(key => isSlot(key) && cameraId(mapping[key]?.camera));
-    const cameras = keys.map(key => mapping[key].camera);
+    const keys = Object.keys(mapping).filter(key => isSlot(key) &&
+      (mapping[key]?.video_disabled === true || cameraId(mapping[key]?.camera)));
+    // A disabled slot deliberately has no entity ID, even with several cameras.
+    const cameras = keys.map(key => mapping[key].video_disabled === true ? key : mapping[key].camera);
     return keys.filter((_, i) => cameras.indexOf(cameras[i]) === cameras.lastIndexOf(cameras[i])).sort((a,b) => {
       const [m, i="1"] = a.split("_"), [n, j="1"] = b.split("_");
       return i.length - j.length || i.localeCompare(j) || m.localeCompare(n);
@@ -1759,12 +1761,12 @@
 
     getCardSize() { return 1; }
     getGridOptions() { return {columns:"full", rows:"auto"}; }
-    setConfig({model, camera, inline}) {
+    setConfig({model, camera, inline, settings_only}) {
       if ((this.needsCamera || model !== undefined || camera !== undefined) &&
           !(isSlot(model) && cameraId(camera))) throw Error("Ramili · model, camera");
       if (this.cfg && model === this.cfg.model && camera === this.cfg.camera &&
-          inline === this.cfg.inline) return;
-      this.cfg = {model, camera, inline};
+          inline === this.cfg.inline && settings_only === this.cfg.settings_only) return;
+      this.cfg = {model, camera, inline, settings_only};
       this.reset();
     }
 
@@ -1988,7 +1990,7 @@
         }
       };
       this.$("#open").onclick = () => {
-        if (!this.ready() || this.dialog.open) return;
+        if (this.cfg?.settings_only || !this.ready() || this.dialog.open) return;
         this.dialog.showModal();
         this.request();
       };
@@ -2011,6 +2013,7 @@
       const en = english(this.ha);
       this.$("span").textContent = this.$("h2").textContent = en ? "Event log" : "Журнал событий";
       this.$("bdi").textContent = en ? "Ramili settings" : "Настройки Ramili";
+      this.$("#open").hidden = !!this.cfg?.settings_only;
       this.$("#open").disabled = this.$("#settings").disabled = !this.ready();
       for (const [id, name] of [["#close", en ? "Close" : "Закрыть"], ["#refresh", en ? "Refresh" : "Обновить"]]) {
         this.$(id).title = name;
@@ -2019,7 +2022,7 @@
     }
 
     async request() {
-      if (!this.ready() || !this.dialog.open || this.pending) return;
+      if (this.cfg?.settings_only || !this.ready() || !this.dialog.open || this.pending) return;
       const generation = ++this.generation;
       const en = english(this.ha);
       this.pending = this.$("#refresh").disabled = true;
@@ -2334,7 +2337,7 @@
         grid.className = "grid";
         this.waiting?.remove();
         this.waiting = null;
-        if (!chosen.some(m => this.ha.states[mapping[m].camera])) {
+        if (!chosen.some(m => mapping[m].video_disabled === true || this.ha.states[mapping[m].camera])) {
           const waiting = this.waiting = document.createElement("p");
           waiting.textContent = !chosen.length ? unavailable :
             en ? "Waiting for camera data from Home Assistant…" : "Ожидаем данные камер от Home Assistant…";
@@ -2388,6 +2391,10 @@
           for (const slot of chosen) {
             const model = slot.split("_")[0];
             const name = label(slot, mapping[slot].name, en);
+            if (mapping[slot].video_disabled === true) {
+              if (part !== "detection") append({type:"custom:ramili-video-disabled",model:slot,name});
+              continue;
+            }
             const {video_binding, ...entities} = mapping[slot];
             const ids = {...entities, slot, label:name,
               subtitle:name, nightlight_name:(en ? "Night light · " : "Ночник · ") + name,
@@ -2432,12 +2439,20 @@
             if (cfg.live === false) {
               for (const card of cards) if (card.type === "picture-elements") card.camera_view = "auto";
             }
+            // Reuse the same guard as an existing Ramili tile on a user dashboard.
+            // Keep the talk buttons, timers and the other camera mounted.
+            if (part === "monitor") {
+              const index = cards.findIndex(card => card.type === "picture-elements");
+              if (index >= 0) cards[index] = {type:"custom:ramili-video-source",model:slot,card:cards[index]};
+            }
             append({type:"vertical-stack",cards},false,ids.camera);
           }
         }
+        // Never turn a scoped event log into an all-camera query during repair.
         if (adminSettings) {
-          append({type:"custom:ramili-event-log",
-            ...(cfg.model && chosen.length && {model:cfg.model, camera:mapping[cfg.model].camera})}, true);
+          const scope = cfg.model && chosen.length && (mapping[cfg.model].video_disabled === true ?
+            {settings_only:true} : {model:cfg.model, camera:mapping[cfg.model].camera});
+          append({type:"custom:ramili-event-log", ...scope}, true);
         }
         if (!this.grid) {
           grid.append(...[...rows.values()].map(row => row.node));

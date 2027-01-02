@@ -195,6 +195,26 @@ async function install({locale,dark,oldTimers,legacy,cameraTest}){
       fail('Unexpected options form payload '+JSON.stringify(payload));
     }
   };
+  if(cameraTest){
+    for(const tag of ['ramili-talk-volume','ramili-talk'])customElements.define(tag,class extends HTMLElement{
+      setConfig({model,camera}){
+        if(!camera)fail('Missing bound camera');
+        this.textContent=model;
+      }
+    });
+    let callback;
+    ha.connection.subscribeMessage=async(fn,msg)=>{
+      if(msg.type!=='ramili_talk/subscribe_video')fail('Unexpected subscription');
+      callback=fn;
+      return ()=>{callback=null};
+    };
+    const healthy=panel.RV100;
+    window.disableVideo=disabled=>{
+      panel.RV100=disabled?{name:'<b>Demo</b>',video_disabled:true}:healthy;
+      callback?.();
+      return !!callback;
+    };
+  }
   const Settings=await import('/ramili_talk/settings.js?v=0.11.1&ui=abc123');
   window.launch=()=>Settings.openSettings(ha);
   await window.launch();
@@ -397,6 +417,21 @@ async function smoke(browser,width){
       return;
     }
     if(cameraTest){
+      await page.evaluate(()=>disableVideo(true));
+      await act('detail talk');
+      await $('.talk-group .note').waitFor();
+      assert.equal(await $('.talk-group h2').textContent(),'<b>Demo</b> · RV100');
+      assert.equal(await page.locator('.talk-group h2 b').count(),0);
+      assert.match(await $('.talk-group .note').textContent(),/Исправления|Repairs/);
+      assert.equal(await page.locator('.talk-group ramili-talk').count(),1);
+      const stable=await page.locator('.talk-group ramili-talk').elementHandle();
+      await page.evaluate(()=>disableVideo(false));
+      await page.locator('.talk-group .note').waitFor({state:'detached'});
+      assert.equal(await page.locator('.talk-group ramili-talk').count(),2);
+      assert.equal(await stable.evaluate(el=>el.isConnected),true);
+      await tap($('[data-act="back"]'));
+      await by('camera 0').waitFor();
+      assert.equal(await page.evaluate(()=>disableVideo(false)),false);
       const camera=async index=>{
         await by('camera '+index).evaluate(el=>el.closest('.cameraPanel').scrollIntoView({block:'start'}));
         await act('camera '+index);

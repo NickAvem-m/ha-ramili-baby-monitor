@@ -9,6 +9,9 @@
     camera: ["Camera", "Камера"],
     chooseCamera: ["Select a VRC400 or RV100.", "Выберите VRC400 или RV100."],
     talkTitle: ["Talk", "Рация"],
+    talkBlocked: ["Talk unavailable", "Рация недоступна"],
+    videoDisabled: ["Video is disabled in Home Assistant. Open Settings → System → Repairs.", "Видео отключено в Home Assistant. Откройте Настройки → Система → Исправления."],
+    askVideoAdmin: ["Ask an administrator to enable video in Home Assistant.", "Попросите администратора включить видео в Home Assistant."],
     talkMusic: ["Talk and lullabies", "Рация и колыбельные"],
     speak: ["Talk", "Говорить"],
     stop: ["Stop", "Стоп"],
@@ -44,6 +47,8 @@
     settingsChanged: ["Settings changed. Check the selected camera.", "Настройки изменились. Проверьте выбранную камеру."],
     settingFailed: ["Could not change the setting. Try again.", "Не удалось изменить настройку. Попробуйте ещё раз."],
     offline: ["Lost connection to Home Assistant.", "Связь с Home Assistant потеряна."],
+    waitingVideo: ["Camera unavailable. Retrying…", "Камера недоступна. Повторяю подключение…"],
+    noVideo: ["Video unavailable. Check camera power and connection.", "Видео недоступно. Проверьте питание и связь с камерой."],
     checking: ["Checking status…", "Проверяю состояние…"],
     checkingAccess: ["Checking camera access…", "Проверяю доступ к камере…"],
     unavailableCamera: ["Camera unavailable. Refresh the dashboard and check your Ramili Baby Monitor settings and Home Assistant permissions.", "Камера недоступна. Обновите панель и проверьте настройки «Видеоняни Ramili» и права в Home Assistant."],
@@ -123,6 +128,10 @@
       /^[a-z]+\.[a-z0-9_]+$/.test(id);
     for (const model of Object.keys(entries || {}).filter(validSlot)) {
       const row = entries?.[model];
+      if (row?.video_disabled === true) {
+        result[model] = {video_disabled:true,name:row.name};
+        continue;
+      }
       if (!valid(row?.camera, "camera")) continue;
       const ids = result[model] = { camera: row.camera };
       if (typeof row.name === "string") ids.name = row.name;
@@ -133,7 +142,7 @@
       }
     }
     // A native dialog must correspond to exactly one physical camera.
-    const cameras = Object.values(result).map(row => row.camera);
+    const cameras = Object.values(result).map(row => row.camera).filter(Boolean);
     if (new Set(cameras).size !== cameras.length) return {};
     return result;
   }
@@ -474,6 +483,7 @@
           }
           :host([compact]) #talk ha-icon {color:inherit;--mdc-icon-size:26px}
           :host([compact]) #talk.stop {background:#ca3434}
+          :host([compact][calling]) {z-index:31}
           :host([compact]) #status {
             position:absolute;top:56px;left:50%;transform:translateX(-50%);
             margin:0;padding:3px 6px;color:white;background:#101b29db;
@@ -674,7 +684,7 @@
       const states = this._hass?.states || {};
       const lullaby = !!(this.ids.play || this.ids.melody || this.ids.mode);
       const name = modelLabel(this.model || "Ramili", this.ids.name, this.language);
-      this.heading.textContent = name + " · " + this.t(lullaby ? "talkMusic" : "talkTitle");
+      this.heading.textContent = name + " · " + this.t(this.ids.video_disabled ? "talkBlocked" : lullaby ? "talkMusic" : "talkTitle");
       if (this.hasAttribute("compact")) this.setAttribute("aria-label", this.t("talkTitle") + " · " + name);
       this.musicLabel.textContent = this.t(lullaby ? "lullaby" : "speaker");
       this.music.hidden = !(lullaby || this.ids.volume);
@@ -913,6 +923,7 @@
       this.button.disabled = !enabled;
       this.button.classList.toggle("stop", Boolean(active));
       if (this.hasAttribute("compact")) {
+        this.toggleAttribute("calling", Boolean(active));
         const icon = document.createElement("ha-icon");
         icon.setAttribute("icon", active ? "mdi:stop" : "mdi:microphone");
         icon.setAttribute("aria-hidden", "true");
@@ -941,6 +952,12 @@
       try {
         const ids = (await targets(this._hass))[this.model];
         if (this.revision !== revision) return;
+        if (ids?.video_disabled) {
+          this.reset();
+          this.ids = ids;
+          this.show("speak", this.admin ? "videoDisabled" : "askVideoAdmin", false);
+          return;
+        }
         if (!this.allowed(ids)) {
           this.reset("unavailableCamera");
           if (ids?.camera && !this._hass?.states?.[ids.camera]) this.waitingCamera = ids.camera;
@@ -1363,6 +1380,8 @@
   // The PiP module and the dashboard can finish loading in either order.
   // Hand off one short-lived request, bound to this viewer and HA login.
   const pipRequest = Symbol.for("ramili.android.pip.request");
+  const videoGuard = Symbol.for("ramili.video.guard");
+  const videoStatus = Symbol.for("ramili.video.status");
   function armPip(slot, id, user, connection, event) {
     const lifecycle = new AbortController();
     const options = {capture:true, signal:lifecycle.signal};
@@ -1423,7 +1442,15 @@
     };
     (async () => {
       const deadline = Date.now() + 30000;
-      let nextLookup = 0, camera, connection, account;
+      let nextLookup = 0, camera, connection, account, warned, unavailableSince;
+      const notice = key => {
+        const app = document.querySelector("home-assistant");
+        if (!current() || document.hidden || !app || app.hass?.user?.id !== account ||
+            app.hass?.connection !== connection) return;
+        app.dispatchEvent(new CustomEvent("hass-notification", {
+          bubbles:true, composed:true, detail:{message:text(key,language(app.hass))}
+        }));
+      };
       while (current() && Date.now() < deadline) {
         const app = document.querySelector("home-assistant");
         const main = app?.shadowRoot?.querySelector("home-assistant-main");
@@ -1434,12 +1461,20 @@
             connection = hass.connection;
             account = hass.user.id;
             camera = undefined;
+            warned = false;
+            unavailableSince = null;
             nextLookup = 0;
           }
           if (!camera && Date.now() >= nextLookup) {
             nextLookup = Date.now() + 1500;
             try {
-              camera = (await targets(hass))[values[0]]?.camera;
+              const target = (await targets(hass))[values[0]];
+              if (target?.video_disabled && app.hass?.user?.id === account && app.hass?.connection === connection) {
+                notice(hass.user.is_admin ? "videoDisabled" : "askVideoAdmin");
+                finish();
+                return;
+              }
+              camera = target?.camera;
             } catch {
               // On startup the integration can register after the frontend.
             }
@@ -1448,7 +1483,16 @@
           // HA restores old entity IDs before the integration is loaded. A
           // state object alone is not a live binding. Resolve the logical
           // slot again on the existing bounded cold-start retry schedule.
-          if (camera && !videoReady(hass.states[camera])) camera = undefined;
+          if (camera && !videoReady(hass.states[camera])) {
+            // A cold-start restored state alone is not a confirmed outage.
+            unavailableSince ??= Date.now();
+            if (!warned && Date.now() - unavailableSince >= 1500 &&
+                ["off","unavailable"].includes(hass.states[camera]?.state)) {
+              warned = true;
+              notice("waitingVideo");
+            }
+            camera = undefined;
+          }
           if (camera) {
             finish();
             const event = new CustomEvent("hass-more-info", {
@@ -1463,6 +1507,7 @@
         }
         await wait(150);
       }
+      notice("noVideo");
       finish();
     })();
   }
@@ -1481,7 +1526,8 @@
     bound.add(host);
     let panel, player, layoutFrame, changes, resize, controller, view;
     let observed = [], shifted;
-    const currentHass = () => host.hass ?? host.getRootNode()?.host?.hass;
+    const currentHass = () => host.hass ?? host.getRootNode()?.host?.hass ??
+      document.querySelector("home-assistant")?.hass;
     const currentPlayer = () => host.shadowRoot?.querySelector("ha-camera-player");
     const sameView = camera => host.isConnected && !!view && view.camera === camera &&
       host.stateObj?.entity_id === camera && view.player === currentPlayer() &&
@@ -1489,8 +1535,8 @@
       view.admin === currentHass()?.user?.is_admin;
 
     function reload() {
-      remove();
-      render();
+      if (view && sameView(view.camera)) view.check();
+      else render();
     }
 
     function movePad(node, x = 0, y = 0) {
@@ -1499,22 +1545,93 @@
       if (node) node.style.translate = x + "px " + y + "px";
     }
 
-    function remove() {
-      view?.connection.removeEventListener("ready", reload);
-      view?.unwatchSource?.();
-      view = undefined;
+    function removeTalk() {
       cancelAnimationFrame(layoutFrame);
       changes?.disconnect();
       resize?.disconnect();
       observed = [];
       movePad(null);
       controller?.abort();
-      if (closeCurrent === remove) closeCurrent = undefined;
       if (panel) {
         panel.restoreOverlay = null;
         panel.remove();
       }
       panel = player = undefined;
+    }
+
+    function remove() {
+      view?.connection.removeEventListener("ready", reload);
+      window.removeEventListener("ramili-video-guard-ready", guardPlayer);
+      view?.unwatchSource?.();
+      view?.stopGuard?.();
+      view = undefined;
+      if (closeCurrent === remove) closeCurrent = undefined;
+      removeTalk();
+    }
+
+    // Keep the guard on the actual fullscreen element, including on desktop
+    // where the Companion PiP module does not run. Never trust a retained
+    // native "Live" badge after a lost stream or a switch of ONVIF profile.
+    function guardPlayer() {
+      const api = window[videoGuard], request = view;
+      if (!api || !request?.model || !sameView(request.camera)) return;
+      const {player:hostPlayer, camera, model:slot} = request;
+      const frame = hostPlayer.shadowRoot?.querySelector(".player");
+      if (!frame || (request.guarded === frame && frame[videoStatus]?.slot === slot)) return;
+      request.stopGuard?.();
+      request.guarded = frame;
+      const state = frame[videoStatus] = {camera, slot, status:"checking"};
+      const style = document.createElement("style");
+      style.textContent = `
+        .player[data-ramili-blocked] > .overlay {z-index:31;pointer-events:none}
+        .player[data-ramili-blocked] > .overlay > .row:first-child,
+        .player[data-ramili-blocked] > .overlay > .row:last-child > .group:last-child {
+          visibility:hidden!important
+        }
+        .player[data-ramili-blocked] > .overlay > .row:last-child > .group:first-child > .control:not(.pinned) {
+          opacity:1;pointer-events:auto
+        }
+        .player[data-ramili-blocked] > .overlay .control.pinned {visibility:hidden}
+      `;
+      hostPlayer.shadowRoot.append(style);
+      function onChange(status) {
+        if (frame[videoStatus] !== state) return;
+        state.status = status;
+        frame.toggleAttribute("data-ramili-blocked", status !== "live");
+        // A native video-only PiP or iPhone fullscreen surface sits above
+        // HTML. Leave only this player's surface when evidence of life ends.
+        if (status !== "live") {
+          const video = frame.querySelector("ha-camera-stream")?.videoElement ?? hostPlayer._video;
+          if (video && video.getRootNode?.()?.pictureInPictureElement === video)
+            document.exitPictureInPicture?.().catch(() => {});
+          try {
+            if (video?.webkitDisplayingFullscreen) video.webkitExitFullscreen?.();
+            if (video?.webkitPresentationMode === "picture-in-picture") video.webkitSetPresentationMode?.("inline");
+          } catch { /* The app may have already left the native surface. */ }
+        }
+        schedule();
+      }
+      onChange("checking");
+      // One media-only reconnect when HA has new segments but the local
+      // player never resumed. Preserve the frame, fullscreen and controls.
+      function retry() {
+        if (!sameView(camera) || view.model !== slot || !frame.isConnected ||
+            localCall || hostPlayer.microphoneTrack || hostPlayer._status?.inApp) return;
+        const stream = frame.querySelector("ha-camera-stream");
+        if (!stream || stream.stateObj?.entity_id !== camera) return;
+        const parent = stream.parentNode, next = stream.nextSibling;
+        stream.remove();
+        parent.insertBefore(stream, next);
+      }
+      const stop = api.attach({host:hostPlayer, container:frame, camera, slot, getHass:currentHass, onChange, retry});
+      request.stopGuard = () => {
+        if (frame[videoStatus] === state) {
+          delete frame[videoStatus];
+          frame.removeAttribute("data-ramili-blocked");
+        }
+        style.remove();
+        stop();
+      };
     }
 
     function schedule() {
@@ -1530,6 +1647,7 @@
         if (player.shadowRoot) changes.observe(player.shadowRoot, { childList: true });
         return;
       }
+      guardPlayer();
       const full = frame.matches(":fullscreen") || frame.classList.contains("fullscreen");
       const floating = frame.querySelector("ramili-ptz-dock[floating]");
       const dock = full ? frame.querySelector("ramili-ptz-dock[maximized]")
@@ -1537,7 +1655,8 @@
       const disk = dock?.shadowRoot?.getElementById("disk");
       // Share the existing PTZ space without changing the height of the player.
       let target = frame;
-      const pad = floating?.offsetWidth ? floating : disk?.offsetWidth ? disk : null;
+      const pad = frame.hasAttribute("data-ramili-blocked") ? null :
+        floating?.offsetWidth ? floating : disk?.offsetWidth ? disk : null;
       panel.toggleAttribute("under", !!pad);
       if (pad === floating && pad) {
         const height = frame.clientHeight;
@@ -1585,32 +1704,40 @@
       const nextPlayer = currentPlayer();
       const hass = currentHass();
       if (!host.isConnected || !nextPlayer || !hass?.connection || !hass.user?.id ||
-          !camera?.startsWith("camera.") || !hass.states?.[camera]) return remove();
+          !camera?.startsWith("camera.")) return remove();
+      if (!hass.states?.[camera]) {
+        if (sameView(camera)) return removeTalk();
+        return remove();
+      }
       if (!sameView(camera)) {
         remove();
         const request = view = { camera, player: nextPlayer, connection: hass.connection,
           user: hass.user.id, admin: hass.user.is_admin };
         closeCurrent = remove;
         hass.connection.addEventListener("ready", reload);
+        window.addEventListener("ramili-video-guard-ready", guardPlayer);
         // A native dialog stays tied to its own camera. Drop stale overlays
         // without tearing down a healthy call on an unrelated camera.
         let revision = 0;
-        const check = async () => {
+        const check = request.check = async () => {
           const id = ++revision;
           const entries = await targets(currentHass()).catch(() => ({}));
           if (request !== view || id !== revision || !sameView(camera)) return;
           const model = Object.keys(entries).find(key => entries[key].camera === camera);
           if (request.model === model) return;
-          if (request.model) return remove();
+          // Keep the warning on the old dialog while the slot points to
+          // another camera. Do not leave its old talk button operational.
+          if (request.model) removeTalk();
           request.model = model;
-          request.unwatchSource = watchSource(hass.connection, check);
           render();
         };
+        request.unwatchSource = watchSource(hass.connection, check);
         check();
         return;
       }
       const model = view.model;
       if (!model) return;
+      guardPlayer();
       if (!panel) {
         player = nextPlayer;
         panel = document.createElement(TAG);

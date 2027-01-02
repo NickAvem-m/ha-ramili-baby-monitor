@@ -48,6 +48,7 @@ class RamiliCoordinator:
         self.climate_graphs = {}
         self.video_bindings = {}
         self.video_status = {}
+        self.video_health = {}
         self.video_listeners = set()
         self.times = {}
         self.notification_mode = None
@@ -124,6 +125,21 @@ class RamiliCoordinator:
             if ((camera := row.get("camera")) and conn.user.permissions.check_entity(camera, POLICY_READ)
                     and (name := self._configured_name(entry, slot))):
                 row["name"] = name
+
+    def _add_disabled_video(self, conn, rows):
+        """Preserve permitted camera labels without exposing unusable controls."""
+        if (entry := self._current_entry()) is None:
+            return
+        from homeassistant.auth.permissions.const import POLICY_READ
+        from .video_binding import disabled_video_row
+
+        check = conn.user.permissions.check_entity
+        for slot, pair in self.cameras.items():
+            if slot in rows or not (row := disabled_video_row(self.hass, slot, pair, for_notice=True)):
+                continue
+            if not all(check(row.entity_id, policy) for policy in (POLICY_READ, POLICY_CONTROL)):
+                continue
+            rows[slot] = {"name": self._configured_name(entry, slot), "video_disabled": True}
 
     def _talk_minimum(self, slot):
         level = self.talk_volumes.get(slot, DEFAULT_TALK_VOLUME)
@@ -541,6 +557,12 @@ class RamiliCoordinator:
             from .ptz import async_ptz
 
             return await async_ptz(self, conn, msg)
+        if action == "video_health":
+            from .video_health import health_rows
+
+            if self._current_entry() is None:
+                raise LanError("unavailable")
+            return health_rows(self, conn)
         if action == "panel":
             from homeassistant.auth.permissions.const import POLICY_READ
             from .presets import presets
@@ -606,10 +628,12 @@ class RamiliCoordinator:
             if english_profiles:
                 panel["english_profiles"] = english_profiles
             panel["ptz"] = pads
+            self._add_disabled_video(conn, panel)
             return panel
         if action == "targets":
             targets = self.visible_targets(conn)
             self._add_names(conn, targets)
+            self._add_disabled_video(conn, targets)
             return targets
         if action in ("qr", "poll", "cancel"):
             return await self.login(conn, msg)
@@ -730,6 +754,7 @@ async def async_setup(hass, config):
     session = {vol.Required("session"): vol.All(str, vol.Length(min=32,max=32))}
     register(hass, "targets", {})
     register(hass, "panel", {})
+    register(hass, "video_health", {})
     locale = {vol.Optional("language"): vol.In(("en", "ru"))}
     register(hass, "settings", {})
     register(hass, "matrix", {})
@@ -799,6 +824,7 @@ async def async_setup_entry(hass, entry):
         hass.data.pop(DOMAIN, None)
         raise
     from .mobile_actions import MobileActions, record
+    from .video_health import setup_video_health
     from .video_watch import setup_video_watch
 
     def record_event(slot, kind):
@@ -809,6 +835,7 @@ async def async_setup_entry(hass, entry):
     manager.record_event = record_event
     manager.mobile_actions = MobileActions(hass, entry, manager)
     entry.async_on_unload(manager.mobile_actions.close)
+    entry.async_on_unload(await setup_video_health(hass, entry, manager))
     entry.async_on_unload(setup_video_watch(hass, entry, manager, record_event))
     if not manager.has_recipients:
         from .events import setup_events

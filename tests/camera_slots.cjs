@@ -83,7 +83,7 @@ async function render(config) {
   return (await renderPanel(config)).filter(spec => spec.type === "vertical-stack");
 }
 function ptzCards({cards}) {
-  const video = cards.find(card => card.type === "picture-elements");
+  const video = cards.find(card => card.type === "custom:ramili-video-source").card;
   return [...cards, ...video.elements].filter(card => card.type.startsWith("custom:ramili-ptz-"));
 }
 async function testLocalization() {
@@ -290,7 +290,7 @@ async function testVideoBinding() {
   const [heading, healthy, previous] = panel.childrenHA;
   assert.equal(reads,1);
   const feeds = () => panel.grid.children.filter(el => el.spec?.type === "vertical-stack");
-  const source = stack => stack.spec.cards[0].camera_image;
+  const source = stack => stack.spec.cards[0].card.camera_image;
   assert.deepEqual(feeds().map(source), [first.camera,old.camera]);
 
   // Let a newer source choice overtake the previous lookup.
@@ -315,6 +315,22 @@ async function testVideoBinding() {
   handler();
   await tick();
   assert.equal(feeds()[1],active);
+  const disabled = {video_disabled:true,name:"Луна"};
+  rows = {RV100:first,VRC400:disabled,RV100_2:disabled};
+  handler();
+  await tick();
+  const messages = () => panel.childrenHA.filter(c=>c.spec?.type==="custom:ramili-video-disabled");
+  assert.deepEqual(messages().map(c=>c.spec.model), ["VRC400","RV100_2"]);
+  assert.ok(messages().every(c=>c.spec.name===disabled.name && !c.spec.camera));
+  assert.equal(feeds()[0],healthy);
+  assert.equal(feeds().length,1);
+  assert.equal(active.parentNode,null);
+  rows = {RV100:first,VRC400:next};
+  handler();
+  await tick();
+  assert.equal(messages().length,0);
+  assert.equal(feeds()[0],healthy);
+  assert.deepEqual(feeds().map(source), [first.camera,next.camera]);
   rows = {RV100:first};
   handler();
   await tick();
@@ -335,6 +351,23 @@ async function testVideoBinding() {
   await tick();
   assert.equal(reads,count);
   assert.equal(stopped,true);
+
+  rows = {RV100:disabled};
+  panel.isConnected = true;
+  panel.ha = {...data,user:{id:"admin",is_admin:true}};
+  panel.setConfig({view:"settings",model:"RV100"});
+  await tick();
+  assert.equal(messages().length,1);
+  assert.equal(panel.waiting,null);
+  assert.deepEqual(panel.childrenHA.at(-1).spec,{type:"custom:ramili-event-log", settings_only:true});
+  const adminMenu = new (tags.get("ramili-event-log"))();
+  adminMenu.setConfig(panel.childrenHA.at(-1).spec);
+  adminMenu.isConnected = true;
+  adminMenu.hass = panel.ha;
+  assert.equal(adminMenu.$("#open").hidden,true);
+  assert.equal(adminMenu.$("#settings").disabled,false);
+  adminMenu.$("#open").onclick();
+  assert.ok(!adminMenu.dialog.open,"never query the all-camera log for a disabled slot");
 
   for (const en of [true,false]) {
     rows = {VRC400:next};
@@ -377,7 +410,7 @@ async function testAdminCards() {
   assert.deepEqual(counts(await renderPanel({view:"monitor"},admin)), [0,0]);
   const overlay = async () => {
     const [stack] = await render({model});
-    const image = stack.cards.find(c=>c.type==="picture-elements").elements[0];
+    const image = stack.cards.find(c=>c.type==="custom:ramili-video-source").card.elements[0];
     return decodeURIComponent(image.image.split(",")[1]);
   };
   assert.match(await overlay(), />Луна<\/text>/);
@@ -630,7 +663,10 @@ async function testPtz([bar, overlay], [second]) {
     const talk = cards.find(card => card.type === "custom:ramili-talk");
     assert.equal(talk.model, model);
     assert.equal(talk.camera, mapping[model].camera);
-    const video = cards.find(card => card.type === "picture-elements");
+    const wrapper = cards.find(card => card.type === "custom:ramili-video-source");
+    assert.equal(wrapper.model,model);
+    const video = wrapper.card;
+    assert.equal(video.type, "picture-elements");
     assert.equal(video.camera_image, talk.camera);
     const script = cards.find(card => card.type === "custom:ramili-ptz-controls")?.script;
     assert.equal(script, model.startsWith("RV100") ? "script.pad" + i : undefined);

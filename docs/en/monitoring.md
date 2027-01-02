@@ -24,6 +24,14 @@ For battery alerts, enable **Alerts → Low battery** and configure the [10% ale
 
 ![Connection and power settings](../../assets/en/power.png)
 
+### If video stops
+
+Ramili checks the connection and the first frames in the background. A message appears only if there is a problem. If new frames stop arriving, Ramili covers the picture with a warning within a few seconds. Video returns automatically once the stream and playback resume. The time shown is when Ramili detected the interruption. The VRC400 battery warning requires a confirmed 0% reading on battery power shortly before the connection was lost.
+
+This applies to Ramili cards, the camera dialog and the in-app mini player. A video-only browser picture-in-picture window may close. While the warning is visible, check on the child in person or use another working monitor.
+
+The check uses the existing stream and playback counters. You can leave preloading and periodic snapshots off. If the camera keeps sending the same picture with advancing timestamps, this check may miss the problem.
+
 ### Frame checks
 
 **Check frames once a minute** requests a still image even when the dashboard is closed. Leave it off on a battery-powered VRC400 to conserve power. Three identical images in a row suggest a frozen picture. Three consecutive failures mean HA could not check the video. A change between consecutive images indicates recovery. The check pauses during talkback, in privacy mode or if camera controls are unavailable.

@@ -110,6 +110,10 @@ view: monitor
 
 After a camera reconnects, HA may show a second video entity. **Monitor** automatically selects the new entity when it can uniquely match the camera’s serial number and selected video profile on the same ONVIF connection. No setup or deletion of the old entity is needed. Ramili does not create another camera or poll the camera to find the source.
 
+**Keep both records for the same profile enabled.** Even with a fixed IP, the camera can report a different network interface address (MAC) through ONVIF. Home Assistant may then use the other record for the same video. An unavailable record may be needed next time. You can leave additional video profiles and preloading off.
+
+If the card says video is disabled, open **Settings → System → Repairs** as an administrator. Check the camera model and number before confirming. Enabling the entire device can also restore its controls. If you see only instructions, check the original assignment and disabled records under **Settings → Devices & services → ONVIF**. Then verify the room and make sure frames are updating.
+
 **If you built your own card**, check its YAML. A card with a fixed ID like `camera.nursery` keeps using that ID. To follow Ramili’s selection, place the card’s configuration under `card`, enter the [camera identifier](extra-cameras.md#one-card-per-camera) in `model` and replace the camera entity ID with `'@ramili_camera'`.
 
 ```yaml
